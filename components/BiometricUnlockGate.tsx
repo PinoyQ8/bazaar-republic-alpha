@@ -2,13 +2,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Fingerprint, Loader2, ShieldAlert } from "lucide-react";
+import { Fingerprint, Loader2, ShieldAlert, Wifi } from "lucide-react";
 import { useAuth, type NodeStatus, type NodeTier } from "@/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
+import { getWebAuthnEnvironmentStatus } from "@/app/utils/webauthSupport";
 
 export interface BiometricUnlockGateProps {
   children: React.ReactNode;
   onVerified?: (pioneerId: string) => void;
+  /** Allow read-only / local store browsing when accessed over raw HTTP LAN IP */
+  allowLanHttpGuest?: boolean;
 }
 
 interface PasskeyVerifyResponse {
@@ -24,9 +27,27 @@ interface PasskeyVerifyResponse {
   trustScore?: number;
 }
 
+function isRawLanHttpContext(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.isSecureContext || window.location.protocol === "https:") {
+    return false;
+  }
+  const host = window.location.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+    return false;
+  }
+  return (
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    host.endsWith(".local")
+  );
+}
+
 export default function BiometricUnlockGate({
   children,
   onVerified,
+  allowLanHttpGuest = true,
 }: BiometricUnlockGateProps) {
   const { pioneer, login, isHydrated } = useAuth();
   const [isVerifying, setIsVerifying] = useState(false);
@@ -34,6 +55,8 @@ export default function BiometricUnlockGate({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [nodeFrozen, setNodeFrozen] = useState(false);
+  const [webAuthnAllowed, setWebAuthnAllowed] = useState(true);
+  const [isLanHttp, setIsLanHttp] = useState(false);
 
   const autoAttemptedRef = useRef(false);
 
@@ -53,7 +76,10 @@ export default function BiometricUnlockGate({
 
       const data = (await res.json().catch(() => ({}))) as PasskeyVerifyResponse;
 
-      if (res.status === 403 && (data?.code === "NODE_FROZEN" || data?.isFrozen)) {
+      if (
+        res.status === 403 &&
+        (data?.code === "NODE_FROZEN" || data?.isFrozen)
+      ) {
         setNodeFrozen(true);
         setErrorMessage(
           data?.error ||
@@ -103,88 +129,30 @@ export default function BiometricUnlockGate({
     [login, onVerified, pioneer.username]
   );
 
-  const unlockWithBiometrics = useCallback(async () => {
+  const enterLanStoreMode = useCallback(() => {
+    const lanUid =
+      (typeof window !== "undefined" &&
+        window.localStorage.getItem("mesh_pioneer_uid")) ||
+      `lan_guest_${typeof window !== "undefined" ? window.location.hostname.replace(/\./g, "_") : "node"}`;
+
+    login({
+      uid: lanUid,
+      username: "LAN Store Guest",
+      tier: "CITIZEN",
+      status: "ACTIVE",
+      role: "NONE",
+      trustScore: 100,
+      isAuthenticated: true,
+    });
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("bazaar_marketplace_mode", "lan");
+    }
+
+    setRequiresSignIn(false);
     setErrorMessage(null);
-    setNodeFrozen(false);
-
-    if (typeof window === "undefined") return false;
-
-    const storedPasskeyId = window.localStorage.getItem("mesh_passkey_id");
-    const cachedUserRaw = window.localStorage.getItem("pi_auth_user");
-    let cachedUid =
-      window.localStorage.getItem("mesh_pioneer_uid") || pioneer.uid || "";
-
-    if (!cachedUid && cachedUserRaw) {
-      try {
-        const parsed = JSON.parse(cachedUserRaw);
-        cachedUid = String(parsed?.uid || "").trim();
-      } catch {
-        // Ignore malformed cache
-      }
-    }
-
-    if (!storedPasskeyId) {
-      setRequiresSignIn(true);
-      return false;
-    }
-
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.credentials ||
-      typeof navigator.credentials.get !== "function"
-    ) {
-      setErrorMessage("Biometric credentials are not available in this WebView.");
-      setRequiresSignIn(true);
-      return false;
-    }
-
-    setIsVerifying(true);
-    setStatusMessage("Prompting device fingerprint / face unlock...");
-
-    try {
-      const challenge = new Uint8Array(32);
-      window.crypto.getRandomValues(challenge);
-
-      const assertion = (await navigator.credentials.get({
-        publicKey: {
-          challenge,
-          userVerification: "preferred",
-          timeout: 20000,
-        },
-      })) as PublicKeyCredential | null;
-
-      if (!assertion?.id) {
-        setErrorMessage("Biometric verification did not return a credential.");
-        setRequiresSignIn(true);
-        return false;
-      }
-
-      // Prefer the credential returned by the authenticator (falling back to stored ID)
-      const activeCredentialId = assertion.id || storedPasskeyId;
-      window.localStorage.setItem("mesh_passkey_id", activeCredentialId);
-
-      setStatusMessage("Verifying passkey & node standing...");
-      const verified = await verifyStoredPasskeyWithServer(
-        activeCredentialId,
-        cachedUid || undefined
-      );
-
-      if (!verified) {
-        setRequiresSignIn(true);
-      }
-      return verified;
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Biometric prompt was cancelled or timed out.";
-      setErrorMessage(msg);
-      setRequiresSignIn(true);
-      return false;
-    } finally {
-      setIsVerifying(false);
-    }
-  }, [pioneer.uid, verifyStoredPasskeyWithServer]);
+    onVerified?.(lanUid);
+  }, [login, onVerified]);
 
   const signInWithPiBrowser = useCallback(async () => {
     setErrorMessage(null);
@@ -218,6 +186,110 @@ export default function BiometricUnlockGate({
     }
   }, [login, onVerified, pioneer.tier]);
 
+  const unlockWithBiometrics = useCallback(async () => {
+    setErrorMessage(null);
+    setNodeFrozen(false);
+
+    if (typeof window === "undefined") return false;
+
+    if (isRawLanHttpContext()) {
+      setIsLanHttp(true);
+      setWebAuthnAllowed(false);
+      setErrorMessage(
+        "Local LAN HTTP (192.168.8.x) disables phone biometric passkeys. Continue in LAN Store Mode or open your HTTPS URL in Pi Browser."
+      );
+      setRequiresSignIn(true);
+      return false;
+    }
+
+    const env = getWebAuthnEnvironmentStatus();
+    setWebAuthnAllowed(env.supported);
+
+    if (!env.supported) {
+      setErrorMessage(
+        env.reason ||
+          "Biometric unlock is unavailable in this frame/sandbox. Use Sign In with Pi Browser."
+      );
+      setRequiresSignIn(true);
+      return false;
+    }
+
+    const storedPasskeyId = window.localStorage.getItem("mesh_passkey_id");
+    const cachedUserRaw = window.localStorage.getItem("pi_auth_user");
+    let cachedUid =
+      window.localStorage.getItem("mesh_pioneer_uid") || pioneer.uid || "";
+
+    if (!cachedUid && cachedUserRaw) {
+      try {
+        const parsed = JSON.parse(cachedUserRaw);
+        cachedUid = String(parsed?.uid || "").trim();
+      } catch {
+        // Ignore malformed cache
+      }
+    }
+
+    if (!storedPasskeyId) {
+      setRequiresSignIn(true);
+      return false;
+    }
+
+    setIsVerifying(true);
+    setStatusMessage("Prompting device fingerprint / face unlock...");
+
+    try {
+      const challenge = new Uint8Array(32);
+      window.crypto.getRandomValues(challenge);
+
+      const assertion = (await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          userVerification: "preferred",
+          timeout: 20000,
+        },
+      })) as PublicKeyCredential | null;
+
+      if (!assertion?.id) {
+        setErrorMessage("Biometric verification did not return a credential.");
+        setRequiresSignIn(true);
+        return false;
+      }
+
+      const activeCredentialId = assertion.id || storedPasskeyId;
+      window.localStorage.setItem("mesh_passkey_id", activeCredentialId);
+
+      setStatusMessage("Verifying passkey & node standing...");
+      const verified = await verifyStoredPasskeyWithServer(
+        activeCredentialId,
+        cachedUid || undefined
+      );
+
+      if (!verified) {
+        setRequiresSignIn(true);
+      }
+      return verified;
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Biometric prompt was cancelled or timed out.";
+      if (
+        msg.includes("publickey-credentials-get") ||
+        msg.toLowerCase().includes("permissions policy")
+      ) {
+        setWebAuthnAllowed(false);
+        setErrorMessage(
+          "This frame/sandbox blocks biometric prompts. Sign in with Pi Browser or open your direct app URL top-level."
+        );
+      } else {
+        setErrorMessage(msg);
+      }
+      setRequiresSignIn(true);
+      return false;
+    } finally {
+      setIsVerifying(false);
+    }
+  }, [pioneer.uid, verifyStoredPasskeyWithServer]);
+
   useEffect(() => {
     if (!isHydrated || pioneer.isAuthenticated || autoAttemptedRef.current) {
       return;
@@ -225,6 +297,28 @@ export default function BiometricUnlockGate({
     autoAttemptedRef.current = true;
 
     (async () => {
+      if (isRawLanHttpContext()) {
+        setIsLanHttp(true);
+        setWebAuthnAllowed(false);
+        setErrorMessage(
+          "Local LAN HTTP detected (192.168.8.x). Phone fingerprint/face passkeys require HTTPS; use LAN Store Mode below for local Wi-Fi catalog access."
+        );
+        setRequiresSignIn(true);
+        return;
+      }
+
+      const env = getWebAuthnEnvironmentStatus();
+      setWebAuthnAllowed(env.supported);
+
+      if (!env.supported) {
+        setErrorMessage(
+          env.reason ||
+            "Sandbox frame blocks biometric passkeys—use Sign In with Pi Browser."
+        );
+        setRequiresSignIn(true);
+        return;
+      }
+
       const hasPasskey =
         typeof window !== "undefined" &&
         Boolean(window.localStorage.getItem("mesh_passkey_id"));
@@ -253,15 +347,23 @@ export default function BiometricUnlockGate({
     return (
       <div className="w-full max-w-[384px] mx-auto p-4 font-mono text-slate-100">
         <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 space-y-4 text-center shadow-xl">
-          <ShieldAlert
-            className={`h-7 w-7 mx-auto ${
-              nodeFrozen ? "text-rose-400" : "text-amber-400"
-            }`}
-          />
+          {isLanHttp ? (
+            <Wifi className="h-7 w-7 mx-auto text-emerald-400" />
+          ) : (
+            <ShieldAlert
+              className={`h-7 w-7 mx-auto ${
+                nodeFrozen ? "text-rose-400" : "text-amber-400"
+              }`}
+            />
+          )}
 
           <div className="space-y-1">
             <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-              {nodeFrozen ? "Pioneer Node Restricted" : "Biometric Unlock"}
+              {nodeFrozen
+                ? "Pioneer Node Restricted"
+                : isLanHttp
+                  ? "Local LAN Store Gateway"
+                  : "Biometric Unlock"}
             </h2>
             <p className="text-[11px] text-zinc-400 leading-relaxed">
               {errorMessage ||
@@ -269,7 +371,18 @@ export default function BiometricUnlockGate({
             </p>
           </div>
 
-          {!nodeFrozen && (
+          {!nodeFrozen && isLanHttp && allowLanHttpGuest && (
+            <button
+              type="button"
+              onClick={enterLanStoreMode}
+              className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Wifi className="h-4 w-4" />
+              <span>Continue in LAN Store Mode</span>
+            </button>
+          )}
+
+          {!nodeFrozen && webAuthnAllowed && !isLanHttp && (
             <button
               type="button"
               onClick={unlockWithBiometrics}
