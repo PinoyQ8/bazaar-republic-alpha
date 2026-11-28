@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { useBazaarVault, EscrowDetails } from '@/hooks/useBazaarVault';
@@ -8,7 +8,13 @@ interface EscrowWidgetProps {
   consumerAddress: string;
 }
 
-export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({ orderId, consumerAddress }) => {
+const FALLBACK_MERCHANT_WALLET =
+  'GA7UMIANNCXSZK5NQ7GCAWL3BP3GOBGVRHLSRYY5WI2KZG4SRFLZSARW';
+
+export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
+  orderId,
+  consumerAddress,
+}) => {
   const { fetchEscrow, releaseEscrow } = useBazaarVault();
   const [escrow, setEscrow] = useState<EscrowDetails | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -36,12 +42,51 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({ orderId, consum
   }, [escrowId, fetchEscrow]);
 
   useEffect(() => {
-    let isMounted = true;
     loadState();
-    return () => {
-      isMounted = false;
-    };
-  }, [escrowId]); // Only triggers when escrowId string changes
+  }, [escrowId, loadState]);
+
+  const handleLockOnChain = async () => {
+    if (!escrow) return;
+    setActionLoading(true);
+    setErrorMessage(null);
+    try {
+      const validConsumer =
+        consumerAddress?.startsWith('G') && consumerAddress.length === 56
+          ? consumerAddress
+          : escrow.consumer;
+
+      const validProvider =
+        escrow.provider?.startsWith('G') && escrow.provider.length === 56
+          ? escrow.provider
+          : FALLBACK_MERCHANT_WALLET;
+
+      const res = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'LOCK',
+          escrowId,
+          consumerAddress: validConsumer,
+          providerAddress: validProvider,
+          amount: String(escrow.amount),
+        }),
+      });
+
+      const payload = await res.json();
+      if (!res.ok || payload?.success === false) {
+        throw new Error(payload?.error || payload?.message || 'On-chain lock failed');
+      }
+
+      if (payload?.txHash) {
+        setTxHash(payload.txHash);
+      }
+      await loadState();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'On-chain lock transaction failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleRelease = async () => {
     setActionLoading(true);
@@ -64,7 +109,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({ orderId, consum
     return (
       <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 text-sm animate-pulse flex items-center space-x-3">
         <div className="w-4 h-4 rounded-full border-2 border-purple-500 border-t-transparent animate-spin" />
-        <span>Querying Pi Testnet Protocol 28 ledger for {escrowId}...</span>
+        <span>Querying Pi Testnet Vault ledger for {escrowId}...</span>
       </div>
     );
   }
@@ -90,13 +135,15 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({ orderId, consum
       <div className="flex justify-between items-center">
         <div>
           <h3 className="text-base font-semibold text-white">Vault Escrow Status</h3>
-          <p className="text-xs text-zinc-400 font-mono">Contract: CBM5...Q3RY</p>
+          <p className="text-xs text-zinc-400 font-mono">Contract: CAQM...EGEV</p>
         </div>
         <span
           className={`px-3 py-1 text-xs rounded-full font-bold uppercase tracking-wider ${
             escrow.status === 'Released'
               ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-              : 'bg-amber-950 text-amber-400 border border-amber-800'
+              : escrow.status === 'PendingOnChain'
+                ? 'bg-cyan-950 text-cyan-400 border border-cyan-800'
+                : 'bg-amber-950 text-amber-400 border border-amber-800'
           }`}
         >
           {escrow.status}
@@ -122,20 +169,34 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({ orderId, consum
         </div>
       </div>
 
+      {escrow.status === 'PendingOnChain' && (
+        <button
+          onClick={handleLockOnChain}
+          disabled={actionLoading}
+          className="w-full py-3 px-4 bg-cyan-600 hover:bg-cyan-500 disabled:bg-zinc-800 text-white font-semibold text-sm rounded-lg transition shadow"
+        >
+          {actionLoading
+            ? 'Sealing Escrow on Pi Testnet...'
+            : 'Lock Funds On-Chain (Protocol 30)'}
+        </button>
+      )}
+
       {escrow.status === 'Locked' && (
         <button
           onClick={handleRelease}
           disabled={actionLoading}
           className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-500 disabled:bg-zinc-800 text-white font-medium text-sm rounded-lg transition shadow"
         >
-          {actionLoading ? 'Releasing on Pi Testnet...' : 'Confirm Delivery & Release Funds'}
+          {actionLoading
+            ? 'Releasing on Pi Testnet...'
+            : 'Confirm Delivery & Release Funds'}
         </button>
       )}
 
       {txHash && (
         <div className="p-3 bg-emerald-950/40 border border-emerald-800/60 rounded-lg">
           <p className="text-xs text-emerald-400 break-all font-mono">
-            ✅ Tx Confirmed: {txHash}
+            Tx Confirmed: {txHash}
           </p>
         </div>
       )}

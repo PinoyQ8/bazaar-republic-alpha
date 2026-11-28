@@ -8,6 +8,14 @@ import { TransactionLedger } from "@/models/TransactionLedger";
 import { PrismaClient } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 
+function safeRevalidatePath(p: string) {
+  try {
+    safeRevalidatePath(p);
+  } catch {
+    // Ignore outside Next.js request context (e.g., CLI scripts)
+  }
+}
+
 const prisma = new PrismaClient();
 const DEFAULT_VAULT_CONTRACT = process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID || "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY";
 
@@ -89,7 +97,7 @@ export async function createMarketListing(
       status: 'ACTIVE'
     });
 
-    revalidatePath('/dashboard/marketplace');
+    safeRevalidatePath('/dashboard/marketplace');
     return {
       success: true,
       message: "SERVICE LISTED: Vault Collateral verified.",
@@ -115,7 +123,7 @@ export async function toggleListingStatus(listingId: string, providerId: string,
     listing.status = newStatus;
     await listing.save();
 
-    revalidatePath('/dashboard/marketplace');
+    safeRevalidatePath('/dashboard/marketplace');
     return { success: true, message: `Listing status updated to ${newStatus}.` };
   } catch (error: any) {
     return { success: false, message: `UPDATE_FAILED: ${error.message}` };
@@ -134,12 +142,55 @@ export async function executeMarketTransaction(
     const isConnected = await connectDB();
     if (!isConnected) return { success: false, message: "NETWORK_OFFLINE: Atlas unreachable." };
 
-    const [buyer, merchant] = await Promise.all([
+    let [buyer, merchant] = await Promise.all([
       PioneerNode.findOne({ $or: [{ username: buyerId }, { uid: buyerId }] }).lean(),
       PioneerNode.findOne({ $or: [{ username: merchantId }, { uid: merchantId }] }).lean()
     ]);
 
-    if (!buyer || !merchant) return { success: false, message: "MESH-FRACTURE: Node identity unverified." };
+    if (!buyer && process.env.NODE_ENV !== "production" && buyerId) {
+      await PioneerNode.updateOne(
+        { uid: buyerId },
+        {
+          $setOnInsert: {
+            uid: buyerId,
+            username: buyerId.startsWith("G") ? `Pioneer_${buyerId.slice(0, 6)}` : buyerId,
+            stake_amount: 500,
+            mbzrBalance: 1000000,
+            trust_score: 90,
+            status: "ACTIVE",
+          },
+        },
+        { upsert: true }
+      );
+      buyer = await PioneerNode.findOne({ uid: buyerId }).lean();
+      console.log(`[MESH-MARKET] 🟢 Auto-provisioned dev buyer node: ${buyerId}`);
+    }
+
+    if (!merchant && process.env.NODE_ENV !== "production" && merchantId) {
+      await PioneerNode.updateOne(
+        { uid: merchantId },
+        {
+          $setOnInsert: {
+            uid: merchantId,
+            username: merchantId,
+            stake_amount: 1000,
+            mbzrBalance: 500000,
+            trust_score: 95,
+            status: "ACTIVE",
+          },
+        },
+        { upsert: true }
+      );
+      merchant = await PioneerNode.findOne({ uid: merchantId }).lean();
+      console.log(`[MESH-MARKET] 🟢 Auto-provisioned dev merchant node: ${merchantId}`);
+    }
+
+    if (!buyer || !merchant) {
+      return {
+        success: false,
+        message: `MESH-FRACTURE: Node identity unverified (buyer=${Boolean(buyer)}, merchant=${Boolean(merchant)}).`,
+      };
+    }
 
     // 🛡️ 1. TRUST SHIELD & CONVERSION
     const buyerTS = buyer.trust_score || buyer.trustScore || 10;
@@ -353,7 +404,7 @@ export async function seedVirtualMarket() {
     ];
 
     await MarketListing.insertMany(virtualListings);
-    revalidatePath('/dashboard/marketplace');
+    safeRevalidatePath('/dashboard/marketplace');
     
     return { success: true, message: "VIRTUAL MARKET & TEST NODES SEEDED: Ready for transaction execution." };
   } catch (error: any) {
