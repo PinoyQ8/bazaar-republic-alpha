@@ -199,12 +199,64 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // RAW_BSON_DB_FALLBACK
+    if (db?.$runCommandRaw) {
+      const cleanRaw = (rawId || "").trim();
+      const rawRes: any = await db.$runCommandRaw({
+        aggregate: "EscrowLock",
+        pipeline: [
+          {
+            $match: {
+              $or: [
+                { escrowId: targetEscrowId },
+                { escrowId: cleanRaw },
+                { txid: cleanRaw },
+                { paymentId: cleanRaw },
+              ],
+            },
+          },
+          { $limit: 1 },
+        ],
+        cursor: {},
+      }).catch(() => null);
+
+      const doc = rawRes?.cursor?.firstBatch?.[0];
+      if (doc) {
+        const amountPi = Number(doc.amountPi ?? doc.amount ?? 0);
+        const stroops = Math.round(amountPi * 10_000_000).toString();
+        const rawStatus = String(doc.status || "PENDING_ONCHAIN").toUpperCase();
+        const normalizedStatus =
+          rawStatus === "PENDING_ONCHAIN" ? "PendingOnChain" :
+          rawStatus === "RELEASED" ? "Released" :
+          rawStatus === "REFUNDED" ? "Refunded" :
+          rawStatus === "DISPUTED" ? "Disputed" : "Locked";
+
+        const expRaw = doc.timelockExpiresAt?.$date || doc.timelockExpiresAt;
+        const expiresUnix = expRaw ? Math.floor(new Date(expRaw).getTime() / 1000).toString() : null;
+
+        return NextResponse.json(
+          {
+            found: true,
+            source: "DATABASE_PENDING",
+            escrowId: doc.escrowId,
+            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            vault: {
+              escrow_id: doc.escrowId,
+              consumer: doc.consumerUid || "",
+              provider: doc.providerId ? String(doc.providerId?.$oid || doc.providerId) : "",
+              amount: stroops,
+              status: normalizedStatus,
+              protocol_version: 30,
+              expires_at: expiresUnix,
+            },
+          },
+          { status: 200 }
+        );
+      }
+    }
+
     return NextResponse.json(
-      {
-        found: false,
-        escrowId: targetEscrowId,
-        error: `Escrow '${targetEscrowId}' not found on ledger.`,
-      },
+      { found: false, escrowId: targetEscrowId, error: `Escrow '${targetEscrowId}' not found on ledger or database.` },
       { status: 404 }
     );
   } catch (error: any) {

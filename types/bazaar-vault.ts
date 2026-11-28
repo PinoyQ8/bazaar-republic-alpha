@@ -1,4 +1,4 @@
-export type EscrowStatus = 'Locked' | 'Released' | 'Disputed' | 'Refunded';
+﻿export type EscrowStatus = 'PendingOnChain' | 'Locked' | 'Released' | 'Disputed' | 'Refunded';
 
 export interface VaultEscrowRecord {
   consumer: string;
