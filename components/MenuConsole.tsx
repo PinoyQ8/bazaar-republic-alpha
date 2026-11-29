@@ -20,11 +20,24 @@ import {
   normalizeTierLevel,
 } from "@/app/lib/governance/tierRbac";
 
-export default function MenuConsole() {
+export type MenuToolPanel = "tier-role" | "deadman" | null;
+
+interface MenuConsoleProps {
+  activePanel?: MenuToolPanel;
+  onSelectPanel?: (panel: MenuToolPanel) => void;
+}
+
+export default function MenuConsole({
+  activePanel = null,
+  onSelectPanel,
+}: MenuConsoleProps) {
   const router = useRouter();
   const { pioneer, logout, isFounder, switchFounderRole } = useAuth();
+  const [localPanel, setLocalPanel] = useState<MenuToolPanel>(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  const currentPanel = onSelectPanel ? activePanel : localPanel;
 
   const tierLevel = normalizeTierLevel(pioneer?.tier ?? 1);
   const tierMeta = GOVERNANCE_TIER_META[tierLevel];
@@ -34,11 +47,33 @@ export default function MenuConsole() {
   ).trim();
   const canRestoreFounder =
     isFounder ||
+    String(pioneer?.tier || "").toUpperCase() === "BAZAAR_FOUNDER" ||
+    String(pioneer?.role || "").toUpperCase().includes("FOUNDER") ||
     Boolean(
       configuredFounderUid &&
         pioneer?.uid &&
         pioneer.uid.trim() === configuredFounderUid
     );
+
+  const toggleToolPanel = (panel: Exclude<MenuToolPanel, null>) => {
+    const nextPanel: MenuToolPanel = currentPanel === panel ? null : panel;
+    if (onSelectPanel) {
+      onSelectPanel(nextPanel);
+    } else {
+      setLocalPanel(nextPanel);
+    }
+    if (nextPanel) {
+      requestAnimationFrame(() => {
+        const targetId =
+          nextPanel === "tier-role"
+            ? "founder-account-tier"
+            : "deadman-registry";
+        document
+          .getElementById(targetId)
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -156,6 +191,36 @@ export default function MenuConsole() {
               <ArrowUpRight className="h-3 w-3 text-amber-400" />
             </Link>
           )}
+          <button
+            type="button"
+            aria-expanded={currentPanel === "tier-role"}
+            onClick={() => toggleToolPanel("tier-role")}
+            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left ${
+              currentPanel === "tier-role"
+                ? "border-amber-500 bg-amber-950/50 text-amber-100"
+                : "border-amber-800/60 bg-amber-950/20 text-amber-200 hover:border-amber-600/60"
+            }`}
+          >
+            <span className="truncate">Account Tier & Role</span>
+            <span className="text-[9px] text-amber-400 shrink-0 ml-1">
+              {currentPanel === "tier-role" ? "OPEN" : "TOOL"}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={currentPanel === "deadman"}
+            onClick={() => toggleToolPanel("deadman")}
+            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left ${
+              currentPanel === "deadman"
+                ? "border-purple-500 bg-purple-950/50 text-purple-100"
+                : "border-purple-800/60 bg-purple-950/20 text-purple-200 hover:border-purple-600/60"
+            }`}
+          >
+            <span className="truncate">Deadman & Heirs</span>
+            <span className="text-[9px] text-purple-400 shrink-0 ml-1">
+              {currentPanel === "deadman" ? "OPEN" : "TOOL"}
+            </span>
+          </button>
         </div>
 
         {/* One-tap Founder Recovery when testing downgraded T1-T4 tiers */}

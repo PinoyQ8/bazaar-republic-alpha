@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const [syncState, quarantinedNodes, recentSweeps, activeShields] = await Promise.all([
+    const [syncState, quarantinedNodes, recentSweeps, activeShields, recentEvents] = await Promise.all([
       prisma.relayerSyncState.findUnique({
         where: { network: 'pi-testnet' },
       }),
@@ -45,6 +45,18 @@ export async function GET() {
           updatedAt: true,
         },
       }),
+      prisma.shieldEvent.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: {
+          id: true,
+          shieldAccountId: true,
+          eventType: true,
+          txHash: true,
+          details: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     return NextResponse.json({
@@ -58,6 +70,7 @@ export async function GET() {
         quarantinedNodes,
         recentSweeps,
         activeShields,
+        recentEvents,
       },
     });
   } catch (error: any) {

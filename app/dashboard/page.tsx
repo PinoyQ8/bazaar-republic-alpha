@@ -1,4 +1,4 @@
-﻿// Location: app/dashboard/page.tsx
+// Location: app/dashboard/page.tsx
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -15,8 +15,6 @@ import {
   Sliders,
 } from "lucide-react";
 import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
-import FounderAccountSettingsCard from "@/components/founder/FounderAccountSettingsCard";
-import HeirRegistryConsole from "@/components/HeirRegistryConsole";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
 import {
   canAccessDashboardSection,
@@ -328,15 +326,7 @@ export default function DashboardPage({
         pioneerUid={activePioneerUid || undefined}
       />
 
-      {canShowPreviewBar && <FounderAccountSettingsCard />}
 
-      {/* Deadman Heir Registry Console */}
-      {registryCitizenUid && (
-        <HeirRegistryConsole
-          citizenUID={registryCitizenUid}
-          liveAccessToken={pioneer?.accessToken || ""}
-        />
-      )}
 
       {/* Tier 5 Genesis / Elder Protocol Clearance Card */}
       <div
