@@ -9,7 +9,7 @@ export default function DashboardLayout({
 }) {
   return (
     <BiometricUnlockGate>
-      <section className="w-full flex-1">
+      <section className="w-full flex-1 pb-4">
         {children}
       </section>
     </BiometricUnlockGate>

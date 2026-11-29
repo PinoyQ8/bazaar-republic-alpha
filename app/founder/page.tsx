@@ -10,7 +10,7 @@ import {
   normalizeTierLevel,
 } from "@/app/lib/governance/tierRbac";
 import FounderAccountRoleCard from "@/components/FounderAccountRoleCard";
-import HeirSuccessionPanel from "@/components/HeirSuccessionPanel";
+import HeirSuccessionPanel from "@/components/dashboard/HeirSuccessionPanel";
 
 export default function FounderPage() {
   const { pioneer, hasActiveRole, isFounder } = useAuth();

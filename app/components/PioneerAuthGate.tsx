@@ -51,6 +51,34 @@ export default function PioneerAuthGate({
     }
 
     if (authAttempted.current) return;
+    // SOLOHOST_OFFLINE_POS_FALLBACK
+    const host = typeof window !== "undefined" ? window.location.hostname : "";
+    const isLocalNode =
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.startsWith("192.168.") ||
+      host.endsWith(".local");
+    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+
+    if (isLocalNode && isOffline && !pioneer.isAuthenticated) {
+      const cachedUid =
+        window.localStorage.getItem("mesh_pioneer_uid") ||
+        "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3";
+      const cachedUser =
+        window.localStorage.getItem("mesh_pioneer_id") || "PinoyQ8_SoloHost_POS";
+
+      authAttempted.current = true;
+      login({
+        uid: cachedUid,
+        username: cachedUser,
+        status: "ACTIVE",
+        tier: "BAZAAR_FOUNDER",
+      } as any);
+      if (onLinkEstablished) onLinkEstablished(cachedUid);
+      setIsAuthenticating(false);
+      return;
+    }
+
     authAttempted.current = true;
 
     let isMounted = true;

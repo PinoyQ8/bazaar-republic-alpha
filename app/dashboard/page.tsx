@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
 import FounderAccountSettingsCard from "@/components/founder/FounderAccountSettingsCard";
+import HeirRegistryConsole from "@/components/HeirRegistryConsole";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
 import {
   canAccessDashboardSection,
@@ -48,6 +49,8 @@ export interface DashboardPageProps {
 const TIER_LEVELS: GovernanceTierLevel[] = [1, 2, 3, 4, 5];
 const SANCTIONED_STATUSES = new Set(["FROZEN", "QUARANTINED", "SUSPENDED"]);
 const IS_DEV_OR_TEST = process.env.NODE_ENV !== "production";
+const DEV_FALLBACK_CITIZEN_UID =
+  "GDNL2PDN23QNUNWDTPVVYDHSGQTPPALHUIW7GOEGQNSSR4QVW2FDB2RZ";
 
 export default function DashboardPage({
   governanceTier,
@@ -110,6 +113,8 @@ export default function DashboardPage({
   const effectiveTier = canShowPreviewBar ? selectedTier : resolvedBaseTier;
 
   const activePioneerUid = pioneer?.uid || pioneer?.publicKey || "";
+  const registryCitizenUid =
+    activePioneerUid || (IS_DEV_OR_TEST ? DEV_FALLBACK_CITIZEN_UID : "");
 
   const effectiveShield =
     typeof heartbeat.uptimeShield === "number" &&
@@ -318,9 +323,20 @@ export default function DashboardPage({
         onExecuteStake={executeStakePayment}
       />
 
-      <StakingPoolEpochLedger poolId="GENESIS_LP_1000_PI" pioneerUid={activePioneerUid || undefined} />
+      <StakingPoolEpochLedger
+        poolId="GENESIS_LP_1000_PI"
+        pioneerUid={activePioneerUid || undefined}
+      />
 
       {canShowPreviewBar && <FounderAccountSettingsCard />}
+
+      {/* Deadman Heir Registry Console */}
+      {registryCitizenUid && (
+        <HeirRegistryConsole
+          citizenUID={registryCitizenUid}
+          liveAccessToken={pioneer?.accessToken || ""}
+        />
+      )}
 
       {/* Tier 5 Genesis / Elder Protocol Clearance Card */}
       <div
@@ -394,4 +410,3 @@ export default function DashboardPage({
     </div>
   );
 }
-

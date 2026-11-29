@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useBazaarVault, EscrowDetails } from '@/hooks/useBazaarVault';
 
 interface EscrowWidgetProps {
@@ -20,9 +20,11 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   const [txHash, setTxHash] = useState<string | null>(null);
   const [isQuerying, setIsQuerying] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [autoSyncing, setAutoSyncing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const escrowId = `ESC_${orderId.replace(/-/g, '_')}`;
+  const sweepAttemptedRef = useRef<boolean>(false);
 
   const loadState = useCallback(async () => {
     setIsQuerying(true);
@@ -42,51 +44,80 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   }, [escrowId, fetchEscrow]);
 
   useEffect(() => {
+    sweepAttemptedRef.current = false;
     loadState();
   }, [escrowId, loadState]);
 
-  const handleLockOnChain = async () => {
-    if (!escrow) return;
-    setActionLoading(true);
-    setErrorMessage(null);
-    try {
-      const validConsumer =
-        consumerAddress?.startsWith('G') && consumerAddress.length === 56
-          ? consumerAddress
-          : escrow.consumer;
-
-      const validProvider =
-        escrow.provider?.startsWith('G') && escrow.provider.length === 56
-          ? escrow.provider
-          : FALLBACK_MERCHANT_WALLET;
-
-      const res = await fetch('/api/vault', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'LOCK',
-          escrowId,
-          consumerAddress: validConsumer,
-          providerAddress: validProvider,
-          amount: String(escrow.amount),
-        }),
-      });
-
-      const payload = await res.json();
-      if (!res.ok || payload?.success === false) {
-        throw new Error(payload?.error || payload?.message || 'On-chain lock failed');
+  const handleLockOnChain = useCallback(
+    async (isAutoTrigger = false) => {
+      if (!escrow) return;
+      if (isAutoTrigger) {
+        setAutoSyncing(true);
+      } else {
+        setActionLoading(true);
       }
+      setErrorMessage(null);
 
-      if (payload?.txHash) {
-        setTxHash(payload.txHash);
+      try {
+        const res = await fetch('/api/vault/sweep-pending', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ escrowId }),
+        });
+
+        const payload = await res.json();
+        const item = Array.isArray(payload?.results)
+          ? payload.results.find((r: any) => r.escrowId === escrowId)
+          : null;
+
+        if (!res.ok || payload?.success === false) {
+          throw new Error(payload?.error || 'On-chain sweep failed');
+        }
+
+        if (item?.status === 'RETRY_QUEUED') {
+          if (!isAutoTrigger) {
+            setErrorMessage(item.error || 'RPC unreachable; queued for reconnect retry.');
+          }
+          return;
+        }
+
+        if (item?.txHash) {
+          setTxHash(item.txHash);
+        }
+        await loadState();
+      } catch (err: any) {
+        if (!isAutoTrigger) {
+          setErrorMessage(err?.message || 'On-chain lock transaction failed');
+        }
+      } finally {
+        setAutoSyncing(false);
+        setActionLoading(false);
       }
-      await loadState();
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'On-chain lock transaction failed');
-    } finally {
-      setActionLoading(false);
-    }
-  };
+    },
+    [escrow, escrowId, loadState]
+  );
+
+  // Auto-seal PendingOnChain escrows immediately when online or upon WAN reconnect
+  useEffect(() => {
+    if (!escrow || escrow.status !== 'PendingOnChain') return;
+
+    const triggerIfOnline = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (sweepAttemptedRef.current) return;
+      sweepAttemptedRef.current = true;
+      handleLockOnChain(true);
+    };
+
+    triggerIfOnline();
+
+    const handleOnline = () => {
+      sweepAttemptedRef.current = false;
+      triggerIfOnline();
+    };
+
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [escrow, handleLockOnChain]);
 
   const handleRelease = async () => {
     setActionLoading(true);
@@ -146,7 +177,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
                 : 'bg-amber-950 text-amber-400 border border-amber-800'
           }`}
         >
-          {escrow.status}
+          {autoSyncing ? 'Syncing On-Chain...' : escrow.status}
         </span>
       </div>
 
@@ -171,12 +202,12 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
       {escrow.status === 'PendingOnChain' && (
         <button
-          onClick={handleLockOnChain}
-          disabled={actionLoading}
+          onClick={() => handleLockOnChain(false)}
+          disabled={actionLoading || autoSyncing}
           className="w-full py-3 px-4 bg-cyan-600 hover:bg-cyan-500 disabled:bg-zinc-800 text-white font-semibold text-sm rounded-lg transition shadow"
         >
-          {actionLoading
-            ? 'Sealing Escrow on Pi Testnet...'
+          {actionLoading || autoSyncing
+            ? 'Auto-Sealing Escrow on Pi Testnet...'
             : 'Lock Funds On-Chain (Protocol 30)'}
         </button>
       )}
