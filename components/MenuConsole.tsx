@@ -159,6 +159,13 @@ export default function MenuConsole({
             <ArrowUpRight className="h-3 w-3 text-zinc-500" />
           </Link>
           <Link
+            href="/mesh/guardian"
+            className="rounded-lg border border-cyan-800/70 bg-cyan-950/25 px-2.5 py-2 text-cyan-200 flex items-center justify-between hover:border-cyan-500/70 min-w-0"
+          >
+            <span className="truncate">Guardian Mesh</span>
+            <ArrowUpRight className="h-3 w-3 text-cyan-400 shrink-0" />
+          </Link>
+          <Link
             href="/dashboard"
             className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-emerald-600/60"
           >
