@@ -9,16 +9,24 @@ import {
   StrKey,
 } from '@stellar/stellar-sdk';
 import prisma from '@/lib/prisma';
+import { processShieldQuarantineAndRelay } from '@/lib/services/relayer-quarantine';
 
 const HORIZON_URL = process.env.PI_HORIZON_URL || 'https://api.testnet.minepi.com';
 const NETWORK_PASSPHRASE = process.env.PI_NETWORK_PASSPHRASE || 'Pi Testnet';
 const SHIELD_FEE = '100000'; // 0.01 Pi (100,000 stroops)
+const RESERVE_BUFFER_PI = 1.6;
 
 const server = new Horizon.Server(HORIZON_URL);
 
 function sanitizeKey(str?: string): string {
   if (!str) return '';
   return str.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+}
+
+function calcSweepAmount(balance: number): string {
+  const raw = balance - RESERVE_BUFFER_PI;
+  const floored = Math.floor(raw * 1_000_000) / 1_000_000;
+  return floored.toFixed(6);
 }
 
 export async function POST(req: Request) {
@@ -119,6 +127,8 @@ export async function POST(req: Request) {
       const hashes: string[] = [];
 
       let account = await server.loadAccount(compromisedPub);
+      const initialNative = account.balances.find((b: any) => b.asset_type === 'native');
+      const initialBalance = initialNative ? parseFloat(initialNative.balance) : 0;
 
       // STEP 1: Shield Arming (if not already armed)
       const isArmed =
@@ -161,8 +171,8 @@ export async function POST(req: Request) {
       const balance = parseFloat(
         refreshedAccount.balances.find((b: any) => b.asset_type === 'native')?.balance || '0'
       );
-      
-      const sweepAmount = (balance - 1.6).toFixed(6);
+
+      const sweepAmount = calcSweepAmount(balance);
       let sweepTxHash: string | null = null;
       let destinationExists = false;
 
@@ -184,11 +194,11 @@ export async function POST(req: Request) {
           ? Operation.payment({
               destination: vaultPublic,
               asset: Asset.native(),
-              amount: sweepAmount.toString(),
+              amount: sweepAmount,
             })
           : Operation.createAccount({
               destination: vaultPublic,
-              startingBalance: sweepAmount.toString(),
+              startingBalance: sweepAmount,
             });
 
         const sweepTx = new TransactionBuilder(refreshedAccount, {
@@ -241,7 +251,7 @@ export async function POST(req: Request) {
       }
 
       // ---------------------------------------------------------
-      // MONGODB PRISMA PERSISTENCE
+      // MONGODB PRISMA PERSISTENCE & QUARANTINE SYNC
       // ---------------------------------------------------------
       try {
         const finalAccount = await server.loadAccount(compromisedPub);
@@ -265,7 +275,7 @@ export async function POST(req: Request) {
             targetAddress: compromisedPub,
             guardianAddress: guardianPub,
             recoveryVault: vaultPublic,
-            initialBalance: balance,
+            initialBalance,
             currentBalance: finalBalance,
             masterWeight: revokeMaster ? 0 : 1,
             status: revokeMaster ? 'NEUTRALIZED_REVOKED' : 'ARMED_2OF2',
@@ -275,16 +285,45 @@ export async function POST(req: Request) {
           },
         });
 
+        if (armTxHash) {
+          await prisma.shieldEvent.create({
+            data: {
+              shieldAccountId: shieldDoc.id,
+              eventType: 'ARM_SHIELD',
+              txHash: armTxHash,
+              details: JSON.stringify({
+                guardianAddress: guardianPub,
+                thresholds: { low: 2, med: 2, high: 2 },
+              }),
+            },
+          });
+        }
+
+        const evacuatedNumeric = sweepTxHash && parseFloat(sweepAmount) > 0 ? parseFloat(sweepAmount) : 0;
+
         if (sweepTxHash) {
+          await prisma.shieldEvent.create({
+            data: {
+              shieldAccountId: shieldDoc.id,
+              eventType: destinationExists ? 'SWEEP_PAYMENT' : 'SWEEP_CREATE_ACCOUNT',
+              txHash: sweepTxHash,
+              details: JSON.stringify({
+                amount: sweepAmount,
+                vault: vaultPublic,
+                ledger: finalAccount.last_modified_ledger,
+              }),
+            },
+          });
+
           await prisma.recoverySettlement.create({
             data: {
               shieldAccountId: shieldDoc.id,
-              evacuatedAmount: parseFloat(sweepAmount) > 0 ? parseFloat(sweepAmount) : 0,
+              evacuatedAmount: evacuatedNumeric,
               vaultAddress: vaultPublic,
               operationType: destinationExists ? 'PAYMENT' : 'CREATE_ACCOUNT',
-              armTxHash: armTxHash,
-              sweepTxHash: sweepTxHash,
-              revokeTxHash: revokeTxHash,
+              armTxHash,
+              sweepTxHash,
+              revokeTxHash,
               settledLedger: finalAccount.last_modified_ledger,
             },
           });
@@ -294,10 +333,35 @@ export async function POST(req: Request) {
               walletId: vaultPublic,
               txHash: sweepTxHash,
               txType: 'SHIELD_SWEEP',
-              piAmount: parseFloat(sweepAmount) > 0 ? parseFloat(sweepAmount) : 0,
+              piAmount: evacuatedNumeric,
               status: 'CONFIRMED',
               description: `RFC-002 Evacuation from ${compromisedPub.slice(0, 8)}... to vault`,
             },
+          });
+        }
+
+        if (revokeTxHash) {
+          await prisma.shieldEvent.create({
+            data: {
+              shieldAccountId: shieldDoc.id,
+              eventType: 'REVOKE_MASTER',
+              txHash: revokeTxHash,
+              details: JSON.stringify({
+                masterWeight: 0,
+                guardianAddress: guardianPub,
+                thresholds: finalAccount.thresholds,
+              }),
+            },
+          });
+        }
+
+        if (revokeMaster || sweepTxHash) {
+          await processShieldQuarantineAndRelay({
+            targetAddress: compromisedPub,
+            vaultAddress: vaultPublic,
+            evacuatedAmount: evacuatedNumeric,
+            sweepTxHash: sweepTxHash || revokeTxHash || 'RFC002_EXECUTE',
+            settledLedger: finalAccount.last_modified_ledger,
           });
         }
       } catch (dbErr: any) {

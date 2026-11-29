@@ -14,6 +14,23 @@ interface AuditData {
   isMasterRevoked: boolean;
 }
 
+interface ShieldEventItem {
+  id: string;
+  shieldAccountId: string;
+  eventType: string;
+  txHash: string | null;
+  details: string | null;
+  createdAt: string;
+}
+
+interface SweepItem {
+  id: string;
+  piAmount: number;
+  txHash: string | null;
+  status: string;
+  createdAt: string;
+}
+
 interface TelemetryData {
   syncState: {
     totalPiEvacuated: number;
@@ -30,25 +47,66 @@ interface TelemetryData {
     isElderEligible: boolean;
     isContributorUnlocked: boolean;
   }>;
-  recentSweeps: Array<{
-    id: string;
-    piAmount: number;
-    txHash: string | null;
-    status: string;
-    createdAt: string;
-  }>;
+  recentSweeps: SweepItem[];
+  recentEvents?: ShieldEventItem[];
+}
+
+const HORIZON_BASE = 'https://api.testnet.minepi.com';
+
+function getHorizonTxUrl(txHash: string): string {
+  return `${HORIZON_BASE}/transactions/${encodeURIComponent(txHash)}`;
+}
+
+function getEventBadgeClass(eventType: string): string {
+  if (eventType === 'SSE_AUTO_SWEEP') {
+    return 'bg-cyan-950 border-cyan-800 text-cyan-300';
+  }
+  if (eventType.startsWith('SWEEP_')) {
+    return 'bg-emerald-950 border-emerald-800 text-emerald-300';
+  }
+  if (eventType === 'REVOKE_MASTER') {
+    return 'bg-rose-950 border-rose-800 text-rose-300';
+  }
+  if (eventType === 'ARM_SHIELD') {
+    return 'bg-amber-950 border-amber-800 text-amber-300';
+  }
+  return 'bg-slate-800 border-slate-700 text-slate-300';
+}
+
+function formatEventDetails(details: string | null): string {
+  if (!details) return '';
+  try {
+    const parsed = JSON.parse(details);
+    const parts: string[] = [];
+    if (parsed?.amount) parts.push(`${parsed.amount} Pi`);
+    if (parsed?.vault) {
+      parts.push(`Vault: ${String(parsed.vault).slice(0, 8)}...${String(parsed.vault).slice(-4)}`);
+    }
+    if (parsed?.guardianAddress) {
+      parts.push(`Guardian: ${String(parsed.guardianAddress).slice(0, 8)}...`);
+    }
+    if (parsed?.masterWeight !== undefined) {
+      parts.push(`MasterWeight: ${parsed.masterWeight}`);
+    }
+    if (parsed?.ledger) parts.push(`Ledger #${parsed.ledger}`);
+    return parts.length > 0 ? parts.join(' • ') : details;
+  } catch {
+    return details;
+  }
 }
 
 export default function GuardianMeshPage() {
   // Manual Execution State
   const [compromisedSecret, setCompromisedSecret] = useState('');
   const [guardianSecret, setGuardianSecret] = useState('');
-  const [vaultPublic, setVaultPublic] = useState('GB2OSGJYMSUVSRECWDBVEP3F5HQEW2OXFTHPEXRQP2DMBKKVLALSSSRV');
+  const [vaultPublic, setVaultPublic] = useState('');
   const [revokeMaster, setRevokeMaster] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [audit, setAudit] = useState<AuditData | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [hashes, setHashes] = useState<string[]>([]);
+  const [copiedProof, setCopiedProof] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Live Telemetry State
@@ -56,7 +114,7 @@ export default function GuardianMeshPage() {
 
   const fetchTelemetry = async () => {
     try {
-      const res = await fetch('/api/mesh/guardian');
+      const res = await fetch('/api/mesh/guardian', { cache: 'no-store' });
       const json = await res.json();
       if (json.success) {
         setTelemetry(json.data);
@@ -100,6 +158,8 @@ export default function GuardianMeshPage() {
     setError(null);
     setLoading(true);
     setLogs([]);
+    setHashes([]);
+    setCopiedProof(false);
     try {
       const res = await fetch('/api/guardian', {
         method: 'POST',
@@ -118,6 +178,7 @@ export default function GuardianMeshPage() {
         throw new Error((data.error || 'Execution failed') + details);
       }
       setLogs(data.logs || []);
+      setHashes(Array.isArray(data.hashes) ? data.hashes : []);
       await handleAudit();
       await fetchTelemetry();
     } catch (err: any) {
@@ -127,10 +188,54 @@ export default function GuardianMeshPage() {
     }
   };
 
+  const recentEvents = telemetry?.recentEvents || [];
+  const recentSweeps = telemetry?.recentSweeps || [];
+
+  const buildProofText = () => {
+    const lines = [
+      'RFC-002 GUARDIAN MESH DIGITAL PROOF',
+      `Network: Pi Testnet (${HORIZON_BASE})`,
+      vaultPublic ? `Vault Destination: ${vaultPublic}` : '',
+      telemetry?.syncState
+        ? `Relayer Height: ${telemetry.syncState.lastLedger} | Total Evacuated: ${telemetry.syncState.totalPiEvacuated} Pi | Active Shields: ${telemetry.syncState.activeShields}`
+        : '',
+      hashes.length > 0 ? 'Confirmed Execution Hashes:' : '',
+      ...hashes.map((h, idx) => `  [${idx + 1}] ${h} -> ${getHorizonTxUrl(h)}`),
+      logs.length > 0 ? 'Settlement Logs:' : '',
+      ...logs.map((l) => `  - ${l}`),
+    ].filter(Boolean);
+    return lines.join('\n');
+  };
+
+  const handleCopyProof = async () => {
+    try {
+      await navigator.clipboard.writeText(buildProofText());
+      setCopiedProof(true);
+      setTimeout(() => setCopiedProof(false), 2500);
+    } catch {
+      // Ignore clipboard permission errors in restricted contexts
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-mono">
       <div className="max-w-6xl mx-auto space-y-8">
         
+        {/* Pi Testnet Sandbox Safety Banner */}
+        <div className="bg-amber-950/60 border border-amber-700/80 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              ⚠️ Pi Testnet Sandbox Only — Never Enter Mainnet Seeds or Passphrases
+            </div>
+            <p className="text-[11px] text-amber-200/80">
+              This console targets <span className="font-semibold">api.testnet.minepi.com</span>. Engaging the shield permanently sets <span className="font-semibold">masterWeight: 0</span> on the target account and routes liquid Test-Pi to your specified recovery vault.
+            </p>
+          </div>
+          <span className="shrink-0 self-start sm:self-center px-2.5 py-1 rounded bg-amber-900/70 border border-amber-600 text-[10px] font-bold uppercase tracking-widest text-amber-200">
+            Testnet Mode
+          </span>
+        </div>
+
         {/* Header & Status Indicator */}
         <div className="border-b border-slate-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
@@ -181,7 +286,7 @@ export default function GuardianMeshPage() {
             <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg">
               <span className="text-xs text-slate-400 block mb-1">Relayer Height</span>
               <span className="text-xl font-bold text-purple-400">
-                {telemetry.syncState.lastLedger || '26785388'}
+                {telemetry.syncState.lastLedger || '27961979'}
               </span>
               <span className="text-[10px] text-slate-500 block mt-1">Pi Testnet consensus</span>
             </div>
@@ -234,6 +339,121 @@ export default function GuardianMeshPage() {
           </div>
         )}
 
+        {/* RFC-002 Shield & Watcher Event Stream + Confirmed Sweep Proofs */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+                  Shield & Watcher Event Stream
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Live ARM_SHIELD, SWEEP_*, REVOKE_MASTER & SSE_AUTO_SWEEP records from bzr-db
+                </p>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {recentEvents.length} event{recentEvents.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            {recentEvents.length === 0 ? (
+              <div className="bg-slate-950 border border-slate-800/80 rounded p-4 text-xs text-slate-500">
+                No ShieldEvent entries recorded yet. Execute a shield action or run guardian-watcher.ts to populate live events.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {recentEvents.map((ev) => {
+                  const detailSummary = formatEventDetails(ev.details);
+                  return (
+                    <div
+                      key={ev.id}
+                      className="bg-slate-950 border border-slate-800/90 rounded p-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${getEventBadgeClass(
+                              ev.eventType
+                            )}`}
+                          >
+                            {ev.eventType}
+                          </span>
+                          {ev.txHash && (
+                            <a
+                              href={getHorizonTxUrl(ev.txHash)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-cyan-400 hover:text-cyan-300 underline font-mono"
+                            >
+                              Tx: {ev.txHash.slice(0, 10)}...{ev.txHash.slice(-8)} ↗
+                            </a>
+                          )}
+                        </div>
+                        {detailSummary && (
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {detailSummary}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 shrink-0">
+                        {ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-4">
+            <div className="border-b border-slate-800 pb-3">
+              <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+                Confirmed Sweep Receipts
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                SHIELD_SWEEP ledger confirmations & Horizon proofs
+              </p>
+            </div>
+
+            {recentSweeps.length === 0 ? (
+              <div className="bg-slate-950 border border-slate-800/80 rounded p-4 text-xs text-slate-500">
+                No SHIELD_SWEEP settlements recorded yet.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {recentSweeps.map((sw) => (
+                  <div
+                    key={sw.id}
+                    className="bg-slate-950 border border-slate-800/90 rounded p-3 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-emerald-400 font-bold">{sw.piAmount} Pi</span>
+                      <span className="bg-emerald-950 border border-emerald-800 text-emerald-300 px-1.5 py-0.5 rounded text-[10px]">
+                        {sw.status || 'CONFIRMED'}
+                      </span>
+                    </div>
+                    {sw.txHash ? (
+                      <a
+                        href={getHorizonTxUrl(sw.txHash)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block text-[11px] text-cyan-400 hover:text-cyan-300 underline truncate"
+                      >
+                        {sw.txHash} ↗
+                      </a>
+                    ) : (
+                      <div className="text-[11px] text-slate-500">No txHash recorded</div>
+                    )}
+                    <div className="text-[10px] text-slate-500">
+                      {sw.createdAt ? new Date(sw.createdAt).toLocaleString() : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Input Configuration & Manual Action Terminal */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-4">
           <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
@@ -242,12 +462,12 @@ export default function GuardianMeshPage() {
 
           <div className="space-y-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Compromised Secret Key (Signer)</label>
+              <label className="block text-xs text-slate-400 mb-1">Compromised Testnet Secret Key (Signer)</label>
               <input
                 type="password"
                 value={compromisedSecret}
                 onChange={(e) => setCompromisedSecret(e.target.value)}
-                placeholder="SCJQSK..."
+                placeholder="S... (56-char Testnet secret key)"
                 className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-xs text-amber-300 focus:outline-none focus:border-amber-500"
               />
             </div>
@@ -258,7 +478,7 @@ export default function GuardianMeshPage() {
                 type="password"
                 value={guardianSecret}
                 onChange={(e) => setGuardianSecret(e.target.value)}
-                placeholder="SCGSSX..."
+                placeholder="S... (56-char isolated Guardian secret)"
                 className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-xs text-cyan-300 focus:outline-none focus:border-cyan-500"
               />
             </div>
@@ -269,7 +489,7 @@ export default function GuardianMeshPage() {
                 type="text"
                 value={vaultPublic}
                 onChange={(e) => setVaultPublic(e.target.value)}
-                placeholder="GB2OSG..."
+                placeholder="G... (56-char destination Testnet public key)"
                 className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500"
               />
             </div>
@@ -349,10 +569,45 @@ export default function GuardianMeshPage() {
           </div>
         )}
 
-        {/* Execution Log Console */}
-        {(logs.length > 0 || error) && (
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-2">
-            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Settlement Stream</h2>
+        {/* Execution Log Console & Digital Proof Receipt */}
+        {(logs.length > 0 || hashes.length > 0 || error) && (
+          <div className="bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+                Settlement Stream & Digital Proof
+              </h2>
+              <button
+                type="button"
+                onClick={handleCopyProof}
+                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 px-3 py-1 rounded text-[11px] font-semibold cursor-pointer"
+              >
+                {copiedProof ? 'Copied Proof ✓' : 'Copy Digital Proof'}
+              </button>
+            </div>
+
+            {hashes.length > 0 && (
+              <div className="bg-slate-950 rounded p-3 border border-emerald-900/60 space-y-1.5 text-xs">
+                <div className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider">
+                  Confirmed On-Chain Transaction Hashes
+                </div>
+                {hashes.map((h, i) => (
+                  <div key={h} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px]">
+                    <span className="text-slate-300 break-all">
+                      #{i + 1}: {h}
+                    </span>
+                    <a
+                      href={getHorizonTxUrl(h)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-cyan-400 hover:text-cyan-300 underline shrink-0"
+                    >
+                      Verify on Horizon ↗
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="bg-slate-950 rounded p-4 font-mono text-xs space-y-1 max-h-60 overflow-y-auto border border-slate-800">
               {logs.map((log, index) => (
                 <div key={index} className="text-slate-300">{log}</div>
