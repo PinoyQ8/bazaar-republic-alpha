@@ -43,3 +43,9 @@ Compromised 24-word passphrases allow automated bots to drain unlocked balances 
 6. **Step 4 (Permanent Master Key Revocation):**
    - **Tx Hash:** `c2ed1582e55dfa8dc2695618ef745a69a123fc2a3327e54a6b397db69bce8906`
    - **Outcome:** `masterWeight = 0`. Leaked 24-word passphrase permanently deactivated on-chain.
+
+---
+
+## 3. Protocol 30 Vault & MESH Persistence Alignment
+- **Active Vault Contract (Protocol 30):** `CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV`
+- **Heir & Succession State Persistence:** Heir registry sealing (`/api/register-heir`) and Founder succession transitions (`/api/founder/succession`, 90-day inactivity / 14-day grace window) record structured audit entries in `AuditLog` and align `PioneerNode` activity timestamps in `bzr-db`.

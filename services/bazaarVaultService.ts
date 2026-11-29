@@ -194,9 +194,11 @@ export class BazaarVaultService {
     try {
       simRes = await this.rpcServer.simulateTransaction(tx);
     } catch (err: any) {
-      throw new Error(
-        `[VAULT-RPC] Failed to query vault '${sanitizedId}': ${err?.message || err}`
-      );
+      const msg = String(err?.message || err || "");
+      if (/fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|network|abort/i.test(msg)) {
+        return null;
+      }
+      throw new Error(`[VAULT-RPC] Failed to query vault '${sanitizedId}': ${msg}`);
     }
 
     if (StellarRpc.Api.isSimulationError(simRes)) {

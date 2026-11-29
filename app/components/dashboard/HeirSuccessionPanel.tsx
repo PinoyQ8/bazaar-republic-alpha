@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Clock,
   KeyRound,
@@ -21,6 +21,23 @@ type SuccessionState =
   | "SUCCESSION_GRACE"
   | "DESCENDANTS_ACTIVE";
 
+interface HydratedHeir {
+  label?: string;
+  address: string;
+  allocationPercent?: number;
+}
+
+const DEFAULT_HEIRS: HydratedHeir[] = [
+  {
+    label: "Trustee #1",
+    address: "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3",
+  },
+  {
+    label: "Trustee #2",
+    address: "GBR36EUGWKE66RPYR6AE53625RTOH6MPXFSVN47CJLFIC2EWS7PUCBYO",
+  },
+];
+
 export default function HeirSuccessionPanel({
   founderAddress,
   isFounder,
@@ -30,18 +47,63 @@ export default function HeirSuccessionPanel({
     new Date().toISOString()
   );
   const [state, setState] = useState<SuccessionState>("FOUNDER_ACTIVE");
+  const [designatedHeirs, setDesignatedHeirs] =
+    useState<HydratedHeir[]>(DEFAULT_HEIRS);
+  const [sealedAt, setSealedAt] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const designatedHeirs = [
-    "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3",
-    "GD7XBZ6YRE5BXM73O7N2Z...",
-  ];
+  useEffect(() => {
+    const uid = pioneer?.uid || founderAddress || "BAZAAR_FOUNDER";
+    let active = true;
+
+    (async () => {
+      try {
+        const [successionRes, heirsRes] = await Promise.all([
+          fetch(`/api/founder/succession?uid=${encodeURIComponent(uid)}`, {
+            cache: "no-store",
+          }),
+          fetch(
+            `/api/register-heir?citizen_uid=${encodeURIComponent(uid)}`,
+            { cache: "no-store" }
+          ),
+        ]);
+
+        if (!active) return;
+
+        if (successionRes.ok) {
+          const data = await successionRes.json();
+          if (data?.success) {
+            if (data.state) setState(data.state as SuccessionState);
+            if (data.lastCheckIn) setLastCheckIn(String(data.lastCheckIn));
+          }
+        }
+
+        if (heirsRes.ok) {
+          const heirData = await heirsRes.json();
+          if (
+            heirData?.success &&
+            Array.isArray(heirData.heirs) &&
+            heirData.heirs.length > 0
+          ) {
+            setDesignatedHeirs(heirData.heirs);
+            setSealedAt(heirData.sealedAt ? String(heirData.sealedAt) : null);
+          }
+        }
+      } catch {
+        // Keep current/fallback state if offline
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [pioneer?.uid, founderAddress]);
 
   const runAction = async (
     action: "PING" | "TRIGGER_GRACE" | "RETIRE_FOUNDER"
   ) => {
-    const uid = pioneer?.uid || "BAZAAR_FOUNDER";
+    const uid = pioneer?.uid || founderAddress || "BAZAAR_FOUNDER";
     setBusyAction(action);
     setFeedback(null);
     try {
@@ -61,7 +123,7 @@ export default function HeirSuccessionPanel({
       if (action === "PING") {
         setFeedback("Heartbeat recorded. 90-day inactivity timer reset.");
       } else if (action === "TRIGGER_GRACE") {
-        setFeedback("14-day succession grace window simulated.");
+        setFeedback("14-day succession grace window recorded.");
       } else {
         setFeedback("Founder retired. Descendants unlocked for Chamber 1.");
       }
@@ -82,7 +144,7 @@ export default function HeirSuccessionPanel({
       : "Descendants: DORMANT";
 
   return (
-    <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-4 font-mono">
+    <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-4 font-mono overflow-hidden">
       <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
         <div className="flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-amber-500" />
@@ -91,7 +153,7 @@ export default function HeirSuccessionPanel({
           </h2>
         </div>
         <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
-          90d Switch • 14d Grace
+          90d Switch ? 14d Grace
         </span>
       </div>
 
@@ -126,24 +188,43 @@ export default function HeirSuccessionPanel({
 
       <div className="flex items-center justify-between bg-neutral-950/80 px-3 py-2 rounded-xl border border-neutral-800 text-[10px]">
         <span className="text-zinc-400">{descendantsBadge}</span>
-        <span className="text-zinc-500 truncate max-w-[155px]">
+        <span className="text-zinc-500 truncate max-w-38.75">
           Ping: {new Date(lastCheckIn).toLocaleTimeString()}
         </span>
       </div>
 
       <div className="space-y-2">
-        <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">
-          Designated Trustee Quorum (2-of-3 Multisig)
-        </span>
+        <div className="flex items-center justify-between text-[10px] text-neutral-400 uppercase tracking-wider">
+          <span>Designated Trustee Quorum</span>
+          {sealedAt && (
+            <span className="text-[9px] text-emerald-400 normal-case">
+              Sealed: {new Date(sealedAt).toLocaleDateString()}
+            </span>
+          )}
+        </div>
         <div className="space-y-1.5">
           {designatedHeirs.map((heir, index) => (
             <div
-              key={index}
-              className="flex items-center justify-between bg-neutral-950 px-3 py-2 rounded-xl border border-neutral-800 text-[10px]"
+              key={`${heir.address}-${index}`}
+              className="flex items-center justify-between gap-2 bg-neutral-950 px-3 py-2 rounded-xl border border-neutral-800 text-[10px] w-full min-w-0 overflow-hidden"
             >
-              <span className="text-neutral-300 font-sans">{heir}</span>
-              <span className="text-cyan-400 font-bold">
-                Trustee #{index + 1}
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <span className="text-zinc-200 font-bold block truncate">
+                  {heir.label || `Trustee #${index + 1}`}
+                </span>
+                <span
+                  title={heir.address}
+                  className="text-neutral-400 font-mono block truncate"
+                >
+                  {heir.address.length > 16
+                    ? `${heir.address.slice(0, 8)}...${heir.address.slice(-6)}`
+                    : heir.address}
+                </span>
+              </div>
+              <span className="text-cyan-400 font-bold shrink-0 whitespace-nowrap">
+                {typeof heir.allocationPercent === "number"
+                  ? `${heir.allocationPercent}%`
+                  : `Trustee #${index + 1}`}
               </span>
             </div>
           ))}
@@ -153,6 +234,7 @@ export default function HeirSuccessionPanel({
       {isFounder && (
         <div className="space-y-2 pt-2 border-t border-neutral-800">
           <button
+            type="button"
             onClick={() => runAction("PING")}
             disabled={busyAction !== null}
             className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-2 shadow-lg"
@@ -172,6 +254,7 @@ export default function HeirSuccessionPanel({
 
           <div className="grid grid-cols-2 gap-2">
             <button
+              type="button"
               onClick={() => runAction("TRIGGER_GRACE")}
               disabled={busyAction !== null}
               className="py-2 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 border border-zinc-700 text-amber-300 font-bold text-[10px] uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-1.5"
@@ -180,6 +263,7 @@ export default function HeirSuccessionPanel({
               <span>Test 14d Grace</span>
             </button>
             <button
+              type="button"
               onClick={() => runAction("RETIRE_FOUNDER")}
               disabled={busyAction !== null}
               className="py-2 bg-rose-950/50 hover:bg-rose-900/50 disabled:opacity-50 border border-rose-800/70 text-rose-300 font-bold text-[10px] uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-1.5"
