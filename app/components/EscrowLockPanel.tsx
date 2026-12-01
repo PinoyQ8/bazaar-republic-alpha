@@ -1,19 +1,22 @@
-﻿'use client';
+﻿// Location: app/components/EscrowLockPanel.tsx
+'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePasskeyAuth } from '@/app/hooks/usePasskeyAuth';
 
-interface EscrowLockPanelProps {
+export interface EscrowLockPanelProps {
   pioneerUid: string;
   providerId: string;
   defaultAmount?: string;
+  requirePasskey?: boolean;
 }
 
 export default function EscrowLockPanel({
   pioneerUid,
   providerId,
   defaultAmount = '',
+  requirePasskey = false,
 }: EscrowLockPanelProps) {
   const router = useRouter();
   const { registerPasskey, loading: passkeyLoading } = usePasskeyAuth();
@@ -31,39 +34,44 @@ export default function EscrowLockPanel({
     setStatusMessage(null);
 
     try {
-      const isEmbeddedIframe =
-        typeof window !== 'undefined' && window.self !== window.top;
-
-      const isTopLevelSecureOrigin =
-        typeof window !== 'undefined' &&
-        !isEmbeddedIframe &&
-        (window.isSecureContext ||
-          window.location.hostname === 'localhost' ||
-          window.location.hostname === '127.0.0.1');
-
       let credentialId: string | null = null;
 
-      if (isTopLevelSecureOrigin && typeof registerPasskey === 'function') {
+      if (requirePasskey) {
+        const isEmbeddedIframe =
+          typeof window !== 'undefined' && window.self !== window.top;
+
+        const isTopLevelSecureOrigin =
+          typeof window !== 'undefined' &&
+          !isEmbeddedIframe &&
+          (window.isSecureContext ||
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1');
+
+        if (!isTopLevelSecureOrigin || typeof registerPasskey !== 'function') {
+          throw new Error(
+            'Passkey opt-in requires a top-level secure context (HTTPS or localhost).'
+          );
+        }
+
         credentialId = await Promise.race([
           registerPasskey(pioneerUid),
           new Promise<null>((resolve) =>
             setTimeout(() => resolve(null), 12000)
           ),
         ]);
-      } else if (isEmbeddedIframe) {
-        // Pi Sandbox iframe blocks cross-origin WebAuthn Permissions Policy on Android WebView
-        credentialId = `SANDBOX_IFRAME_KNOX_${Date.now()}`;
-      } else {
-        // Non-HTTPS LAN fallback so HTTP 192.168.x.x never hangs on WebAuthn
-        credentialId = `LAN_WEBAUTHN_FALLBACK_${Date.now()}`;
+
+        if (!credentialId) {
+          throw new Error('Passkey verification timed out or was cancelled.');
+        }
       }
 
-      if (!credentialId) {
-        throw new Error('Passkey verification timed out or was cancelled.');
-      }
-
-      const cleanOrderId = (orderId || `ORD_${Date.now().toString().slice(-6)}`).replace(/-/g, '_');
-      const normalizedEscrowId = cleanOrderId.startsWith('ESC_') ? cleanOrderId : `ESC_${cleanOrderId}`;
+      const cleanOrderId = (orderId || `ORD_${Date.now().toString().slice(-6)}`).replace(
+        /-/g,
+        '_'
+      );
+      const normalizedEscrowId = cleanOrderId.startsWith('ESC_')
+        ? cleanOrderId
+        : `ESC_${cleanOrderId}`;
 
       const res = await fetch('/api/vault', {
         method: 'POST',
@@ -75,6 +83,7 @@ export default function EscrowLockPanel({
           providerAddress: providerId,
           amount: amount.toString(),
           secretKey: signerSecret || undefined,
+          passkeyCredentialId: credentialId || undefined,
         }),
       });
 
@@ -95,7 +104,7 @@ export default function EscrowLockPanel({
     }
   };
 
-  const isSubmitting = loading || (passkeyLoading && loading);
+  const isSubmitting = loading || (requirePasskey && passkeyLoading && loading);
 
   return (
     <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/80 shadow-lg text-white max-w-md mx-auto space-y-4">

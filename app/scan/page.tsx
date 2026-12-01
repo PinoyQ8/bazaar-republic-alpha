@@ -1,12 +1,37 @@
 'use client';
+import { safePiAuthenticate } from '@/app/utils/safePi';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Script from 'next/script';
 import { Html5Qrcode } from 'html5-qrcode';
 
 interface VerifiedPioneer {
   uid: string;
   username: string;
+}
+
+const RESOLVED_PI_CLIENT_ID =
+  process.env.NEXT_PUBLIC_PI_CLIENT_ID ||
+  (process.env.NEXT_PUBLIC_PI_SANDBOX === 'true'
+    ? process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID
+    : process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID) ||
+  process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID ||
+  '';
+
+function initPiSdkIfAvailable() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+  const piSdk = (window as any)?.Pi;
+  if (!piSdk || typeof piSdk.init !== 'function') return;
+  try {
+    const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
+    piSdk.init({
+      version: '2.0',
+      sandbox: !isPiBrowser,
+    });
+  } catch {
+    // Ignore duplicate init warnings
+  }
 }
 
 function ScanBridgeContent() {
@@ -19,11 +44,16 @@ function ScanBridgeContent() {
   const [shortCode, setShortCode] = useState<string>('');
   const [scanning, setScanning] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [signingIn, setSigningIn] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scannerDivId = 'bzr-qr-scanner-viewport';
+
+  useEffect(() => {
+    initPiSdkIfAvailable();
+  }, []);
 
   const verifyPiToken = useCallback(async (token: string) => {
     setErrorMsg('');
@@ -46,14 +76,18 @@ function ScanBridgeContent() {
 
   const handlePiSignIn = async () => {
     setErrorMsg('');
+    setSigningIn(true);
     setStatusMsg('Connecting to Pi Sign-In...');
     try {
+      initPiSdkIfAvailable();
       const piSdk = (window as any)?.Pi;
       if (piSdk && typeof piSdk.authenticate === 'function') {
-        const authResult = await piSdk.authenticate(
-          ['username', 'payments', 'wallet_address'],
-          () => {}
-        );
+        const authResult = await Promise.race([
+          safePiAuthenticate(['username', 'payments', 'wallet_address']),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('PI_SDK_AUTH_TIMEOUT_25S')), 25000)
+          ),
+        ]);
         if (!authResult?.accessToken) {
           throw new Error('NO_PI_ACCESS_TOKEN_RETURNED');
         }
@@ -61,22 +95,27 @@ function ScanBridgeContent() {
         return;
       }
 
-      // Fallback OAuth redirect if opened outside embedded Pi Browser SDK
-      const clientId = process.env.NEXT_PUBLIC_PI_CLIENT_ID || '';
+      if (!RESOLVED_PI_CLIENT_ID) {
+        throw new Error('PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and NEXT_PUBLIC_PI_TESTNET_CLIENT_ID is empty.');
+      }
+
+      const state = crypto.randomUUID();
+      sessionStorage.setItem('pi_oauth_state', state);
+
       const redirectUri = `${window.location.origin}/signin/callback?next=${encodeURIComponent(
         window.location.pathname + window.location.search
       )}`;
-      if (!clientId) {
-        throw new Error('PI_SIGNIN_UNAVAILABLE');
-      }
       const authUrl =
-        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(clientId)}` +
-        `&response_type=token&scope=username%20payments%20wallet_address` +
-        `&redirect_uri=${encodeURIComponent(redirectUri)}`;
+        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(RESOLVED_PI_CLIENT_ID)}` +
+        `&response_type=token&scope=username%20wallet_address` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&state=${encodeURIComponent(state)}`;
       window.location.href = authUrl;
     } catch (err: any) {
       setStatusMsg('');
       setErrorMsg(err?.message || 'Pi Sign-In failed');
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -186,6 +225,11 @@ function ScanBridgeContent() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-slate-950 p-4 text-slate-100">
+      <Script
+        src="https://sdk.minepi.com/pi-sdk.js"
+        strategy="afterInteractive"
+        onLoad={() => initPiSdkIfAvailable()}
+      />
       <div className="space-y-4">
         <header className="border-b border-slate-800 pb-3">
           <h1 className="text-lg font-bold tracking-tight">Bazaar SoloHost Bridge</h1>
@@ -198,15 +242,16 @@ function ScanBridgeContent() {
           <div className="text-xs font-semibold uppercase text-slate-400">1. Pioneer Identity</div>
           {pioneer ? (
             <div className="text-sm text-emerald-400 font-medium">
-              Verified: @{pioneer.username} ({pioneer.uid.slice(0, 8)}…)
+              Verified: @{pioneer.username} ({pioneer.uid.slice(0, 8)}...)
             </div>
           ) : (
             <button
               type="button"
+              disabled={signingIn}
               onClick={handlePiSignIn}
-              className="w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"
+              className="w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
             >
-              Sign In with Pi
+              {signingIn ? 'Connecting to Pi...' : 'Sign In with Pi'}
             </button>
           )}
         </section>
