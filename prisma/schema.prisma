@@ -90,6 +90,19 @@ enum LedgerTxType {
   MASTER_REVOKE
 }
 
+enum QrChallengePurpose {
+  LOGIN
+  ESCROW_ACTION
+}
+
+enum QrChallengeStatus {
+  PENDING
+  APPROVED
+  CONSUMED
+  REJECTED
+  EXPIRED
+}
+
 // =============================================================
 // RFC-002: L1 Anti-Sweeper Shield & Recovery Protocol
 // =============================================================
@@ -514,6 +527,38 @@ model AcademyLog {
   createdAt  DateTime @default(now())
 
   @@unique([pioneerUid, moduleKey])
+}
+
+model QrAuthChallenge {
+  id                  String             @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId         String             @unique
+  shortCode           String             @unique
+  purpose             QrChallengePurpose
+  status              QrChallengeStatus  @default(PENDING)
+  expiresAt           DateTime
+  nodeId              String?
+
+  // Verified Pioneer identity attached upon phone confirmation
+  verifiedUid         String?
+  verifiedUsername    String?
+
+  // Escrow-bound fields (populated only when purpose == ESCROW_ACTION)
+  escrowId            String?
+  escrowAction        String?            // "LOCK" | "RELEASE" | "REFUND" | "DISPUTE"
+  amountStroops       String?            // Exact BigInt stroop string (10^7 stroops = 1 Pi)
+  nonce               String?
+  counterpartyAddress String?
+
+  // Settlement / result metadata
+  txHash              String?
+  errorMessage        String?
+  approvedAt          DateTime?
+  consumedAt          DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([escrowId])
 }
 
 model MbzrTransaction {
