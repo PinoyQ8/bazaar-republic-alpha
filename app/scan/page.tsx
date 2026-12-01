@@ -1,0 +1,297 @@
+'use client';
+
+import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Html5Qrcode } from 'html5-qrcode';
+
+interface VerifiedPioneer {
+  uid: string;
+  username: string;
+}
+
+function ScanBridgeContent() {
+  const searchParams = useSearchParams();
+  const initialChallengeId = searchParams.get('c')?.trim() || '';
+
+  const [pioneer, setPioneer] = useState<VerifiedPioneer | null>(null);
+  const [accessToken, setAccessToken] = useState<string>('');
+  const [challengeId, setChallengeId] = useState<string>(initialChallengeId);
+  const [shortCode, setShortCode] = useState<string>('');
+  const [scanning, setScanning] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [statusMsg, setStatusMsg] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scannerDivId = 'bzr-qr-scanner-viewport';
+
+  const verifyPiToken = useCallback(async (token: string) => {
+    setErrorMsg('');
+    const res = await fetch('/api/auth/pi-verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: token }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success || !data?.pioneer?.uid) {
+      throw new Error(data?.error || 'PI_TOKEN_VERIFICATION_FAILED');
+    }
+    setAccessToken(token);
+    setPioneer({
+      uid: data.pioneer.uid,
+      username: data.pioneer.username,
+    });
+    setStatusMsg(`Signed in as @${data.pioneer.username}`);
+  }, []);
+
+  const handlePiSignIn = async () => {
+    setErrorMsg('');
+    setStatusMsg('Connecting to Pi Sign-In...');
+    try {
+      const piSdk = (window as any)?.Pi;
+      if (piSdk && typeof piSdk.authenticate === 'function') {
+        const authResult = await piSdk.authenticate(
+          ['username', 'payments', 'wallet_address'],
+          () => {}
+        );
+        if (!authResult?.accessToken) {
+          throw new Error('NO_PI_ACCESS_TOKEN_RETURNED');
+        }
+        await verifyPiToken(authResult.accessToken);
+        return;
+      }
+
+      // Fallback OAuth redirect if opened outside embedded Pi Browser SDK
+      const clientId = process.env.NEXT_PUBLIC_PI_CLIENT_ID || '';
+      const redirectUri = `${window.location.origin}/signin/callback?next=${encodeURIComponent(
+        window.location.pathname + window.location.search
+      )}`;
+      if (!clientId) {
+        throw new Error('PI_SIGNIN_UNAVAILABLE');
+      }
+      const authUrl =
+        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(clientId)}` +
+        `&response_type=token&scope=username%20payments%20wallet_address` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}`;
+      window.location.href = authUrl;
+    } catch (err: any) {
+      setStatusMsg('');
+      setErrorMsg(err?.message || 'Pi Sign-In failed');
+    }
+  };
+
+  const extractChallengeFromDecoded = (decodedText: string) => {
+    const trimmed = decodedText.trim();
+    try {
+      const url = new URL(trimmed);
+      const cParam = url.searchParams.get('c');
+      if (cParam) {
+        setChallengeId(cParam.trim());
+        return;
+      }
+    } catch {
+      // Not a URL; treat as raw challengeId or shortCode
+    }
+    if (trimmed.startsWith('chl_')) {
+      setChallengeId(trimmed);
+    } else {
+      setShortCode(trimmed.toUpperCase());
+    }
+  };
+
+  const stopScanner = useCallback(async () => {
+    if (scannerRef.current) {
+      try {
+        if (scannerRef.current.isScanning) {
+          await scannerRef.current.stop();
+        }
+        await scannerRef.current.clear();
+      } catch {
+        // Ignore cleanup errors
+      }
+      scannerRef.current = null;
+    }
+    setScanning(false);
+  }, []);
+
+  const startScanner = async () => {
+    setErrorMsg('');
+    if (scanning) return;
+    try {
+      setScanning(true);
+      const instance = new Html5Qrcode(scannerDivId);
+      scannerRef.current = instance;
+      await instance.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        async (decodedText) => {
+          extractChallengeFromDecoded(decodedText);
+          await stopScanner();
+          setStatusMsg('QR code captured. Tap Approve to confirm.');
+        },
+        () => {}
+      );
+    } catch (err: any) {
+      setScanning(false);
+      setErrorMsg(err?.message || 'Camera access unavailable; enter code manually.');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void stopScanner();
+    };
+  }, [stopScanner]);
+
+  const handleConfirmChallenge = async () => {
+    setErrorMsg('');
+    if (!accessToken) {
+      setErrorMsg('Complete Pi Sign-In first.');
+      return;
+    }
+    if (!challengeId.trim() && !shortCode.trim()) {
+      setErrorMsg('Scan a QR code or enter a challenge / short code.');
+      return;
+    }
+
+    setSubmitting(true);
+    setStatusMsg('Verifying Pioneer ID & confirming challenge...');
+    try {
+      const res = await fetch('/api/auth/challenge/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: challengeId.trim() || undefined,
+          shortCode: shortCode.trim().toUpperCase() || undefined,
+          accessToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'CHALLENGE_CONFIRM_REJECTED');
+      }
+
+      setStatusMsg(
+        data.purpose === 'ESCROW_ACTION'
+          ? `Approved ${data.action} for ${data.escrowId}${data.txHash ? ` (tx: ${data.txHash})` : ''}`
+          : `SoloHost login approved for @${data.pioneer?.username || pioneer?.username}`
+      );
+    } catch (err: any) {
+      setStatusMsg('');
+      setErrorMsg(err?.message || 'Confirmation failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-slate-950 p-4 text-slate-100">
+      <div className="space-y-4">
+        <header className="border-b border-slate-800 pb-3">
+          <h1 className="text-lg font-bold tracking-tight">Bazaar SoloHost Bridge</h1>
+          <p className="text-xs text-slate-400">
+            Pi Sign-In + QR confirmation for SoloHost login & escrow actions
+          </p>
+        </header>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div className="text-xs font-semibold uppercase text-slate-400">1. Pioneer Identity</div>
+          {pioneer ? (
+            <div className="text-sm text-emerald-400 font-medium">
+              Verified: @{pioneer.username} ({pioneer.uid.slice(0, 8)}…)
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePiSignIn}
+              className="w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"
+            >
+              Sign In with Pi
+            </button>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase text-slate-400">2. Scan Desktop QR</span>
+            {!scanning ? (
+              <button
+                type="button"
+                onClick={startScanner}
+                className="rounded-md bg-slate-800 px-3 py-1 text-xs font-medium text-slate-100 hover:bg-slate-700"
+              >
+                Open Camera
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopScanner}
+                className="rounded-md bg-rose-900/70 px-3 py-1 text-xs font-medium text-rose-200"
+              >
+                Stop Camera
+              </button>
+            )}
+          </div>
+
+          <div id={scannerDivId} className="overflow-hidden rounded-lg bg-black" />
+
+          <div className="grid grid-cols-1 gap-2 pt-1">
+            <label className="text-xs text-slate-400">
+              Challenge ID
+              <input
+                type="text"
+                value={challengeId}
+                onChange={(e) => setChallengeId(e.target.value)}
+                placeholder="chl_..."
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+              />
+            </label>
+            <label className="text-xs text-slate-400">
+              Fallback Short Code
+              <input
+                type="text"
+                value={shortCode}
+                onChange={(e) => setShortCode(e.target.value.toUpperCase())}
+                placeholder="6-CHAR CODE"
+                maxLength={8}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs uppercase text-slate-100"
+              />
+            </label>
+          </div>
+        </section>
+
+        <button
+          type="button"
+          disabled={submitting || !pioneer}
+          onClick={handleConfirmChallenge}
+          className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-40 hover:bg-emerald-400"
+        >
+          {submitting ? 'Confirming...' : 'Approve on SoloHost'}
+        </button>
+
+        {statusMsg && (
+          <div className="rounded-lg border border-emerald-800 bg-emerald-950/60 p-3 text-xs text-emerald-300">
+            {statusMsg}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-xs text-rose-300">
+            {errorMsg}
+          </div>
+        )}
+      </div>
+
+      <footer className="pt-4 text-center text-[11px] text-slate-500">
+        Compatible with Pi Browser & mobile browsers on any phone
+      </footer>
+    </main>
+  );
+}
+
+export default function ScanPage() {
+  return (
+    <Suspense fallback={<div className="p-4 text-xs text-slate-400">Loading QR bridge...</div>}>
+      <ScanBridgeContent />
+    </Suspense>
+  );
+}

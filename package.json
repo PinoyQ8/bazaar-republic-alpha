@@ -27,6 +27,7 @@
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^6.19.3",
     "@stellar/stellar-sdk": "^17.4.0",
+    "@types/qrcode": "^1.5.6",
     "@vercel/kv": "^3.0.0",
     "@vercel/postgres": "^0.10.0",
     "ai": "^3.4.33",
@@ -36,6 +37,7 @@
     "bzr-db": "file:prisma/generated/client",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
+    "html5-qrcode": "^2.3.8",
     "jose": "^6.2.3",
     "lucide-react": "^1.28.0",
     "mesh-token-client": "file:./packages/mesh-token-client",
@@ -46,6 +48,7 @@
     "next": "16.2.4",
     "node-fetch": "^3.3.2",
     "pg": "^8.20.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "ws": "^8.20.1"

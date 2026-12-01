@@ -1,10 +1,11 @@
 ﻿// Location: components/vault/EscrowCard.tsx
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useBazaarVault } from '@/hooks/useBazaarVault';
 import { EscrowStatus } from '@/types/bazaar-vault';
-import { RefreshCw, Search } from 'lucide-react';
+import { RefreshCw, Search, QrCode } from 'lucide-react';
+import { SoloHostQrModal, type EscrowChallengeInput } from '@/components/auth/SoloHostQrModal';
 
 export interface VaultLookupCacheEntry {
   found: boolean;
@@ -18,6 +19,8 @@ export interface EscrowCardProps {
   defaultTokenContract?: string;
   cachedVault?: VaultLookupCacheEntry;
   onRequestVaultLookup?: (force?: boolean) => Promise<VaultLookupCacheEntry>;
+  requireQrApproval?: boolean;
+  nodeId?: string;
 }
 
 export function EscrowCard({
@@ -26,27 +29,27 @@ export function EscrowCard({
     'CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ',
   cachedVault,
   onRequestVaultLookup,
+  requireQrApproval = true,
+  nodeId,
 }: EscrowCardProps) {
   const [escrowId, setEscrowId] = useState(initialEscrowId);
   const [verifying, setVerifying] = useState(false);
   const [verifyStatus, setVerifyStatus] = useState<string | null>(null);
+  const [qrChallenge, setQrChallenge] = useState<EscrowChallengeInput | null>(null);
 
   const vault = useBazaarVault();
   const { escrow, loading, error, txHash, disputeEscrow, refundFunds } = vault;
 
-  // Resilient sync function selector
   const syncVault = useMemo(() => {
     return vault.fetchVault || vault.fetchEscrow;
   }, [vault.fetchVault, vault.fetchEscrow]);
 
-  // Keep input aligned when parent swaps initialEscrowId
   useEffect(() => {
     if (initialEscrowId) {
       setEscrowId(initialEscrowId);
     }
   }, [initialEscrowId]);
 
-  // Only sync when not already present in parent's per-escrowId cache
   useEffect(() => {
     const targetId = (initialEscrowId || escrowId || '').trim();
     if (!targetId) return;
@@ -65,17 +68,20 @@ export function EscrowCard({
     }
   }, [initialEscrowId, cachedVault, onRequestVaultLookup]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleManualSync = async (force = true) => {
-    const targetId = escrowId.trim();
-    if (!targetId) return;
+  const handleManualSync = useCallback(
+    async (force = true) => {
+      const targetId = escrowId.trim();
+      if (!targetId) return;
 
-    if (onRequestVaultLookup) {
-      await onRequestVaultLookup(force);
-    }
-    if (typeof syncVault === 'function') {
-      await syncVault(targetId);
-    }
-  };
+      if (onRequestVaultLookup) {
+        await onRequestVaultLookup(force);
+      }
+      if (typeof syncVault === 'function') {
+        await syncVault(targetId);
+      }
+    },
+    [escrowId, onRequestVaultLookup, syncVault]
+  );
 
   const formatAddress = (addr?: string) =>
     addr ? `${addr.slice(0, 4)}...${addr.slice(-4)}` : 'N/A';
@@ -86,11 +92,9 @@ export function EscrowCard({
     return num >= 10_000 ? (num / 10_000_000).toFixed(2) : num.toFixed(2);
   };
 
-  // Safe epoch timelock evaluation (Guards against Epoch 1970 relative duration bugs)
   const expirationEpochSeconds = useMemo(() => {
     if (!escrow?.expires_at) return null;
     const num = Number(escrow.expires_at);
-    // Unix epoch threshold (Sept 2001) confirms this is an absolute timestamp, not a delta duration
     return num > 1_000_000_000 ? num : null;
   }, [escrow?.expires_at]);
 
@@ -116,8 +120,28 @@ export function EscrowCard({
     }
   };
 
+  const openEscrowQr = (action: 'RELEASE' | 'REFUND' | 'DISPUTE') => {
+    if (!escrow) return;
+    const normalizedId = escrowId.trim().replace(/-/g, '_');
+    const stroops =
+      escrow.amount !== undefined && escrow.amount !== null ? String(escrow.amount) : '0';
+
+    setQrChallenge({
+      escrowId: normalizedId,
+      action,
+      amountStroops: stroops,
+      nonce: String(Date.now()),
+      counterpartyAddress: action === 'RELEASE' ? escrow.provider : escrow.consumer,
+    });
+  };
+
   const handleVerifyAndSettle = async () => {
     if (!escrow) return;
+    if (requireQrApproval) {
+      openEscrowQr('RELEASE');
+      return;
+    }
+
     setVerifying(true);
     setVerifyStatus('Generating E-Network proof verification...');
 
@@ -162,12 +186,33 @@ export function EscrowCard({
     }
   };
 
+  const handleQrEscrowApproved = useCallback(
+    async (result: {
+      purpose: 'LOGIN' | 'ESCROW_ACTION';
+      escrow?: {
+        escrowId: string;
+        action: string;
+        amountStroops: string;
+        txHash?: string | null;
+      } | null;
+    }) => {
+      if (result.purpose !== 'ESCROW_ACTION') return;
+      setQrChallenge(null);
+      setVerifyStatus(
+        `Approved via phone (${result.escrow?.action || 'ESCROW'})${
+          result.escrow?.txHash ? ` • tx: ${result.escrow.txHash.slice(0, 12)}...` : ''
+        }`
+      );
+      await handleManualSync(true);
+    },
+    [handleManualSync]
+  );
+
   const isOffChainOrMissingVault =
     !escrow && !loading && cachedVault && !cachedVault.found;
 
   return (
     <div className="w-full max-w-[384px] mx-auto rounded-2xl bg-zinc-950 border border-zinc-800/80 p-3.5 font-mono text-xs text-zinc-200 shadow-2xl space-y-3.5 box-border overflow-hidden">
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-800/60 pb-2.5">
         <div className="flex items-center space-x-2">
           <div
@@ -182,7 +227,6 @@ export function EscrowCard({
         <span className="text-[10px] text-zinc-500">Protocol 28</span>
       </div>
 
-      {/* S23 Viewport Constrained Query Bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -216,7 +260,6 @@ export function EscrowCard({
         </button>
       </form>
 
-      {/* Feedback Messages */}
       {error && (
         <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-800/60 text-rose-300 text-[11px] break-all leading-tight">
           {error}
@@ -235,7 +278,6 @@ export function EscrowCard({
         </div>
       )}
 
-      {/* Escrow Record Content */}
       {escrow ? (
         <div className="space-y-3 bg-zinc-900/50 rounded-xl p-3 border border-zinc-800/40">
           <div className="flex justify-between items-center">
@@ -287,24 +329,34 @@ export function EscrowCard({
             </span>
           </div>
 
-          {/* Action Triggers */}
           {escrow.status === 'Locked' && (
             <div className="space-y-2 pt-2 border-t border-zinc-800/60">
               {!isExpired && (
                 <button
                   type="button"
-                  onClick={handleVerifyAndSettle}
+                  onClick={() => void handleVerifyAndSettle()}
                   disabled={loading || verifying}
-                  className="w-full py-2.5 bg-linear-to-r from-amber-600/30 to-amber-500/20 hover:from-amber-600/40 hover:to-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg font-semibold transition disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed"
+                  className="w-full py-2.5 bg-linear-to-r from-amber-600/30 to-amber-500/20 hover:from-amber-600/40 hover:to-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg font-semibold transition disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
                 >
-                  {verifying ? 'VERIFYING PROOF...' : '⚡ VERIFY & AUTO-SETTLE'}
+                  {verifying ? (
+                    'VERIFYING PROOF...'
+                  ) : requireQrApproval ? (
+                    <>
+                      <QrCode size={13} />
+                      <span>QR APPROVE & SETTLE</span>
+                    </>
+                  ) : (
+                    '⚡ VERIFY & AUTO-SETTLE'
+                  )}
                 </button>
               )}
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => disputeEscrow(escrowId)}
+                  onClick={() =>
+                    requireQrApproval ? openEscrowQr('DISPUTE') : void disputeEscrow(escrowId)
+                  }
                   disabled={loading || verifying}
                   className="w-full py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 rounded-lg font-semibold transition disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed"
                 >
@@ -313,7 +365,9 @@ export function EscrowCard({
 
                 <button
                   type="button"
-                  onClick={() => refundFunds(escrowId)}
+                  onClick={() =>
+                    requireQrApproval ? openEscrowQr('REFUND') : void refundFunds(escrowId)
+                  }
                   disabled={loading || verifying || !isExpired}
                   className={`w-full py-2 border rounded-lg font-semibold transition text-[11px] ${
                     isExpired
@@ -327,7 +381,6 @@ export function EscrowCard({
             </div>
           )}
 
-          {/* Dispute Notice Banner */}
           {escrow.status === 'Disputed' && (
             <div className="p-2.5 rounded-lg bg-rose-950/20 border border-rose-900/40 text-center">
               <span className="text-[11px] text-rose-300 font-semibold uppercase tracking-wider block">
@@ -356,6 +409,15 @@ export function EscrowCard({
           Processing MESH Cryptographic Pipeline...
         </div>
       )}
+
+      <SoloHostQrModal
+        open={Boolean(qrChallenge)}
+        purpose="ESCROW_ACTION"
+        nodeId={nodeId}
+        escrow={qrChallenge ?? undefined}
+        onClose={() => setQrChallenge(null)}
+        onApproved={handleQrEscrowApproved}
+      />
     </div>
   );
 }
