@@ -21,6 +21,8 @@ export interface GovernanceProposalFeedProps {
   governanceTier?: GovernanceTierLevel | string;
 }
 
+type FeedFilter = "ALL" | "ACTIVE" | "GLOBAL_ACTIVE" | "ELDER_REVIEW";
+
 export default function GovernanceProposalFeed({
   initialProposals,
   currentUid,
@@ -35,7 +37,7 @@ export default function GovernanceProposalFeed({
 
   const [proposals, setProposals] =
     useState<GovernanceProposalRecord[]>(initialProposals);
-  const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "ELDER_REVIEW">("ALL");
+  const [filter, setFilter] = useState<FeedFilter>("ALL");
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   const effectiveTier = normalizeTierLevel(governanceTier ?? pioneer?.tier ?? 1);
@@ -43,6 +45,7 @@ export default function GovernanceProposalFeed({
   const effectiveHasPassport = Boolean(pioneer?.isAuthenticated);
   const effectiveFrozen = pioneer?.status === "FROZEN";
   const effectiveIsFounder = isFounderProp ?? authIsFounder;
+  const resolvedUid = currentUid ?? pioneer?.uid ?? "";
 
   const rbacSubject = useMemo(
     () => ({
@@ -152,12 +155,13 @@ export default function GovernanceProposalFeed({
         </div>
 
         {/* Filter Chips */}
-        <div className="grid grid-cols-3 gap-1 pt-1">
+        <div className="grid grid-cols-4 gap-1 pt-1">
           {(
             [
               { key: "ALL", label: "All" },
-              { key: "ACTIVE", label: "Active" },
-              { key: "ELDER_REVIEW", label: "Elder Review" },
+              { key: "ACTIVE", label: "Stage 1" },
+              { key: "GLOBAL_ACTIVE", label: "Stage 2" },
+              { key: "ELDER_REVIEW", label: "Elders" },
             ] as const
           ).map((chip) => (
             <button
@@ -182,19 +186,16 @@ export default function GovernanceProposalFeed({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {visibleProposals.map((proposal) => (
-            <ProposalGovernanceCard
-              key={proposal.id}
-              proposal={proposal}
-              currentUid={currentUid}
-              isFounder={effectiveIsFounder}
-              governanceTier={effectiveTier}
-              hasRole={effectiveHasRole}
-              hasPassport={effectiveHasPassport}
-              isFrozen={effectiveFrozen}
-              onRefresh={refreshProposals}
-            />
-          ))}
+          {visibleProposals.map((proposal) => {
+            const cardProps: React.ComponentProps<typeof ProposalGovernanceCard> = {
+              proposal,
+              currentUid: resolvedUid,
+              isFounder: effectiveIsFounder,
+              showConsensusProgress: true,
+              onRefresh: refreshProposals,
+            };
+            return <ProposalGovernanceCard key={proposal.id} {...cardProps} />;
+          })}
         </div>
       )}
     </section>

@@ -1,10 +1,19 @@
 // Location: app/api/governance/proposals/[id]/elder-review/route.ts
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import type { ProposalScope } from "@prisma/client";
+import type { Prisma, ProposalScope } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+type ElderRuling = "CONSTITUTIONAL_CLEAR" | "CONSTITUTIONAL_VIOLATION";
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
 
 export async function POST(
   req: NextRequest,
@@ -12,36 +21,67 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const body = await req.json();
-    const { elderUid, ruling, recommendedScope, rationale } = body as {
-      elderUid?: string;
-      ruling?: "CONSTITUTIONAL_CLEAR" | "CONSTITUTIONAL_VIOLATION";
-      recommendedScope?: ProposalScope;
-      rationale?: string;
-    };
+    const proposalId = String(id || "").trim();
+    const body = await req.json().catch(() => ({}));
+
+    const elderUid = String(body?.elderUid || "").trim();
+    const ruling = String(body?.ruling || "")
+      .trim()
+      .toUpperCase() as ElderRuling;
+    const recommendedScope = body?.recommendedScope as
+      | ProposalScope
+      | undefined;
+    const rationale =
+      typeof body?.rationale === "string" ? body.rationale.trim() : "";
+
+    if (!proposalId) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_PROPOSAL_ID" },
+        { status: 400 }
+      );
+    }
 
     if (!elderUid || !ruling) {
       return NextResponse.json(
-        { success: false, error: "MALFORMED_PAYLOAD: elderUid and ruling are required." },
+        {
+          success: false,
+          error: "MALFORMED_PAYLOAD: elderUid and ruling are required.",
+        },
         { status: 400 }
       );
     }
 
-    if (ruling !== "CONSTITUTIONAL_CLEAR" && ruling !== "CONSTITUTIONAL_VIOLATION") {
+    if (
+      ruling !== "CONSTITUTIONAL_CLEAR" &&
+      ruling !== "CONSTITUTIONAL_VIOLATION"
+    ) {
       return NextResponse.json(
-        { success: false, error: "INVALID_RULING: Use CONSTITUTIONAL_CLEAR or CONSTITUTIONAL_VIOLATION." },
+        {
+          success: false,
+          error:
+            "INVALID_RULING: Use CONSTITUTIONAL_CLEAR or CONSTITUTIONAL_VIOLATION.",
+        },
         { status: 400 }
       );
     }
 
-    const proposal = await prisma.internalProposal.findUnique({ where: { id } });
+    const proposal = await prisma.internalProposal.findUnique({
+      where: { id: proposalId },
+    });
+
     if (!proposal) {
-      return NextResponse.json({ success: false, error: "PROPOSAL_NOT_FOUND" }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: "PROPOSAL_NOT_FOUND" },
+        { status: 404 }
+      );
     }
 
     if (proposal.status !== "ELDER_REVIEW") {
       return NextResponse.json(
-        { success: false, error: `INVALID_STATE: Proposal is '${proposal.status}', expected 'ELDER_REVIEW'.` },
+        {
+          success: false,
+          error: `INVALID_STATE: Proposal is '${proposal.status}', expected 'ELDER_REVIEW'.`,
+        },
         { status: 409 }
       );
     }
@@ -49,42 +89,59 @@ export async function POST(
     const now = new Date();
     if (proposal.elderReviewExpiresAt && now > proposal.elderReviewExpiresAt) {
       await prisma.internalProposal.update({
-        where: { id },
-        data: { status: "EXPIRED", holdReason: "ELDER_REVIEW_TIMEOUT: 24-hour clarification window elapsed." },
+        where: { id: proposalId },
+        data: {
+          status: "EXPIRED",
+          holdReason:
+            "ELDER_REVIEW_TIMEOUT: 24-hour clarification window elapsed.",
+        },
       });
       return NextResponse.json(
-        { success: false, error: "ELDER_REVIEW_EXPIRED: 24-hour panel window closed." },
+        {
+          success: false,
+          error: "ELDER_REVIEW_EXPIRED: 24-hour panel window closed.",
+        },
         { status: 422 }
       );
     }
 
     if (!proposal.elderPanelUids.includes(elderUid)) {
       return NextResponse.json(
-        { success: false, error: "UNAUTHORIZED_ELDER: Node is not seated on this VRF clarification panel." },
+        {
+          success: false,
+          error:
+            "UNAUTHORIZED_ELDER: Node is not seated on this VRF clarification panel.",
+        },
         { status: 403 }
       );
     }
 
-    // Prevent double-ruling by the same Elder on this proposal
     const priorVote = await prisma.auditLog.findFirst({
       where: {
         action: "ELDER_CLARIFICATION_VOTE",
         nodeId: elderUid,
-        payload: { contains: `"proposalId":"${id}"` },
+        payload: { contains: `"proposalId":"${proposalId}"` },
       },
     });
 
     if (priorVote) {
       return NextResponse.json(
-        { success: false, error: "DUPLICATE_ELDER_VOTE: Elder already cast a clarification ruling." },
+        {
+          success: false,
+          error:
+            "DUPLICATE_ELDER_VOTE: Elder already cast a clarification ruling.",
+        },
         { status: 409 }
       );
     }
 
-    const nextFor = proposal.elderVotesFor + (ruling === "CONSTITUTIONAL_CLEAR" ? 1 : 0);
-    const nextAgainst = proposal.elderVotesAgainst + (ruling === "CONSTITUTIONAL_VIOLATION" ? 1 : 0);
+    const nextFor =
+      (proposal.elderVotesFor ?? 0) +
+      (ruling === "CONSTITUTIONAL_CLEAR" ? 1 : 0);
+    const nextAgainst =
+      (proposal.elderVotesAgainst ?? 0) +
+      (ruling === "CONSTITUTIONAL_VIOLATION" ? 1 : 0);
 
-    // Majority quorum: 3-of-5 in production; scales dynamically if dev DB has fewer seeded Elders
     const panelSize = Math.max(1, proposal.elderPanelUids.length);
     const quorumMajority = Math.floor(panelSize / 2) + 1;
 
@@ -94,31 +151,43 @@ export async function POST(
     const nextScope: ProposalScope =
       recommendedScope === "CROSS_CHAMBER_CONSTITUTIONAL"
         ? "CROSS_CHAMBER_CONSTITUTIONAL"
-        : proposal.scope;
+        : (proposal.scope as ProposalScope);
 
     const sealHash = cleared
       ? crypto
           .createHash("sha256")
-          .update(JSON.stringify({ id, elderPanelUids: proposal.elderPanelUids, nextFor, nextScope }))
+          .update(
+            JSON.stringify({
+              id: proposalId,
+              elderPanelUids: proposal.elderPanelUids,
+              nextFor,
+              nextScope,
+            })
+          )
           .digest("hex")
       : null;
 
-    const ops: any[] = [
+    const ops: Prisma.PrismaPromise<unknown>[] = [
       prisma.auditLog.create({
         data: {
           action: "ELDER_CLARIFICATION_VOTE",
           nodeId: elderUid,
-          payload: JSON.stringify({ proposalId: id, ruling, rationale: rationale || "" }),
+          payload: JSON.stringify({
+            proposalId,
+            ruling,
+            rationale,
+          }),
         },
       }),
       prisma.internalProposal.update({
-        where: { id },
+        where: { id: proposalId },
         data: {
           elderVotesFor: nextFor,
           elderVotesAgainst: nextAgainst,
           ...(cleared
             ? {
                 status: "ACTIVE",
+                votingStage: "PRIMARY_TIER",
                 scope: nextScope,
                 adjudicatorSealHash: sealHash,
                 holdReason: null,
@@ -127,7 +196,9 @@ export async function POST(
             : violated
             ? {
                 status: "REJECTED",
-                holdReason: `ELDER_COUNCIL_REJECTED: ${rationale || "Violates constitutional intent."}`,
+                holdReason: `ELDER_COUNCIL_REJECTED: ${
+                  rationale || "Violates constitutional intent."
+                }`,
               }
             : {}),
         },
@@ -157,10 +228,10 @@ export async function POST(
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[MESH-FRACTURE] Elder Review Route Fault:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "SERVER-LOGIC-FAULT" },
+      { success: false, error: getErrorMessage(error, "SERVER-LOGIC-FAULT") },
       { status: 500 }
     );
   }

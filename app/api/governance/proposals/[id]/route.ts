@@ -1,3 +1,4 @@
+// Location: app/api/governance/proposals/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import type { VotingStage } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -8,11 +9,20 @@ import {
 import {
   evaluateChamberQuorumAndApproval,
   normalizeGovernanceChamber,
+  type GovernanceChamberKey,
 } from "@/lib/governance/quorumConfig";
 
 export const dynamic = "force-dynamic";
 
 type NormalizedVoteChoice = "YES" | "NO" | "ABSTAIN";
+
+const ALL_CHAMBERS: GovernanceChamberKey[] = [
+  "FOUNDER",
+  "GENESIS",
+  "MERCHANT",
+  "SERVICE_PROVIDER",
+  "CITIZEN",
+];
 
 function normalizeDecision(raw: unknown): NormalizedVoteChoice | null {
   const val = String(raw || "").trim().toUpperCase();
@@ -87,9 +97,15 @@ export async function POST(
       );
     }
 
-    const voterNode = await prisma.pioneerNode.findUnique({
-      where: { uid: voterUid },
-    });
+    const [voterNode, academyLogs] = await Promise.all([
+      prisma.pioneerNode.findUnique({
+        where: { uid: voterUid },
+      }),
+      prisma.academyLog.findMany({
+        where: { pioneerUid: voterUid, status: "COMPLETED" },
+        select: { moduleKey: true },
+      }),
+    ]);
 
     if (!voterNode) {
       return NextResponse.json(
@@ -116,6 +132,15 @@ export async function POST(
       isGenesisCohort?: boolean | null;
     };
 
+    const mergedModules = Array.from(
+      new Set([
+        ...(Array.isArray(voterRecord.completedModules)
+          ? voterRecord.completedModules
+          : []),
+        ...academyLogs.map((l) => l.moduleKey),
+      ])
+    );
+
     const profile: PioneerGovernanceProfile = {
       uid: voterRecord.uid,
       tier: String(voterRecord.tier || "CITIZEN"),
@@ -126,9 +151,7 @@ export async function POST(
       assignedRole: voterRecord.assignedRole ?? voterRecord.role ?? null,
       stakedPi: Number(voterRecord.stakedPi ?? 0),
       uptimeShield: Number(voterRecord.uptimeShield ?? 100),
-      completedModules: Array.isArray(voterRecord.completedModules)
-        ? voterRecord.completedModules
-        : [],
+      completedModules: mergedModules,
       isGenesisCohort: Boolean(voterRecord.isGenesisCohort),
     };
 
@@ -208,12 +231,13 @@ export async function POST(
 
     const isYes = decision === "YES";
     const isNo = decision === "NO";
+    const ballotWeight = eligibility.effectiveWeight;
 
     const txResult = await prisma.$transaction(async (tx) => {
-      const existingVote = await tx.voteRecord.findFirst({
+      const existingVote = await tx.voteRecordModel.findFirst({
         where: {
           proposalId,
-          voterUid: voterRecord.uid,
+          voterId: voterRecord.uid,
           voteStage: currentStage,
         },
       });
@@ -222,7 +246,7 @@ export async function POST(
         return { duplicate: true as const };
       }
 
-      const vote = await tx.voteRecord.create({
+      const vote = await tx.voteRecordModel.create({
         data: {
           proposalId,
           voterId: voterRecord.uid,
@@ -230,7 +254,7 @@ export async function POST(
           decision,
           voteStage: currentStage,
           voterTier: voterChamber,
-          weight: eligibility.weightMultiplier,
+          weight: ballotWeight,
         },
       });
 
@@ -245,12 +269,6 @@ export async function POST(
           ...(isNo && { votesAgainst: { increment: 1 } }),
         },
       });
-
-      let quorumEvaluation: ReturnType<
-        typeof evaluateChamberQuorumAndApproval
-      > | null = null;
-      let unlockedGlobalVoting = false;
-      let finalProposal = tallied;
 
       if (isPrimaryStage) {
         const decisivePrimary =
@@ -270,10 +288,9 @@ export async function POST(
           activePoolCount,
         });
 
-        quorumEvaluation = evaluated;
-        unlockedGlobalVoting = Boolean(evaluated.passed);
+        const unlockedGlobalVoting = Boolean(evaluated.passed);
 
-        finalProposal = await tx.internalProposal.update({
+        const finalProposal = await tx.internalProposal.update({
           where: { id: proposalId },
           data: {
             primaryApprovalPct: evaluated.approvalPct,
@@ -286,14 +303,75 @@ export async function POST(
             }),
           },
         });
+
+        return {
+          duplicate: false as const,
+          vote,
+          proposal: finalProposal,
+          quorumEvaluation: evaluated,
+          unlockedGlobalVoting,
+          globalRatified: false,
+        };
       }
+
+      // Stage 2: Check if >= 4 of 5 chambers (80% global weight) have passed
+      const allVotesAfter = await tx.voteRecordModel.findMany({
+        where: { proposalId },
+      });
+
+      const chamberPassFlags = await Promise.all(
+        ALL_CHAMBERS.map(async (chamber) => {
+          const isOrigin = chamber === originChamber;
+          if (isOrigin) {
+            return Boolean(tallied.primaryPassedAt);
+          }
+
+          const activePoolCount = await tx.pioneerNode.count({
+            where: {
+              assignedChamber: chamber,
+              status: "ACTIVE",
+              isFrozen: false,
+            },
+          });
+
+          const stageVotes = allVotesAfter.filter(
+            (v) =>
+              normalizeGovernanceChamber(v.voterTier) === chamber &&
+              v.voteStage === "GLOBAL_OTHER_TIERS"
+          );
+
+          const votesFor = stageVotes.filter((v) => v.decision === "YES").length;
+          const votesAgainst = stageVotes.filter((v) => v.decision === "NO").length;
+          const decisiveVotes = votesFor + votesAgainst;
+
+          const evalChamber = evaluateChamberQuorumAndApproval({
+            chamber,
+            votesCast: decisiveVotes,
+            votesFor,
+            activePoolCount,
+          });
+
+          return evalChamber.passed;
+        })
+      );
+
+      const passedChamberCount = chamberPassFlags.filter(Boolean).length;
+      const globalRatified = passedChamberCount >= 4;
+
+      const finalProposal = globalRatified
+        ? await tx.internalProposal.update({
+            where: { id: proposalId },
+            data: { status: "PASSED" },
+          })
+        : tallied;
 
       return {
         duplicate: false as const,
         vote,
         proposal: finalProposal,
-        quorumEvaluation,
-        unlockedGlobalVoting,
+        quorumEvaluation: null,
+        unlockedGlobalVoting: false,
+        globalRatified,
       };
     });
 
@@ -312,8 +390,10 @@ export async function POST(
         success: true,
         stage: currentStage,
         voterChamber,
+        effectiveWeight: ballotWeight,
         weightMultiplier: eligibility.weightMultiplier,
         unlockedGlobalVoting: txResult.unlockedGlobalVoting,
+        globalRatified: txResult.globalRatified,
         quorumEvaluation: txResult.quorumEvaluation,
         vote: txResult.vote,
         proposal: txResult.proposal,

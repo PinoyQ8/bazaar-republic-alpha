@@ -10,7 +10,7 @@ import {
   adjudicateProposalTriState,
   drawRandomElderPanel,
   evaluateProposalCooldown,
-  } from "@/lib/governance/meshAdjudicator";
+} from "@/lib/governance/meshAdjudicator";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +34,13 @@ const VALID_CHAMBERS = new Set<GovernanceChamber>([
   "SERVICE_PROVIDER",
   "CITIZEN",
 ]);
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -76,10 +83,10 @@ export async function GET(req: NextRequest) {
       { success: true, count: proposals.length, proposals },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[MESH-FRACTURE] GET Master Proposals Failed:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "SERVER-LOGIC-FAULT" },
+      { success: false, error: getErrorMessage(error, "SERVER-LOGIC-FAULT") },
       { status: 500 }
     );
   }
@@ -100,9 +107,9 @@ export async function POST(req: NextRequest) {
       isEmergencyFreezeAction,
     } = body;
 
-    const resolvedAuthorUid = (proposerUid || authorUid)?.trim();
+    const resolvedAuthorUid = String(proposerUid || authorUid || "").trim();
 
-    if (!title?.trim() || !description?.trim() || !resolvedAuthorUid) {
+    if (!String(title || "").trim() || !String(description || "").trim() || !resolvedAuthorUid) {
       return NextResponse.json(
         {
           success: false,
@@ -111,6 +118,26 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    let numericValue: number | null = null;
+    if (
+      proposedValue !== undefined &&
+      proposedValue !== null &&
+      String(proposedValue).trim() !== ""
+    ) {
+      const parsedValue = Number(proposedValue);
+      if (!Number.isFinite(parsedValue)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "INVALID_PROPOSED_VALUE: proposedValue must be a valid finite number.",
+          },
+          { status: 400 }
+        );
+      }
+      numericValue = parsedValue;
     }
 
     // 1. Verify Proposer Identity in Prisma Ledger
@@ -138,11 +165,6 @@ export async function POST(req: NextRequest) {
     const normalizedParam = targetParameter
       ? String(targetParameter).trim().toUpperCase()
       : null;
-
-    const numericValue =
-      proposedValue !== undefined && proposedValue !== null && proposedValue !== ""
-        ? Number(proposedValue)
-        : null;
 
     const now = new Date();
 
@@ -216,8 +238,8 @@ export async function POST(req: NextRequest) {
 
     // 4. Gate 2: Tri-State MESH Constitutional Adjudication
     const verdict = adjudicateProposalTriState(proposerContext, {
-      title: title.trim(),
-      description: description.trim(),
+      title: String(title).trim(),
+      description: String(description).trim(),
       authorUid: resolvedAuthorUid,
       scope: normalizedScope,
       targetParameter: normalizedParam,
@@ -264,8 +286,8 @@ export async function POST(req: NextRequest) {
     const [newProposal] = await prisma.$transaction([
       prisma.internalProposal.create({
         data: {
-          title: title.trim(),
-          description: description.trim(),
+          title: String(title).trim(),
+          description: String(description).trim(),
           authorUid: resolvedAuthorUid,
           originTier,
           assignedChamber: verdict.resolvedChamber,
@@ -337,10 +359,10 @@ export async function POST(req: NextRequest) {
       },
       { status: httpStatus }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[MESH-FRACTURE] POST Proposal Logic Fault:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "SERVER-LOGIC-FAULT" },
+      { success: false, error: getErrorMessage(error, "SERVER-LOGIC-FAULT") },
       { status: 500 }
     );
   }

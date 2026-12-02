@@ -1,13 +1,17 @@
 ﻿"use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Filter, RefreshCw } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import ProposalSubmissionForm from "@/components/governance/ProposalSubmissionForm";
 import ProposalGovernanceCard, {
   GovernanceProposalRecord,
   GovernanceProposalStatus,
 } from "@/components/governance/ProposalGovernanceCard";
-import type { GovernanceTierLevel } from "@/app/lib/governance/tierRbac";
+import {
+  GovernanceTierLevel,
+  normalizeTierLevel,
+} from "@/app/lib/governance/tierRbac";
 
 export type ChamberFilterKey =
   | "ALL"
@@ -49,6 +53,54 @@ function normalizeChamber(raw?: string | null): ChamberFilterKey {
   return "CITIZEN";
 }
 
+interface LocalSessionFallback {
+  uid: string;
+  isFounder: boolean;
+  tier?: GovernanceTierLevel;
+  isFrozen?: boolean;
+}
+
+function readLocalPioneerSession(): LocalSessionFallback {
+  if (typeof window === "undefined") {
+    return { uid: "", isFounder: false };
+  }
+
+  for (const key of ["pioneer_user", "pi_auth_user"]) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const uid = String(parsed?.uid || parsed?.username || "").trim();
+      const tierRaw = String(parsed?.tier || "").toUpperCase();
+      const roleRaw = String(parsed?.role || "").toUpperCase();
+      const statusRaw = String(parsed?.status || "").toUpperCase();
+      const roles: string[] = Array.isArray(parsed?.roles)
+        ? parsed.roles.map((r: unknown) => String(r).toUpperCase())
+        : [];
+
+      const isFounder =
+        tierRaw === "BAZAAR_FOUNDER" ||
+        roleRaw.includes("FOUNDER") ||
+        roles.includes("BAZAAR_FOUNDER") ||
+        roles.includes("FOUNDER") ||
+        uid.toLowerCase().includes("founder");
+
+      if (uid) {
+        return {
+          uid,
+          isFounder,
+          tier: parsed?.tier ? normalizeTierLevel(parsed.tier) : undefined,
+          isFrozen: ["FROZEN", "QUARANTINED", "SUSPENDED"].includes(statusRaw),
+        };
+      }
+    } catch {
+      // Ignore malformed storage entries and check next key
+    }
+  }
+
+  return { uid: "", isFounder: false };
+}
+
 interface GovernanceWorkspaceClientProps {
   initialProposals: GovernanceProposalRecord[];
   currentUid?: string;
@@ -68,6 +120,54 @@ export default function GovernanceWorkspaceClient({
   isFrozen = false,
   hasRole = true,
 }: GovernanceWorkspaceClientProps) {
+  const { pioneer } = useAuth();
+  const [localSession, setLocalSession] = useState<LocalSessionFallback>({
+    uid: "",
+    isFounder: false,
+  });
+
+  useEffect(() => {
+    if (!currentUid && !pioneer?.uid) {
+      setLocalSession(readLocalPioneerSession());
+    }
+  }, [currentUid, pioneer?.uid]);
+
+  const resolvedUid = useMemo(() => {
+    return (
+      currentUid.trim() ||
+      String(pioneer?.uid || pioneer?.username || "").trim() ||
+      localSession.uid
+    );
+  }, [currentUid, pioneer?.uid, pioneer?.username, localSession.uid]);
+
+  const resolvedIsFounder = useMemo(() => {
+    const authTier = String(pioneer?.tier || "").toUpperCase();
+    const authRole = String(pioneer?.role || "").toUpperCase();
+    return Boolean(
+      isFounder ||
+        authTier === "BAZAAR_FOUNDER" ||
+        authRole.includes("FOUNDER") ||
+        localSession.isFounder ||
+        resolvedUid.toLowerCase().includes("founder")
+    );
+  }, [isFounder, pioneer?.tier, pioneer?.role, localSession.isFounder, resolvedUid]);
+
+  const resolvedTier = useMemo(() => {
+    if (currentUid) return governanceTier;
+    if (pioneer?.tier) return normalizeTierLevel(pioneer.tier);
+    if (localSession.tier) return localSession.tier;
+    return governanceTier;
+  }, [currentUid, governanceTier, pioneer?.tier, localSession.tier]);
+
+  const resolvedIsFrozen = useMemo(() => {
+    const authStatus = String(pioneer?.status || "").toUpperCase();
+    return Boolean(
+      isFrozen ||
+        ["FROZEN", "QUARANTINED", "SUSPENDED"].includes(authStatus) ||
+        localSession.isFrozen
+    );
+  }, [isFrozen, pioneer?.status, localSession.isFrozen]);
+
   const [proposals, setProposals] =
     useState<GovernanceProposalRecord[]>(initialProposals);
   const [chamberFilter, setChamberFilter] = useState<ChamberFilterKey>("ALL");
@@ -96,8 +196,13 @@ export default function GovernanceWorkspaceClient({
       );
       if (!res.ok) return;
       const data = await res.json();
-      if (Array.isArray(data?.proposals)) {
-        setProposals(data.proposals);
+      const nextList = Array.isArray(data?.proposals)
+        ? data.proposals
+        : Array.isArray(data?.data)
+        ? data.data
+        : null;
+      if (nextList) {
+        setProposals(nextList);
       }
     } catch (err) {
       console.error("[GOVERNANCE_WORKSPACE_REFRESH_FAULT]:", err);
@@ -119,12 +224,31 @@ export default function GovernanceWorkspaceClient({
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[10px]">
+        <span className="text-zinc-400 uppercase">Active Signer</span>
+        <span
+          className={`font-bold truncate max-w-50 ${
+            resolvedIsFounder
+              ? "text-amber-300"
+              : resolvedUid
+              ? "text-cyan-300"
+              : "text-zinc-500"
+          }`}
+        >
+          {resolvedUid
+            ? resolvedIsFounder
+              ? `Founder (${resolvedUid})`
+              : resolvedUid
+            : "Observer (Sign In)"}
+        </span>
+      </div>
+
       <ProposalSubmissionForm
-        governanceTier={governanceTier}
-        proposerUid={currentUid}
-        isFounder={isFounder}
+        governanceTier={resolvedTier}
+        proposerUid={resolvedUid}
+        isFounder={resolvedIsFounder}
         hasPassport={hasPassport}
-        isFrozen={isFrozen}
+        isFrozen={resolvedIsFrozen}
         hasRole={hasRole}
         onSubmitted={() => {
           void refreshProposals();
@@ -209,8 +333,8 @@ export default function GovernanceWorkspaceClient({
               <ProposalGovernanceCard
                 key={proposal.id}
                 proposal={proposal}
-                currentUid={currentUid}
-                isFounder={isFounder}
+                currentUid={resolvedUid}
+                isFounder={resolvedIsFounder}
                 onRefresh={() => {
                   void refreshProposals();
                 }}
