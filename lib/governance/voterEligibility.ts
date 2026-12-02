@@ -19,6 +19,7 @@ export interface VoterEligibilityResult {
   eligible: boolean;
   chamber: GovernanceChamber | null;
   weightMultiplier: number;
+  effectiveWeight: number;
   reason?: string;
 }
 
@@ -61,6 +62,56 @@ const TIER_TO_CHAMBER: Record<string, GovernanceChamber> = {
   CITIZEN: "CITIZEN",
 };
 
+const TIER_BASE_WEIGHT: Record<string, number> = {
+  OBSERVER: 0,
+  STANDARD: 1.0,
+  CITIZEN: 1.0,
+  PIONEER: 1.1,
+  NOVICE: 1.2,
+  ECO_DEVELOPER: 1.45,
+  ACADEMY_CORE: 1.45,
+  MESH_VALIDATOR: 1.7,
+  MESH_GUARDIAN: 1.7,
+  GENESIS: 2.0,
+  GENESIS_100: 2.0,
+  GENESIS_ELDER: 2.0,
+  BAZAAR_FOUNDER: 2.0,
+  FOUNDER: 2.0,
+  FOUNDER_DESCENDANT: 1.5,
+};
+
+export function computeEquitableVoteWeight(
+  node: Pick<
+    PioneerGovernanceProfile,
+    "tier" | "status" | "isFrozen" | "trustScore" | "uptimeShield"
+  >
+): number {
+  const normalizedTier = String(node.tier || "OBSERVER").trim().toUpperCase();
+  const normalizedStatus = String(node.status || "ACTIVE").trim().toUpperCase();
+
+  if (
+    normalizedTier === "OBSERVER" ||
+    Boolean(node.isFrozen) ||
+    normalizedStatus !== "ACTIVE"
+  ) {
+    return 0;
+  }
+
+  const uptime = Number(node.uptimeShield ?? 0);
+  if (!Number.isFinite(uptime) || uptime < 85) {
+    return 0;
+  }
+
+  const baseTierWeight = TIER_BASE_WEIGHT[normalizedTier] ?? 1.0;
+  if (baseTierWeight <= 0) return 0;
+
+  const clampedTrust = Math.min(100, Math.max(0, Number(node.trustScore ?? 0)));
+  const trustBonus = 0.35 * (clampedTrust / 100);
+  const uptimeBonus = uptime >= 92 ? 0.15 : uptime >= 90 ? 0.05 : 0;
+
+  return Math.round((baseTierWeight + trustBonus + uptimeBonus) * 1000) / 1000;
+}
+
 export function resolveTierChamber(
   node: Pick<PioneerGovernanceProfile, "tier" | "assignedChamber" | "assignedRole">
 ): GovernanceChamber | null {
@@ -94,7 +145,9 @@ export function verifyVoterEligibility(
       eligible: false,
       chamber: null,
       weightMultiplier: 0,
-      reason: "OBSERVER_READ_ONLY: Complete Pi KYC and Academy Module 01 to unlock voting.",
+      effectiveWeight: 0,
+      reason:
+        "OBSERVER_READ_ONLY: Complete Pi KYC and Academy Module 01 to unlock voting.",
     };
   }
 
@@ -105,7 +158,10 @@ export function verifyVoterEligibility(
       eligible: false,
       chamber,
       weightMultiplier: 0,
-      reason: `NODE_INELIGIBLE: Node status is ${node.status}${node.isFrozen ? " (FROZEN)" : ""}.`,
+      effectiveWeight: 0,
+      reason: `NODE_INELIGIBLE: Node status is ${node.status}${
+        node.isFrozen ? " (FROZEN)" : ""
+      }.`,
     };
   }
 
@@ -114,18 +170,27 @@ export function verifyVoterEligibility(
       eligible: false,
       chamber: null,
       weightMultiplier: 0,
+      effectiveWeight: 0,
       reason: `UNKNOWN_TIER: Tier [${normalizedTier}] has no mapped governance chamber.`,
     };
   }
 
-  const modules = new Set((node.completedModules || []).map((m) => m.toUpperCase().replace(/-/g, "_")));
+  const modules = new Set(
+    (node.completedModules || []).map((m) => m.toUpperCase())
+  );
   const hasModule01 = modules.has("MODULE_01") || modules.has("01");
   const hasModule02 = modules.has("MODULE_02") || modules.has("02");
   const hasModule03 = modules.has("MODULE_03") || modules.has("03");
+  const effectiveWeight = computeEquitableVoteWeight(node);
 
   switch (normalizedTier) {
     case "CITIZEN":
-      return { eligible: true, chamber, weightMultiplier: 1.0 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 1.0,
+        effectiveWeight,
+      };
 
     case "NOVICE":
       if (!hasModule01 || node.trustScore < 60) {
@@ -133,10 +198,17 @@ export function verifyVoterEligibility(
           eligible: false,
           chamber,
           weightMultiplier: 0,
-          reason: "NOVICE_QUALIFICATION_FAILED: Requires Module 01 and TrustScore >= 60.",
+          effectiveWeight: 0,
+          reason:
+            "NOVICE_QUALIFICATION_FAILED: Requires Module 01 and TrustScore >= 60.",
         };
       }
-      return { eligible: true, chamber, weightMultiplier: 1.5 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 1.5,
+        effectiveWeight,
+      };
 
     case "ACADEMY_CORE": {
       if (!hasModule01 || !hasModule02 || node.trustScore < 75) {
@@ -144,8 +216,9 @@ export function verifyVoterEligibility(
           eligible: false,
           chamber,
           weightMultiplier: 0,
+          effectiveWeight: 0,
           reason:
-            "ACADEMY_CORE_QUALIFICATION_FAILED: Requires GENESIS_100-certified Modules 01â€“02 and TrustScore >= 75.",
+            "ACADEMY_CORE_QUALIFICATION_FAILED: Requires GENESIS_100-certified Modules 01–02 and TrustScore >= 75.",
         };
       }
       if (chamber === "MERCHANT" && (node.stakedPi ?? 0) < 15) {
@@ -153,7 +226,9 @@ export function verifyVoterEligibility(
           eligible: false,
           chamber,
           weightMultiplier: 0,
-          reason: "ACADEMY_CORE_MERCHANT_STAKE_FAILED: Merchant chamber voters require Stake >= 15 Pi.",
+          effectiveWeight: 0,
+          reason:
+            "ACADEMY_CORE_MERCHANT_STAKE_FAILED: Merchant chamber voters require Stake >= 15 Pi.",
         };
       }
       if (chamber === "SERVICE_PROVIDER" && (node.uptimeShield ?? 0) < 90) {
@@ -161,25 +236,43 @@ export function verifyVoterEligibility(
           eligible: false,
           chamber,
           weightMultiplier: 0,
+          effectiveWeight: 0,
           reason:
             "ACADEMY_CORE_PROVIDER_UPTIME_FAILED: Service Provider chamber voters require Uptime Shield >= 90%.",
         };
       }
-      return { eligible: true, chamber, weightMultiplier: 2.0 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 2.0,
+        effectiveWeight,
+      };
     }
 
     case "ECO_DEVELOPER":
     case "DEFI_ARBITRAGEUR":
     case "MERCHANT":
-      if (!hasModule01 || !hasModule02 || node.trustScore < 75 || (node.stakedPi ?? 0) < 15) {
+      if (
+        !hasModule01 ||
+        !hasModule02 ||
+        node.trustScore < 75 ||
+        (node.stakedPi ?? 0) < 15
+      ) {
         return {
           eligible: false,
           chamber,
           weightMultiplier: 0,
-          reason: "MERCHANT_QUALIFICATION_FAILED: Requires Modules 01â€“02, TrustScore >= 75, and Stake >= 15 Pi.",
+          effectiveWeight: 0,
+          reason:
+            "MERCHANT_QUALIFICATION_FAILED: Requires Modules 01–02, TrustScore >= 75, and Stake >= 15 Pi.",
         };
       }
-      return { eligible: true, chamber, weightMultiplier: 2.0 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 2.0,
+        effectiveWeight,
+      };
 
     case "MESH_GUARDIAN":
     case "MESH_VALIDATOR":
@@ -189,35 +282,60 @@ export function verifyVoterEligibility(
           eligible: false,
           chamber,
           weightMultiplier: 0,
+          effectiveWeight: 0,
           reason:
-            "PROVIDER_QUALIFICATION_FAILED: Requires Modules 01â€“02 and Uptime Shield >= 90% (92% target).",
+            "PROVIDER_QUALIFICATION_FAILED: Requires Modules 01–02 and Uptime Shield >= 90% (92% target).",
         };
       }
-      return { eligible: true, chamber, weightMultiplier: 2.5 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 2.5,
+        effectiveWeight,
+      };
 
     case "GENESIS_100":
     case "GENESIS_ELDER":
     case "GENESIS":
-      if (!hasModule01 || !hasModule02 || !hasModule03 || node.trustScore < 85 || (node.stakedPi ?? 0) < 50) {
+      if (
+        !hasModule01 ||
+        !hasModule02 ||
+        !hasModule03 ||
+        node.trustScore < 85 ||
+        (node.stakedPi ?? 0) < 50
+      ) {
         return {
           eligible: false,
           chamber,
           weightMultiplier: 0,
-          reason: "GENESIS_QUALIFICATION_FAILED: Requires Modules 01â€“03, TrustScore >= 85, and Stake >= 50 Pi.",
+          effectiveWeight: 0,
+          reason:
+            "GENESIS_QUALIFICATION_FAILED: Requires Modules 01–03, TrustScore >= 85, and Stake >= 50 Pi.",
         };
       }
-      return { eligible: true, chamber, weightMultiplier: 3.0 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 3.0,
+        effectiveWeight,
+      };
 
     case "BAZAAR_FOUNDER":
     case "FOUNDER":
     case "FOUNDER_DESCENDANT":
-      return { eligible: true, chamber, weightMultiplier: 1.0 };
+      return {
+        eligible: true,
+        chamber,
+        weightMultiplier: 1.0,
+        effectiveWeight,
+      };
 
     default:
       return {
         eligible: false,
         chamber: null,
         weightMultiplier: 0,
+        effectiveWeight: 0,
         reason: `UNSUPPORTED_TIER: [${normalizedTier}].`,
       };
   }

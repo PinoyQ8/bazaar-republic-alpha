@@ -1,36 +1,56 @@
 // Location: app/api/governance/proposals/[id]/execute/route.ts
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import type { GovernanceChamber, PioneerNode, Tier } from "@prisma/client";
+import type { GovernanceChamber, PioneerNode, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { computeEquitableVoteWeight } from "@/lib/governance/voterEligibility";
 
 export const dynamic = "force-dynamic";
 
 const HOLD_WINDOW_MS = 72 * 60 * 60 * 1000; // 72-hour Founder Hold & Modify window
 
-const TIER_WEIGHT: Record<Tier, number> = {
-  OBSERVER: 0,
-  STANDARD: 1.0,
-  CITIZEN: 1.0,
-  PIONEER: 1.25,
-  NOVICE: 1.5,
-  ACADEMY_CORE: 2.0,
-  MESH_GUARDIAN: 2.5,
-  GENESIS: 3.0,
-  BAZAAR_FOUNDER: 3.0,
-};
-
 const AUTONOMOUS_HANDLERS: Record<
   string,
   { configKey: string; min: number; max: number }
 > = {
-  MUTUAL_AID_ALLOCATION: { configKey: "republic.shield.mutualAidCapMbzr", min: 100, max: 10000 },
-  ESCROW_TIMELOCK_HOURS: { configKey: "escrow.defaultTimelockHours", min: 48, max: 120 },
-  MERCHANT_TRADE_LEVY_BPS: { configKey: "economy.merchantTradeLevyBps", min: 150, max: 250 },
-  UPTIME_SHIELD_TARGET_PCT: { configKey: "mesh.uptimeShieldTargetPct", min: 92, max: 98 },
-  NODE_YIELD_SPLIT_PCT: { configKey: "economy.soloHostYieldSplitPct", min: 70, max: 80 },
-  DISPUTE_MIN_BOND_MBZR: { configKey: "justice.minDisputeBondMbzr", min: 50, max: 500 },
+  MUTUAL_AID_ALLOCATION: {
+    configKey: "republic.shield.mutualAidCapMbzr",
+    min: 100,
+    max: 10000,
+  },
+  ESCROW_TIMELOCK_HOURS: {
+    configKey: "escrow.defaultTimelockHours",
+    min: 48,
+    max: 120,
+  },
+  MERCHANT_TRADE_LEVY_BPS: {
+    configKey: "economy.merchantTradeLevyBps",
+    min: 150,
+    max: 250,
+  },
+  UPTIME_SHIELD_TARGET_PCT: {
+    configKey: "mesh.uptimeShieldTargetPct",
+    min: 92,
+    max: 98,
+  },
+  NODE_YIELD_SPLIT_PCT: {
+    configKey: "economy.soloHostYieldSplitPct",
+    min: 70,
+    max: 80,
+  },
+  DISPUTE_MIN_BOND_MBZR: {
+    configKey: "justice.minDisputeBondMbzr",
+    min: 50,
+    max: 500,
+  },
 };
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
 
 function scoreFounderVision(proposal: {
   targetParameter: string | null;
@@ -42,25 +62,40 @@ function scoreFounderVision(proposal: {
 
   let score = 100;
 
-  // Pillar 1: Compute Sovereignty & 92% Uptime Shield
-  if (param === "UPTIME_SHIELD_TARGET_PCT" && (proposal.proposedValue ?? 0) < 92) {
+  if (
+    param === "UPTIME_SHIELD_TARGET_PCT" &&
+    (proposal.proposedValue ?? 0) < 92
+  ) {
     score -= 20;
-    holdReasons.push("Pillar 1 (Compute Sovereignty): Uptime target below 92% Shield baseline.");
+    holdReasons.push(
+      "Pillar 1 (Compute Sovereignty): Uptime target below 92% Shield baseline."
+    );
   }
-  if (param === "NODE_YIELD_SPLIT_PCT" && (proposal.proposedValue ?? 0) < 70) {
+  if (
+    param === "NODE_YIELD_SPLIT_PCT" &&
+    (proposal.proposedValue ?? 0) < 70
+  ) {
     score -= 20;
-    holdReasons.push("Pillar 1 (Compute Sovereignty): SoloHost yield share below 70% floor.");
+    holdReasons.push(
+      "Pillar 1 (Compute Sovereignty): SoloHost yield share below 70% floor."
+    );
   }
 
-  // Pillar 2: Non-Custodial Trustlessness (48h Escrow Floor)
-  if (param === "ESCROW_TIMELOCK_HOURS" && (proposal.proposedValue ?? 0) < 48) {
+  if (
+    param === "ESCROW_TIMELOCK_HOURS" &&
+    (proposal.proposedValue ?? 0) < 48
+  ) {
     score -= 20;
-    holdReasons.push("Pillar 2 (Non-Custodial Trust): Escrow timelock below 48h buyer shield.");
+    holdReasons.push(
+      "Pillar 2 (Non-Custodial Trust): Escrow timelock below 48h buyer shield."
+    );
   }
 
-  // Pillar 3: Monetary & Autonomous Corridor Bounds
   if (handler && typeof proposal.proposedValue === "number") {
-    if (proposal.proposedValue < handler.min || proposal.proposedValue > handler.max) {
+    if (
+      proposal.proposedValue < handler.min ||
+      proposal.proposedValue > handler.max
+    ) {
       score -= 20;
       holdReasons.push(
         `Pillar 3 (Monetary Parity): Value ${proposal.proposedValue} outside autonomous range [${handler.min}, ${handler.max}].`
@@ -68,8 +103,12 @@ function scoreFounderVision(proposal: {
     }
   }
 
-  // Pillar 5: Institutional Continuity & Deterministic Executability
-  if (!param || !handler || typeof proposal.proposedValue !== "number") {
+  if (
+    !param ||
+    !handler ||
+    typeof proposal.proposedValue !== "number" ||
+    !Number.isFinite(proposal.proposedValue)
+  ) {
     score -= 20;
     holdReasons.push(
       !param
@@ -86,9 +125,18 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = String(rawId || "").trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_PROPOSAL_ID" },
+        { status: 400 }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
-    const forceCloseForTest = Boolean(body?.forceCloseForTest);
+    const forceCloseForTest =
+      process.env.NODE_ENV !== "production" && Boolean(body?.forceCloseForTest);
 
     const proposal = await prisma.internalProposal.findUnique({
       where: { id },
@@ -96,12 +144,18 @@ export async function POST(
     });
 
     if (!proposal) {
-      return NextResponse.json({ success: false, error: "PROPOSAL_NOT_FOUND" }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: "PROPOSAL_NOT_FOUND" },
+        { status: 404 }
+      );
     }
 
     if (proposal.status !== "ACTIVE" && proposal.status !== "PASSED") {
       return NextResponse.json(
-        { success: false, error: `INVALID_STATE: Proposal is '${proposal.status}', expected ACTIVE or PASSED.` },
+        {
+          success: false,
+          error: `INVALID_STATE: Proposal is '${proposal.status}', expected ACTIVE or PASSED.`,
+        },
         { status: 409 }
       );
     }
@@ -114,13 +168,22 @@ export async function POST(
       !forceCloseForTest
     ) {
       return NextResponse.json(
-        { success: false, error: "BALLOT_STILL_OPEN: Wait until expiresAt before executing tally." },
+        {
+          success: false,
+          error: "BALLOT_STILL_OPEN: Wait until expiresAt before executing tally.",
+        },
         { status: 422 }
       );
     }
 
-    // 1. Aggregate Weighted Chamber Votes (2D Matrix: Chamber 20% Cap + Tier * TrustScore Weight)
-    const voterUids = Array.from(new Set(proposal.votes.map((v) => v.voterUid || v.voterId)));
+    // 1. Aggregate Weighted Chamber Votes via Canonical Equitable Vote Weight
+    const voterUids = Array.from(
+      new Set(
+        proposal.votes
+          .map((v) => v.voterUid || v.voterId)
+          .filter((uid): uid is string => Boolean(uid))
+      )
+    );
     const voters = await prisma.pioneerNode.findMany({
       where: { uid: { in: voterUids } },
     });
@@ -141,11 +204,22 @@ export async function POST(
 
       for (const vote of proposal.votes) {
         if (vote.decision === "ABSTAIN") continue;
-        const node = voterMap.get(vote.voterUid || vote.voterId);
-        if (!node || node.assignedChamber !== chamber || node.isFrozen || node.uptimeShield < 85) {
+        const uid = vote.voterUid || vote.voterId;
+        const node = uid ? voterMap.get(uid) : undefined;
+        if (!node || node.assignedChamber !== chamber) {
           continue;
         }
-        const weight = (TIER_WEIGHT[node.tier] ?? 1.0) * (1 + Math.min(100, node.trustScore) / 100);
+
+        const weight = computeEquitableVoteWeight({
+          tier: String(node.tier),
+          status: String(node.status),
+          isFrozen: node.isFrozen,
+          trustScore: node.trustScore,
+          uptimeShield: node.uptimeShield,
+        });
+
+        if (weight <= 0) continue;
+
         totalWeight += weight;
         if (vote.decision === "YES") yesWeight += weight;
       }
@@ -155,8 +229,9 @@ export async function POST(
       }
     }
 
-    const requiredPasses = proposal.scope === "CHAMBER_LOCAL" ? 1 : 4; // >= 80% cross-chamber
-    const ballotPassed = proposal.status === "PASSED" || passingChambers >= requiredPasses;
+    const requiredPasses = proposal.scope === "CHAMBER_LOCAL" ? 1 : 4;
+    const ballotPassed =
+      proposal.status === "PASSED" || passingChambers >= requiredPasses;
 
     if (!ballotPassed) {
       const rejected = await prisma.internalProposal.update({
@@ -172,13 +247,21 @@ export async function POST(
           data: { lastProposalOutcome: "DEFEATED" },
         });
       }
-      return NextResponse.json({ success: false, finalStatus: "REJECTED", proposal: rejected }, { status: 200 });
+      return NextResponse.json(
+        { success: false, finalStatus: "REJECTED", proposal: rejected },
+        { status: 200 }
+      );
     }
 
     // 2. Score 100% Alignment with Founder Executive Mandate & Vision
     const vision = scoreFounderVision(proposal);
 
-    if (vision.score < 100 || !vision.handler || typeof proposal.proposedValue !== "number") {
+    if (
+      vision.score < 100 ||
+      !vision.handler ||
+      typeof proposal.proposedValue !== "number" ||
+      !Number.isFinite(proposal.proposedValue)
+    ) {
       const holdExpiresAt = new Date(now.getTime() + HOLD_WINDOW_MS);
       const held = await prisma.internalProposal.update({
         where: { id },
@@ -216,7 +299,7 @@ export async function POST(
       )
       .digest("hex");
 
-    const ops: any[] = [
+    const ops: Prisma.PrismaPromise<unknown>[] = [
       prisma.protocolConfig.upsert({
         where: { key: vision.handler.configKey },
         update: {
@@ -247,7 +330,10 @@ export async function POST(
       ops.push(
         prisma.pioneerNode.update({
           where: { uid: proposal.authorUid },
-          data: { lastProposalOutcome: "RATIFIED", consecutiveConstitutionalStrikes: 0 },
+          data: {
+            lastProposalOutcome: "RATIFIED",
+            consecutiveConstitutionalStrikes: 0,
+          },
         })
       );
     }
@@ -265,10 +351,10 @@ export async function POST(
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[MESH-FRACTURE] Autonomous Execution Fault:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "SERVER-LOGIC-FAULT" },
+      { success: false, error: getErrorMessage(error, "SERVER-LOGIC-FAULT") },
       { status: 500 }
     );
   }

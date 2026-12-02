@@ -1,3 +1,4 @@
+// Location: app/api/governance/consensus/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -15,6 +16,13 @@ const ALL_CHAMBERS: GovernanceChamberKey[] = [
   "SERVICE_PROVIDER",
   "CITIZEN",
 ];
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
 
 export async function GET(
   _req: NextRequest,
@@ -68,6 +76,13 @@ export async function GET(
         const votesAgainst = stageVotes.filter((v) => v.decision === "NO").length;
         const decisiveVotes = votesFor + votesAgainst;
 
+        const yesWeight = stageVotes
+          .filter((v) => v.decision === "YES")
+          .reduce((sum, v) => sum + (typeof v.weight === "number" ? v.weight : 1), 0);
+        const noWeight = stageVotes
+          .filter((v) => v.decision === "NO")
+          .reduce((sum, v) => sum + (typeof v.weight === "number" ? v.weight : 1), 0);
+
         const evaluation = evaluateChamberQuorumAndApproval({
           chamber,
           votesCast: decisiveVotes,
@@ -84,6 +99,9 @@ export async function GET(
           roleInProposal: isOriginChamber ? "PRIMARY_ORIGIN" : "GLOBAL_RATIFIER",
           globalWeightPct: chamberPassed ? 20 : 0,
           passed: chamberPassed,
+          ballotsCast: stageVotes.length,
+          yesWeight: Number(yesWeight.toFixed(3)),
+          noWeight: Number(noWeight.toFixed(3)),
           evaluation,
         };
       })
@@ -117,16 +135,21 @@ export async function GET(
         },
         chambers: chamberBreakdown,
         audit: {
+          adjudicatorSealHash: proposal.adjudicatorSealHash,
+          executionSealHash: proposal.executionSealHash,
           createdAt: proposal.createdAt,
           updatedAt: proposal.updatedAt,
         },
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[CONSENSUS_GET_ERROR]:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to evaluate consensus." },
+      {
+        success: false,
+        error: getErrorMessage(error, "Failed to evaluate consensus."),
+      },
       { status: 500 }
     );
   }

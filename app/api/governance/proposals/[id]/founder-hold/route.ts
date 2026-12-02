@@ -1,3 +1,4 @@
+// Location: app/api/governance/proposals/[id]/founder-hold/route.ts
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -6,13 +7,28 @@ export const dynamic = "force-dynamic";
 
 const REBALLOT_48H_MS = 48 * 60 * 60 * 1000;
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    const body = await req.json();
+    const { id: rawId } = await context.params;
+    const id = String(rawId || "").trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_PROPOSAL_ID" },
+        { status: 400 }
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
     const {
       chamber1Mode = "FOUNDER_ACTIVE",
       signers = [],
@@ -35,13 +51,25 @@ export async function POST(
       modifiedValue?: number;
     };
 
-    if (!action || !publicRationale || publicRationale.trim().length < 15) {
+    const rationale = typeof publicRationale === "string" ? publicRationale.trim() : "";
+    if (!action || rationale.length < 15) {
       return NextResponse.json(
         {
           success: false,
           error:
             "RATIONALE_REQUIRED: Action and public rationale (>= 15 chars) are mandatory.",
         },
+        { status: 400 }
+      );
+    }
+
+    if (
+      action !== "APPROVE_OVERRIDE" &&
+      action !== "MODIFY_AND_RESUBMIT" &&
+      action !== "SOFT_VETO"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "INVALID_FOUNDER_HOLD_ACTION" },
         { status: 400 }
       );
     }
@@ -57,10 +85,17 @@ export async function POST(
           { status: 403 }
         );
       }
-    } else {
-      const descendantWeight = signers
-        .filter((s) => s.role === "FOUNDER_DESCENDANT")
-        .reduce((sum, s) => sum + s.weightPct, 0);
+    } else if (chamber1Mode === "DESCENDANTS_ACTIVE") {
+      const uniqueDescendants = new Map<string, number>();
+      for (const s of signers) {
+        if (s.role === "FOUNDER_DESCENDANT") {
+          uniqueDescendants.set(s.uid, Number(s.weightPct) || 0);
+        }
+      }
+      const descendantWeight = Array.from(uniqueDescendants.values()).reduce(
+        (sum, w) => sum + w,
+        0
+      );
       if (descendantWeight < 80) {
         return NextResponse.json(
           {
@@ -70,6 +105,11 @@ export async function POST(
           { status: 403 }
         );
       }
+    } else {
+      return NextResponse.json(
+        { success: false, error: "INVALID_CHAMBER_1_MODE" },
+        { status: 400 }
+      );
     }
 
     const proposal = await prisma.internalProposal.findUnique({ where: { id } });
@@ -114,7 +154,7 @@ export async function POST(
           action,
           chamber1Mode,
           signers: signers.map((s) => s.uid).sort(),
-          rationale: publicRationale.trim(),
+          rationale,
           timestamp: now.toISOString(),
         })
       )
@@ -126,7 +166,7 @@ export async function POST(
         data: {
           status: "EXECUTED",
           visionAlignmentPct: 100,
-          holdReason: `FOUNDER_OVERRIDE_APPROVED: ${publicRationale.trim()}`,
+          holdReason: `FOUNDER_OVERRIDE_APPROVED: ${rationale}`,
           executionSealHash: sealHash,
           executedAt: now,
           holdExpiresAt: null,
@@ -139,19 +179,27 @@ export async function POST(
     }
 
     if (action === "MODIFY_AND_RESUBMIT") {
+      const hasNumericMod =
+        typeof modifiedValue === "number" && Number.isFinite(modifiedValue);
       const updated = await prisma.internalProposal.update({
         where: { id },
         data: {
           title: modifiedTitle?.trim() || proposal.title,
           description: modifiedDescription?.trim() || proposal.description,
-          proposedValue:
-            typeof modifiedValue === "number"
-              ? modifiedValue
-              : proposal.proposedValue,
+          proposedValue: hasNumericMod ? modifiedValue : proposal.proposedValue,
           status: "ACTIVE",
+          votingStage: "PRIMARY_TIER",
+          primaryVotesFor: 0,
+          primaryVotesAgainst: 0,
+          primaryApprovalPct: null,
+          primaryQuorumMet: false,
+          primaryPassedAt: null,
+          globalVotingUnlockedAt: null,
+          globalVotesFor: 0,
+          globalVotesAgainst: 0,
           votesFor: 0,
           votesAgainst: 0,
-          holdReason: `COLLABORATIVE_MODIFICATION: ${publicRationale.trim()}`,
+          holdReason: `COLLABORATIVE_MODIFICATION: ${rationale}`,
           expiresAt: new Date(now.getTime() + REBALLOT_48H_MS),
           holdExpiresAt: null,
         },
@@ -171,7 +219,7 @@ export async function POST(
       where: { id },
       data: {
         status: "REJECTED",
-        holdReason: `FOUNDER_SOFT_VETO: ${publicRationale.trim()}`,
+        holdReason: `FOUNDER_SOFT_VETO: ${rationale}`,
         executionSealHash: sealHash,
         holdExpiresAt: null,
       },
@@ -186,10 +234,10 @@ export async function POST(
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[MESH-FRACTURE] Founder Hold Route Fault:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "SERVER-LOGIC-FAULT" },
+      { success: false, error: getErrorMessage(error, "SERVER-LOGIC-FAULT") },
       { status: 500 }
     );
   }

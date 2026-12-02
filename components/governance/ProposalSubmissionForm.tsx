@@ -162,6 +162,17 @@ export default function ProposalSubmissionForm({
       return;
     }
 
+    const trimmedValue = proposedValue.trim();
+    let numericProposedValue: number | null = null;
+    if (trimmedValue.length > 0) {
+      const parsed = Number(trimmedValue);
+      if (!Number.isFinite(parsed)) {
+        setErrorMsg("Proposed Value must be a valid finite number (e.g., 5000).");
+        return;
+      }
+      numericProposedValue = parsed;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/governance/proposals", {
@@ -175,7 +186,7 @@ export default function ProposalSubmissionForm({
           originTierLevel: tier,
           proposerUid: proposerUid || undefined,
           targetParameter: targetParameter.trim() || null,
-          proposedValue: proposedValue.trim() || null,
+          proposedValue: numericProposedValue,
         }),
       });
 
@@ -186,8 +197,17 @@ export default function ProposalSubmissionForm({
         );
       }
 
+      const resolvedStatus =
+        data?.proposal?.status ||
+        data?.adjudication?.nextStatus ||
+        "SUBMITTED";
+      const resolvedChamber =
+        data?.proposal?.assignedChamber ||
+        data?.adjudication?.resolvedChamber ||
+        selectedDomain.chamber;
+
       setSuccessMsg(
-        `Proposal queued (${data?.proposal?.status || "SUBMITTED"}) in ${selectedDomain.chamber} chamber.`
+        `Proposal queued (${resolvedStatus}) in ${resolvedChamber} chamber.`
       );
       setTitle("");
       setDescription("");
