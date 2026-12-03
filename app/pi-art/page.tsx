@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 export default function PiArtForge() {
   // The canvas is locked to Fireside's optimal 4:5 ratio (1080x1350)
@@ -20,7 +20,7 @@ export default function PiArtForge() {
             Project Bazaar
           </h1>
           <p className="text-xl text-zinc-500 tracking-widest mt-4">
-            MESH PROTOCOL v26.1
+            MESH PROTOCOL v28
           </p>
         </div>
 
@@ -68,7 +68,7 @@ export default function PiArtForge() {
   );
 }
 
-// 🛡️ SUB-COMPONENT: The S23 Hardware Frame
+// ðŸ›¡ï¸ SUB-COMPONENT: The S23 Hardware Frame
 function ScreenMockup({ src }: { src: string }) {
   return (
     <div className="w-[384px] h-213.5 rounded-[2.5rem] overflow-hidden border-[6px] border-zinc-800 shadow-[20px_20px_60px_rgba(0,0,0,0.8)] relative bg-zinc-950">

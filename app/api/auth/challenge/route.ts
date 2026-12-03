@@ -7,16 +7,69 @@ export const dynamic = 'force-dynamic';
 
 const CHALLENGE_TTL_MS = 120_000; // 2 minutes
 const ALLOWED_ESCROW_ACTIONS = new Set(['LOCK', 'RELEASE', 'REFUND', 'DISPUTE']);
+const SESSION_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
 
 function generateShortCode(): string {
   return crypto.randomBytes(3).toString('hex').toUpperCase(); // 6-char fallback code
 }
 
+function getEffectiveProtocol(req: NextRequest): 'http' | 'https' {
+  const forwardedProto = req.headers
+    .get('x-forwarded-proto')
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (forwardedProto === 'https' || forwardedProto === 'http') {
+    return forwardedProto;
+  }
+
+  return req.nextUrl.protocol === 'https:' ? 'https' : 'http';
+}
+
+function resolveChallengeOrigin(req: NextRequest): string {
+  const configuredBase =
+    process.env.SOLOHOST_PUBLIC_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    '';
+
+  if (configuredBase) {
+    try {
+      const parsedConfigured = new URL(configuredBase);
+      if (parsedConfigured.hostname !== '0.0.0.0') {
+        return parsedConfigured.origin;
+      }
+    } catch {
+      // Ignore malformed configured URL and fall back to request headers
+    }
+  }
+
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const hostHeader = forwardedHost || req.headers.get('host')?.trim() || '';
+  const protocol = getEffectiveProtocol(req);
+
+  let candidateOrigin = req.nextUrl.origin;
+  if (hostHeader) {
+    candidateOrigin = `${protocol}://${hostHeader}`;
+  }
+
+  try {
+    const url = new URL(candidateOrigin);
+    if (url.hostname === '0.0.0.0') {
+      url.hostname = process.env.SOLOHOST_FALLBACK_HOST?.trim() || '127.0.0.1';
+    }
+    return url.origin;
+  } catch {
+    return 'http://127.0.0.1:3000';
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const purpose = body?.purpose === 'ESCROW_ACTION' ? 'ESCROW_ACTION' : 'LOGIN';
-    const nodeId = typeof body?.nodeId === 'string' ? body.nodeId.trim() : null;
+    const rawPurpose = typeof body?.purpose === 'string' ? body.purpose.trim().toUpperCase() : 'LOGIN';
+    const purpose = rawPurpose === 'ESCROW_ACTION' ? 'ESCROW_ACTION' : 'LOGIN';
+    const nodeId = typeof body?.nodeId === 'string' && body.nodeId.trim() ? body.nodeId.trim() : null;
 
     let escrowId: string | null = null;
     let escrowAction: string | null = null;
@@ -27,22 +80,30 @@ export async function POST(req: NextRequest) {
     if (purpose === 'ESCROW_ACTION') {
       const parsedEscrowId = typeof body?.escrowId === 'string' ? body.escrowId.trim() : '';
       const parsedAction = typeof body?.action === 'string' ? body.action.trim().toUpperCase() : '';
-      const parsedAmountStroops = body?.amountStroops !== undefined ? String(body.amountStroops).trim() : '';
+      const parsedAmountStroops =
+        body?.amountStroops !== undefined && body?.amountStroops !== null
+          ? String(body.amountStroops).trim()
+          : '';
       const parsedNonce =
         typeof body?.nonce === 'string' && body.nonce.trim()
           ? body.nonce.trim()
           : crypto.randomUUID();
       const parsedCounterpartyAddress =
-        typeof body?.counterpartyAddress === 'string'
+        typeof body?.counterpartyAddress === 'string' && body.counterpartyAddress.trim()
           ? body.counterpartyAddress.trim()
           : null;
 
-      if (!parsedEscrowId || !ALLOWED_ESCROW_ACTIONS.has(parsedAction) || !/^\d+$/.test(parsedAmountStroops)) {
+      if (
+        !parsedEscrowId ||
+        !ALLOWED_ESCROW_ACTIONS.has(parsedAction) ||
+        !/^\d+$/.test(parsedAmountStroops)
+      ) {
         return NextResponse.json(
           {
             success: false,
             error: 'INVALID_ESCROW_CHALLENGE_PARAMS',
-            message: 'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
+            message:
+              'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
           },
           { status: 400 }
         );
@@ -75,7 +136,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const origin = req.nextUrl.origin;
+    const origin = resolveChallengeOrigin(req);
     const scanUrl = `${origin}/scan?c=${encodeURIComponent(record.challengeId)}`;
 
     return NextResponse.json(
@@ -122,8 +183,10 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const expiresAtDate = new Date(challenge.expiresAt);
+
     // Expire stale PENDING challenges automatically
-    if (challenge.status === 'PENDING' && new Date(challenge.expiresAt).getTime() <= Date.now()) {
+    if (challenge.status === 'PENDING' && expiresAtDate.getTime() <= Date.now()) {
       await db.qrAuthChallenge.update({
         where: { id: challenge.id },
         data: { status: 'EXPIRED' },
@@ -157,10 +220,10 @@ export async function GET(req: NextRequest) {
 
       res.cookies.set('mesh_session', challenge.verifiedUid, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: getEffectiveProtocol(req) === 'https',
         sameSite: 'lax',
         path: '/',
-        maxAge: 60 * 60 * 24 * 7,
+        maxAge: SESSION_COOKIE_MAX_AGE_SEC,
       });
 
       return res;
@@ -173,7 +236,7 @@ export async function GET(req: NextRequest) {
         shortCode: challenge.shortCode,
         purpose: challenge.purpose,
         status: challenge.status,
-        expiresAt: challenge.expiresAt,
+        expiresAt: expiresAtDate.toISOString(),
         escrow:
           challenge.purpose === 'ESCROW_ACTION'
             ? {
