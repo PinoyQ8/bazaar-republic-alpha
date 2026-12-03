@@ -1,4 +1,4 @@
-// Location: app/academy/page.tsx
+﻿// Location: app/academy/page.tsx
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -260,7 +260,7 @@ export default function AcademyPage() {
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
                 <p className="text-[10px] text-slate-500 uppercase tracking-widest">
-                  Open Curriculum • Genesis 100 Stewards
+                  Open Curriculum â€¢ Genesis 100 Stewards
                 </p>
               </div>
             </div>
@@ -297,7 +297,7 @@ export default function AcademyPage() {
             <span>Curriculum Progress:</span>
             <span className="text-white font-bold">
               {isLoading
-                ? 'Syncing…'
+                ? 'Syncingâ€¦'
                 : `${completedModules.length} / ${PHASES.length} Phases Cleared`}
             </span>
           </div>
@@ -392,7 +392,7 @@ export default function AcademyPage() {
 
                     <div>
                       <div className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider">
-                        Phase 0{phase.phaseNumber} • {phase.code}
+                        Phase 0{phase.phaseNumber} â€¢ {phase.code}
                       </div>
                       <div className="text-xs font-bold text-slate-100 leading-tight">
                         {phase.title}

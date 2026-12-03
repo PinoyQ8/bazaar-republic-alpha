@@ -164,8 +164,14 @@ export async function GET(req: NextRequest) {
     const rawId = (
       searchParams.get("escrowId") ||
       searchParams.get("id") ||
-      "MBZR_ESCROW_CANARY_01"
+      ""
     ).trim();
+    if (!rawId) {
+      return NextResponse.json(
+        { found: false, error: "Missing escrowId parameter" },
+        { status: 400 }
+      );
+    }
 
     let targetEscrowId = rawId;
     const db = prisma as any;
@@ -317,6 +323,11 @@ export async function POST(req: NextRequest) {
         { success: false, error: "Missing action or escrowId." },
         { status: 400 }
       );
+    }
+
+        const allowedActions = new Set(['LOCK', 'RELEASE', 'DISPUTE', 'REFUND', 'RESOLVE']);
+    if (!allowedActions.has(String(action).trim().toUpperCase())) {
+      return NextResponse.json({ success: false, error: `Unsupported vault action: ${action}` }, { status: 400 });
     }
 
     const signer = resolveServerSigner();
