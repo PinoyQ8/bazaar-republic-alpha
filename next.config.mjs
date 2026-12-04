@@ -2,12 +2,13 @@
 const nextConfig = {
   reactStrictMode: true,
   allowedDevOrigins: [
-    "localhost:3000",
-    "127.0.0.1:3000",
-    "192.168.8.108:3000",
-    "192.168.8.110:3000",
-    "192.168.8.*"
-  ],
+  "localhost",
+  "127.0.0.1",
+  "192.168.8.108",
+  "*.trycloudflare.com",
+  "*.loca.lt",
+  "bazaarrepublic3496.pinet.com",
+],
 };
 
 export default nextConfig;

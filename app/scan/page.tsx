@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { safePiAuthenticate } from '@/app/utils/safePi';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
@@ -18,6 +18,22 @@ const RESOLVED_PI_CLIENT_ID =
     : process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID) ||
   process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID ||
   '';
+
+function createOAuthState(): string {
+  const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  if (webCrypto && typeof webCrypto.randomUUID === 'function') {
+    return webCrypto.randomUUID();
+  }
+  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    webCrypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
 
 function initPiSdkIfAvailable() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
@@ -51,10 +67,6 @@ function ScanBridgeContent() {
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scannerDivId = 'bzr-qr-scanner-viewport';
 
-  useEffect(() => {
-    initPiSdkIfAvailable();
-  }, []);
-
   const verifyPiToken = useCallback(async (token: string) => {
     setErrorMsg('');
     const res = await fetch('/api/auth/pi-verify', {
@@ -74,6 +86,41 @@ function ScanBridgeContent() {
     setStatusMsg(`Signed in as @${data.pioneer.username}`);
   }, []);
 
+  useEffect(() => {
+    if (initialChallengeId) {
+      setChallengeId(initialChallengeId);
+    }
+  }, [initialChallengeId]);
+
+  useEffect(() => {
+    initPiSdkIfAvailable();
+
+    const handedOffToken = sessionStorage.getItem('pi_oauth_access_token')?.trim();
+    if (!handedOffToken) return;
+
+    let cancelled = false;
+    setSigningIn(true);
+    setStatusMsg('Restoring verified Pi Sign-In session...');
+
+    verifyPiToken(handedOffToken)
+      .catch((err: any) => {
+        sessionStorage.removeItem('pi_oauth_access_token');
+        if (!cancelled) {
+          setStatusMsg('');
+          setErrorMsg(err?.message || 'Pi Sign-In session expired; please sign in again.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSigningIn(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [verifyPiToken]);
+
   const handlePiSignIn = async () => {
     setErrorMsg('');
     setSigningIn(true);
@@ -81,7 +128,10 @@ function ScanBridgeContent() {
     try {
       initPiSdkIfAvailable();
       const piSdk = (window as any)?.Pi;
-      if (piSdk && typeof piSdk.authenticate === 'function') {
+      const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
+      const isEmbeddedInIframe = window.self !== window.top;
+
+      if ((isPiBrowser || isEmbeddedInIframe) && piSdk && typeof piSdk.authenticate === 'function') {
         const authResult = await Promise.race([
           safePiAuthenticate(['username', 'payments', 'wallet_address']),
           new Promise<never>((_, reject) =>
@@ -96,15 +146,16 @@ function ScanBridgeContent() {
       }
 
       if (!RESOLVED_PI_CLIENT_ID) {
-        throw new Error('PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and NEXT_PUBLIC_PI_TESTNET_CLIENT_ID is empty.');
+        throw new Error(
+          'PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and NEXT_PUBLIC_PI_TESTNET_CLIENT_ID is empty.'
+        );
       }
 
-      const state = crypto.randomUUID();
+      const state = createOAuthState();
       sessionStorage.setItem('pi_oauth_state', state);
+      sessionStorage.setItem('pi_oauth_next', window.location.pathname + window.location.search);
 
-      const redirectUri = `${window.location.origin}/signin/callback?next=${encodeURIComponent(
-        window.location.pathname + window.location.search
-      )}`;
+      const redirectUri = `${window.location.origin}/signin/callback`;
       const authUrl =
         `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(RESOLVED_PI_CLIENT_ID)}` +
         `&response_type=token&scope=username%20wallet_address` +
@@ -210,6 +261,7 @@ function ScanBridgeContent() {
         throw new Error(data?.error || 'CHALLENGE_CONFIRM_REJECTED');
       }
 
+      sessionStorage.removeItem('pi_oauth_access_token');
       setStatusMsg(
         data.purpose === 'ESCROW_ACTION'
           ? `Approved ${data.action} for ${data.escrowId}${data.txHash ? ` (tx: ${data.txHash})` : ''}`

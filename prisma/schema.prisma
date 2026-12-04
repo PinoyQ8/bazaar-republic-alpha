@@ -193,12 +193,15 @@ model PioneerNode {
   status          NodeStatus        @default(SYNCING)
   isFrozen        Boolean           @default(false)
   freezeReason    String?
-  trustScore      Float             @default(100.0)
+ trustScore      Float             @default(100.0)
+  nodeId          String?           @unique
+  nodeLabel       String?
+  runtime         String?           @default("SOLOHOST")
 
-  regionCode    String? @default("US")
-  countryCode   String? @default("US")
-  phonePrefix   String? @default("+1")
-  pppMultiplier Float   @default(1.0)
+  regionCode           String? @default("US")
+  countryCode          String? @default("US")
+  pppMultiplier        Float   @default(1.0)
+  tsActivityMultiplier Float   @default(1.0)
 
   balance              String? @default("0")
   mbzrBalance          Float   @default(0)
@@ -260,6 +263,7 @@ model PioneerNode {
   @@index([quarantineStatus])
   @@index([assignedChamber, tier])
   @@index([isElderEligible, isContributorUnlocked])
+  @@index([runtime, status])
 }
 
 model SecurityCircleEdge {

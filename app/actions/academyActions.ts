@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { computeBoostedTrustScore } from "@/lib/mesh/trustBooster";
 import { revalidatePath } from "next/cache";
 
 export interface SignatureResponse {
@@ -28,7 +29,7 @@ function isNodeSanctioned(node: any): boolean {
 }
 
 // ----------------------------------------------------------------------
-// 1. THE CLAIM LOOP: Module Completion, Yield & TS Injection
+// 1. THE CLAIM LOOP: Module Completion, Yield & Boosted TS Injection
 // ----------------------------------------------------------------------
 export async function commitModuleSignature(
   pioneerId: string,
@@ -64,7 +65,6 @@ export async function commitModuleSignature(
       };
     }
 
-    // Resolve PioneerNode by uid or username so both UIDs and handles like "PinoyQ8" work
     const node = await prisma.pioneerNode.findFirst({
       where: {
         OR: [{ uid: pioneerId }, { username: pioneerId }],
@@ -106,6 +106,15 @@ export async function commitModuleSignature(
       };
     }
 
+    const { newTrustScore } = computeBoostedTrustScore({
+      currentTrustScore: node.trustScore ?? 0,
+      baseDelta: TS_REWARD,
+      tier: node.tier,
+      storedMultiplier: (node as any).tsActivityMultiplier,
+      floor: 0,
+      ceiling: 100,
+    });
+
     const signatureHash = `MESH-SECURE-SIG-${canonicalUid
       .substring(0, 4)
       .toUpperCase()}-${serverTimestamp}`;
@@ -121,9 +130,9 @@ export async function commitModuleSignature(
       prisma.pioneerNode.update({
         where: { id: node.id },
         data: {
-          trustScore: { increment: TS_REWARD },
+          trustScore: newTrustScore,
           mbzrBalance: { increment: MODULE_YIELD },
-          lastActivityTimestamp: new Date(),
+          lastActivityTimestamp: new Date(serverTimestamp),
         },
       }),
     ]);
@@ -218,14 +227,21 @@ export async function unlockPremiumTier(pioneerId: string) {
       return { success: false, message: "INSUFFICIENT_STAKE_FOR_UPGRADE" };
     }
 
-    await prisma.pioneerNode.update({
-      where: { id: node.id },
+    const updated = await prisma.pioneerNode.updateMany({
+      where: {
+        id: node.id,
+        stakedPi: { gte: TIER_COST },
+      },
       data: {
         stakedPi: { decrement: TIER_COST },
         tier: "ACADEMY_CORE" as any,
         lastActivityTimestamp: new Date(),
       },
     });
+
+    if (updated.count === 0) {
+      return { success: false, message: "INSUFFICIENT_STAKE_FOR_UPGRADE" };
+    }
 
     console.log(
       `[MESH-BRIDGE] Node ${node.uid} upgraded to ACADEMY_CORE. -${TIER_COST} Pi deducted.`

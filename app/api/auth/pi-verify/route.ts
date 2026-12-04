@@ -10,7 +10,6 @@ interface PiUserResponse {
 }
 
 export async function POST(req: Request) {
-  // 1. Connection Protocol Verification
   const dbUrl = (process.env.MONGODB_URI || process.env.DATABASE_URL || '').trim();
   const prefix = dbUrl.slice(0, 15);
 
@@ -26,7 +25,6 @@ export async function POST(req: Request) {
   }
 
   try {
-    // 2. Extract Token from Body or Authorization Header
     const body = await req.json().catch(() => null);
     const authHeader = req.headers.get('authorization');
     const bearerToken = authHeader?.replace(/^Bearer\s+/i, '').trim();
@@ -42,8 +40,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Server-to-Server Pi Platform Verification
-    let piUserData: PiUserResponse;
+    let piUserData: PiUserResponse | null;
     try {
       const piPlatformRes = await fetch('https://api.minepi.com/v2/me', {
         method: 'GET',
@@ -69,7 +66,7 @@ export async function POST(req: Request) {
         );
       }
 
-      piUserData = (await piPlatformRes.json().catch(() => null)) as PiUserResponse;
+      piUserData = (await piPlatformRes.json().catch(() => null)) as PiUserResponse | null;
     } catch (fetchError: unknown) {
       const message = fetchError instanceof Error ? fetchError.message : String(fetchError);
       console.error('[PI_PLATFORM_FETCH_ERROR]', message);
@@ -90,7 +87,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 4. Pre-check Sanction / Freeze State
     const existing = await prisma.pioneerNode.findUnique({
       where: { uid: verifiedUid },
       select: { id: true, isFrozen: true, status: true },
@@ -105,7 +101,6 @@ export async function POST(req: Request) {
 
     console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
 
-    // 5. Atomic Pioneer Node Upsert in MongoDB
     const now = new Date();
     const pioneerRecord = await prisma.pioneerNode.upsert({
       where: { uid: verifiedUid },
@@ -126,7 +121,7 @@ export async function POST(req: Request) {
       },
     });
 
-    if ((pioneerRecord as any).isFrozen) {
+    if (pioneerRecord.isFrozen) {
       return NextResponse.json(
         { success: false, error: 'NODE_SANCTIONED_FROZEN' },
         { status: 403 }

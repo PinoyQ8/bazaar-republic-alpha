@@ -7,6 +7,7 @@ import { safePiAuthenticate, type PiAuthResult } from "@/app/utils/safePi";
 import { ShieldAlert, Fingerprint, QrCode } from "lucide-react";
 import PiAuthGate from "./PiAuthGate";
 import { SoloHostQrModal } from "@/components/auth/SoloHostQrModal";
+import Link from "next/link";
 
 export interface PioneerAuthGateProps {
   children: ReactNode;
@@ -32,6 +33,7 @@ export default function PioneerAuthGate({
   const [qrModalOpen, setQrModalOpen] = useState(false);
 
   const authAttempted = useRef(false);
+  const settledRef = useRef(false);
 
   const resolvedClientId =
     clientId ||
@@ -49,6 +51,7 @@ export default function PioneerAuthGate({
     if (!mounted) return;
 
     if (pioneer.isAuthenticated) {
+      settledRef.current = true;
       if (onLinkEstablished && pioneer.uid) {
         onLinkEstablished(pioneer.uid);
       }
@@ -60,42 +63,70 @@ export default function PioneerAuthGate({
     authAttempted.current = true;
 
     let isMounted = true;
+    settledRef.current = false;
     setIsAuthenticating(true);
 
-    const authTimeout = setTimeout(() => {
-      if (isMounted) {
-        setSdkFailed(true);
-        setIsAuthenticating(false);
+    const triggerQrFallback = (reason?: unknown) => {
+      if (!isMounted || settledRef.current) return;
+      settledRef.current = true;
+      if (reason) {
+        console.warn("[MESH-GATE] Falling back to Phone QR Sign-In:", reason);
       }
-    }, 5000);
+      setSdkFailed(true);
+      setIsAuthenticating(false);
+      setQrModalOpen(true);
+    };
+
+    // Fast fallback if native Pi SDK isn't injected (standard desktop browser) or stalls
+    const hasNativePi =
+      typeof window !== "undefined" && Boolean((window as unknown as { Pi?: unknown }).Pi);
+    const timeoutMs = hasNativePi ? 6000 : 1200;
+
+    const authTimeout = setTimeout(() => {
+      triggerQrFallback(`SDK_TIMEOUT_${timeoutMs}MS`);
+    }, timeoutMs);
 
     const runAuth = async () => {
       try {
         const authResult: PiAuthResult =
           await safePiAuthenticate(REQUIRED_PI_SCOPES);
 
-        if (isMounted && authResult?.user?.uid) {
+        if (!isMounted || settledRef.current) return;
+
+        if (!authResult?.accessToken) {
+          triggerQrFallback("MISSING_PI_ACCESS_TOKEN");
+          return;
+        }
+
+        // Verify token server-side against https://api.minepi.com/v2/me
+        const verifyRes = await fetch("/api/auth/pi-verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accessToken: authResult.accessToken }),
+        });
+
+        const verifyData = await verifyRes.json().catch(() => null);
+        const verifiedUid = verifyData?.pioneer?.uid;
+        const verifiedUsername = verifyData?.pioneer?.username;
+
+        if (verifyRes.ok && verifyData?.success && verifiedUid) {
+          settledRef.current = true;
           login({
-            uid: authResult.user.uid,
-            username: authResult.user.username,
+            uid: verifiedUid,
+            username: verifiedUsername || authResult.user?.username || verifiedUid,
             status: "ACTIVE",
           });
           if (onLinkEstablished) {
-            onLinkEstablished(authResult.user.uid);
+            onLinkEstablished(verifiedUid);
           }
-        } else if (isMounted) {
-          setSdkFailed(true);
+          setIsAuthenticating(false);
+        } else {
+          triggerQrFallback(verifyData?.error || "PI_TOKEN_VERIFICATION_FAILED");
         }
       } catch (error) {
-        console.error("[MESH FAULT] SDK Handshake Terminated:", error);
-        if (isMounted) {
-          setSdkFailed(true);
-        }
+        triggerQrFallback(error);
       } finally {
         clearTimeout(authTimeout);
-        if (isMounted) {
-          setIsAuthenticating(false);
-        }
       }
     };
 
@@ -107,13 +138,30 @@ export default function PioneerAuthGate({
     };
   }, [mounted, pioneer.isAuthenticated, pioneer.uid, login, onLinkEstablished]);
 
+  const openQrNow = () => {
+    settledRef.current = true;
+    setSdkFailed(true);
+    setIsAuthenticating(false);
+    setQrModalOpen(true);
+  };
+
   if (!mounted || isAuthenticating) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4 font-mono">
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4 font-mono p-4">
         <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
         <p className="text-emerald-500 text-xs tracking-wider animate-pulse flex items-center gap-2">
           <Fingerprint className="w-4 h-4" /> FORGING MESH IDENTITY...
         </p>
+        {mounted && (
+          <button
+            type="button"
+            onClick={openQrNow}
+            className="mt-2 inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500/20 transition cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Scan QR with Phone Instead</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -130,7 +178,6 @@ export default function PioneerAuthGate({
             Scan the QR code with Pi Browser on your phone or use Pi Sign-In below.
           </p>
 
-          {/* Primary QR Login Button (No WebAuthn/Passkey trigger) */}
           <div className="pt-3 border-t border-red-900/50 space-y-3">
             <button
               type="button"
@@ -151,24 +198,24 @@ export default function PioneerAuthGate({
           )}
         </div>
 
- <SoloHostQrModal
-  open={qrModalOpen}
-  purpose="LOGIN"
-  onClose={() => setQrModalOpen(false)}
-  onApproved={(result) => {
-    setQrModalOpen(false);
-    if (result.purpose === "LOGIN" && result.pioneer?.uid) {
-      login({
-        uid: result.pioneer.uid,
-        username: result.pioneer.username || result.pioneer.uid,
-        status: "ACTIVE",
-      });
-      if (onLinkEstablished) {
-        onLinkEstablished(result.pioneer.uid);
-      }
-    }
-  }}
-/>
+        <SoloHostQrModal
+          open={qrModalOpen}
+          purpose="LOGIN"
+          onClose={() => setQrModalOpen(false)}
+          onApproved={(result) => {
+            setQrModalOpen(false);
+            if (result.purpose === "LOGIN" && result.pioneer?.uid) {
+              login({
+                uid: result.pioneer.uid,
+                username: result.pioneer.username || result.pioneer.uid,
+                status: "ACTIVE",
+              });
+              if (onLinkEstablished) {
+                onLinkEstablished(result.pioneer.uid);
+              }
+            }
+          }}
+        />
       </div>
     );
   }

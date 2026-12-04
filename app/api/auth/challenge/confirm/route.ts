@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -9,11 +9,16 @@ interface ConfirmChallengeBody {
   accessToken?: string;
 }
 
+interface PiMePayload {
+  uid?: unknown;
+  username?: unknown;
+}
+
 export async function POST(req: NextRequest) {
   try {
     let body: ConfirmChallengeBody;
     try {
-      body = await req.json();
+      body = (await req.json()) as ConfirmChallengeBody;
     } catch {
       return NextResponse.json(
         { success: false, error: "INVALID_JSON_PAYLOAD" },
@@ -21,9 +26,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const challengeId = body?.challengeId?.trim();
-    const shortCode = body?.shortCode?.trim().toUpperCase();
-    const accessToken = body?.accessToken?.trim();
+    const challengeId =
+      typeof body?.challengeId === "string" ? body.challengeId.trim() : "";
+    const shortCode =
+      typeof body?.shortCode === "string"
+        ? body.shortCode.trim().toUpperCase()
+        : "";
+    const accessToken =
+      typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
 
     if (!accessToken) {
       return NextResponse.json(
@@ -39,58 +49,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    let piRes: Response;
-    try {
-      piRes = await fetch("https://api.minepi.com/v2/me", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-        signal: controller.signal,
-      });
-    } catch (err: any) {
-      clearTimeout(timeout);
-      console.error("[CHALLENGE_CONFIRM_PI_UNREACHABLE]:", err?.message || err);
-      return NextResponse.json(
-        { success: false, error: "PI_PLATFORM_UNREACHABLE" },
-        { status: 503 }
-      );
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!piRes.ok) {
-      const details = await piRes.text().catch(() => "");
-      console.warn("[CHALLENGE_CONFIRM_PI_REJECTED]:", piRes.status, details);
-      return NextResponse.json(
-        { success: false, error: "PI_TOKEN_VERIFICATION_FAILED" },
-        { status: 401 }
-      );
-    }
-
-    const piUser: any = await piRes.json().catch(() => null);
-    const verifiedUid = typeof piUser?.uid === "string" ? piUser.uid.trim() : "";
-    const verifiedUsername =
-      typeof piUser?.username === "string" ? piUser.username.trim() : "";
-
-    if (!verifiedUid) {
-      return NextResponse.json(
-        { success: false, error: "PI_USER_UID_MISSING" },
-        { status: 400 }
-      );
-    }
-
     const db = prisma as any;
-    if (!db?.qrAuthChallenge) {
+    if (!db?.qrAuthChallenge || !db?.pioneerNode) {
       return NextResponse.json(
         { success: false, error: "PRISMA_QR_CHALLENGE_MODEL_UNAVAILABLE" },
         { status: 500 }
       );
     }
 
+    // 1. Validate challenge exists, is unexpired, and is PENDING before calling Pi / mutating PioneerNode
     const challenge = await db.qrAuthChallenge.findFirst({
       where: {
         OR: [
@@ -131,50 +98,134 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 2. Verify Pi bearer token server-side
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+
+    let piRes: Response;
+    try {
+      piRes = await fetch("https://api.minepi.com/v2/me", {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[CHALLENGE_CONFIRM_PI_UNREACHABLE]:", msg);
+      return NextResponse.json(
+        { success: false, error: "PI_PLATFORM_UNREACHABLE" },
+        { status: 503 }
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!piRes.ok) {
+      const details = await piRes.text().catch(() => "");
+      console.warn("[CHALLENGE_CONFIRM_PI_REJECTED]:", piRes.status, details);
+      return NextResponse.json(
+        { success: false, error: "PI_TOKEN_VERIFICATION_FAILED" },
+        { status: 401 }
+      );
+    }
+
+    const piUser = (await piRes.json().catch(() => null)) as PiMePayload | null;
+    const verifiedUid =
+      typeof piUser?.uid === "string" ? piUser.uid.trim() : "";
+    const verifiedUsername =
+      typeof piUser?.username === "string" ? piUser.username.trim() : "";
+
+    if (!verifiedUid) {
+      return NextResponse.json(
+        { success: false, error: "PI_USER_UID_MISSING" },
+        { status: 400 }
+      );
+    }
+
+    // 3. Enforce freeze & quarantine checks WITHOUT overwriting status back to ACTIVE
+    const now = new Date();
+    const resolvedUsername = verifiedUsername || verifiedUid;
+    const existingNode = await db.pioneerNode.findUnique({
+      where: { uid: verifiedUid },
+    });
+
+    if (existingNode) {
+      if (existingNode.isFrozen || existingNode.status === "FROZEN") {
+        return NextResponse.json(
+          { success: false, error: "NODE_SANCTIONED_FROZEN" },
+          { status: 403 }
+        );
+      }
+
+      if (
+        existingNode.status === "QUARANTINED" ||
+        existingNode.quarantineStatus === "QUARANTINED" ||
+        existingNode.isUnderRemoteRescue
+      ) {
+        return NextResponse.json(
+          { success: false, error: "NODE_QUARANTINED" },
+          { status: 403 }
+        );
+      }
+
+      await db.pioneerNode.update({
+        where: { uid: verifiedUid },
+        data: {
+          username: resolvedUsername,
+          lastActivityTimestamp: now,
+          lastHeartbeat: now,
+        },
+      });
+    } else {
+      await db.pioneerNode.create({
+        data: {
+          uid: verifiedUid,
+          username: resolvedUsername,
+          nodeId: `Node-${verifiedUid}`,
+          tier: "CITIZEN",
+          status: "ACTIVE",
+          uptimeShield: 92.0,
+          lastActivityTimestamp: now,
+          lastHeartbeat: now,
+        },
+      });
+    }
+
+    // 4. Approve challenge
     const updated = await db.qrAuthChallenge.update({
       where: { id: challenge.id },
       data: {
         status: "APPROVED",
         verifiedUid,
-        verifiedUsername: verifiedUsername || verifiedUid,
+        verifiedUsername: resolvedUsername,
+        approvedAt: now,
       },
     });
-
-    if (db?.user?.upsert) {
-      await db.user
-        .upsert({
-          where: { walletAddress: verifiedUid },
-          update: { updatedAt: new Date() },
-          create: {
-            walletAddress: verifiedUid,
-            nodeType: "SOLOHOST_NODE",
-            uptimeShield: 92.0,
-          },
-        })
-        .catch((upsertErr: any) => {
-          console.warn("[CHALLENGE_CONFIRM_USER_UPSERT_WARN]:", upsertErr?.message || upsertErr);
-        });
-    }
 
     return NextResponse.json(
       {
         success: true,
+        purpose: updated.purpose,
         challengeId: updated.challengeId,
         shortCode: updated.shortCode,
         status: updated.status,
         pioneer: {
           uid: verifiedUid,
-          username: verifiedUsername || verifiedUid,
+          username: resolvedUsername,
         },
       },
       { status: 200 }
     );
-  } catch (error: any) {
-    console.error("[CHALLENGE_CONFIRM_ERROR]:", error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[CHALLENGE_CONFIRM_ERROR]:", message);
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "CHALLENGE_CONFIRM_INTERNAL_ERROR",
+        error: "CHALLENGE_CONFIRM_INTERNAL_ERROR",
       },
       { status: 500 }
     );

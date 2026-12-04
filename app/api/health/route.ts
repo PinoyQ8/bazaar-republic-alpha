@@ -43,8 +43,13 @@ export async function GET() {
   const hostName = os.hostname();
   const deviceId = process.env.DEVICE_ID || hostName;
   const nodeId = process.env.NODE_ID || `UNASSIGNED-${hostName}`;
+  const nodeLabel = process.env.NODE_LABEL || nodeId;
   const nodeIp = process.env.NODE_IP || detectLocalIpv4();
-  const runtime = process.env.RUNTIME_LABEL || `${hostName}-Runtime`;
+  const isSoloHost =
+    process.env.SOLOHOST === 'true' ||
+    Boolean(process.env.SOLOHOST_RUNTIME || process.env.SOLOHOST_PUBLIC_URL);
+  const runtimeType = isSoloHost ? 'SOLOHOST' : process.env.RUNTIME_TYPE || 'STANDALONE';
+  const runtime = process.env.RUNTIME_LABEL || process.env.SOLOHOST_RUNTIME || `${hostName}-Runtime`;
   const operator = process.env.PIONEER_USERNAME || process.env.NODE_OPERATOR || 'UNASSIGNED';
 
   return NextResponse.json(
@@ -55,8 +60,11 @@ export async function GET() {
       database: dbStatus,
       vaultContract: BAZAAR_VAULT_CONTRACT_ID,
       runtime,
+      runtimeType,
+      isSoloHost,
       node: {
         nodeId,
+        nodeLabel,
         deviceId,
         ip: nodeIp,
         operator,

@@ -1,3 +1,5 @@
+"use client";
+
 export interface PioneerUser {
   username: string;
   uid: string;
@@ -9,25 +11,49 @@ export interface PiAuthResult {
   accessToken: string;
 }
 
-export type IncompletePaymentCallback = (payment: {
-  identifier?: string;
-  transaction?: { txid?: string } | null;
-}) => void | Promise<void>;
+export interface PiPaymentTransaction {
+  txid?: string;
+  verified?: boolean;
+}
 
-export async function recoverIncompletePaymentOnServer(payment: {
+export interface PiIncompletePayment {
   identifier?: string;
-}): Promise<void> {
+  user_uid?: string;
+  amount?: number;
+  transaction?: PiPaymentTransaction | null;
+}
+
+export type IncompletePaymentCallback = (
+  payment: PiIncompletePayment
+) => void | Promise<void>;
+
+export interface SafePiAuthOptions {
+  scopes?: string[];
+  onIncompletePayment?: IncompletePaymentCallback;
+  timeoutMs?: number;
+  requirePaymentScopes?: boolean;
+}
+
+export async function recoverIncompletePaymentOnServer(
+  payment: PiIncompletePayment
+): Promise<void> {
   const paymentId = payment?.identifier?.trim();
   if (!paymentId) return;
+
+  const txid = payment?.transaction?.txid?.trim();
 
   const res = await fetch("/api/payments/incomplete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentId }),
+    body: JSON.stringify({
+      paymentId,
+      ...(txid ? { txid } : {}),
+      ...(payment?.user_uid ? { uid: payment.user_uid } : {}),
+    }),
   });
 
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
+    const data = (await res.json().catch(() => ({}))) as { error?: unknown };
     throw new Error(
       typeof data?.error === "string"
         ? data.error
@@ -36,38 +62,83 @@ export async function recoverIncompletePaymentOnServer(payment: {
   }
 }
 
+function ensurePiInitialized(pi: NonNullable<Window["Pi"]>): void {
+  const isPiBrowser =
+    typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
+  const win = window as unknown as { __BZR_PI_SDK_INITIALIZED__?: boolean };
+
+  if (!win.__BZR_PI_SDK_INITIALIZED__) {
+    try {
+      pi.init({ version: "2.0", sandbox: !isPiBrowser });
+    } catch {
+      // Ignore if already initialized on this window
+    }
+    win.__BZR_PI_SDK_INITIALIZED__ = true;
+  }
+}
+
 export async function safePiAuthenticate(
-  scopes: string[] = ["username", "payments", "wallet_address"],
-  onIncompletePayment?: IncompletePaymentCallback
+  scopesOrOptions: string[] | SafePiAuthOptions = ["username"],
+  onIncompletePayment?: IncompletePaymentCallback,
+  timeoutMs = 20_000
 ): Promise<PiAuthResult> {
-  if (typeof window === "undefined" || !(window as any).Pi) {
+  if (typeof window === "undefined" || !window.Pi) {
     throw new Error("Pi SDK missing. Open inside Pi Browser.");
   }
 
-  const Pi = (window as any).Pi;
-  const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
+  const options: SafePiAuthOptions = Array.isArray(scopesOrOptions)
+    ? { scopes: scopesOrOptions, onIncompletePayment, timeoutMs }
+    : scopesOrOptions || {};
 
-  try {
-    Pi.init({ version: "2.0", sandbox: !isPiBrowser });
-  } catch {
-    // Ignore if already initialized on this window
-  }
+  const requestedScopes =
+    options.scopes && options.scopes.length > 0
+      ? options.scopes
+      : ["username"];
 
-  const unifiedScopes = Array.from(
-    new Set([...scopes, "username", "payments", "wallet_address"])
-  );
+  const activeScopes = options.requirePaymentScopes
+    ? Array.from(new Set([...requestedScopes, "username", "payments"]))
+    : Array.from(new Set(requestedScopes));
 
-  const incompleteHandler: IncompletePaymentCallback = async (payment) => {
+  const effectiveTimeoutMs = options.timeoutMs ?? timeoutMs;
+  const incompleteCb = options.onIncompletePayment ?? onIncompletePayment;
+
+  ensurePiInitialized(window.Pi);
+
+  const incompleteHandler = async (payment: PiIncompletePayment): Promise<void> => {
     try {
-      if (onIncompletePayment) {
-        await onIncompletePayment(payment);
+      if (incompleteCb) {
+        await incompleteCb(payment);
       } else {
         await recoverIncompletePaymentOnServer(payment);
       }
-    } catch (err) {
+    } catch (err: unknown) {
       console.warn("[PI_INCOMPLETE_RECOVERY_WARN]", err);
     }
   };
 
-  return await Pi.authenticate(unifiedScopes, incompleteHandler);
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const authPromise = Promise.resolve(
+      window.Pi.authenticate(activeScopes, incompleteHandler)
+    );
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timerId = setTimeout(() => {
+        reject(new Error("PI_SDK_AUTH_TIMEOUT_25S"));
+      }, effectiveTimeoutMs);
+    });
+
+    const result = await Promise.race([authPromise, timeoutPromise]);
+
+    if (!result?.accessToken || !result?.user?.uid) {
+      throw new Error("PI_AUTH_INCOMPLETE_RESULT");
+    }
+
+    return result as PiAuthResult;
+  } finally {
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+    }
+  }
 }
