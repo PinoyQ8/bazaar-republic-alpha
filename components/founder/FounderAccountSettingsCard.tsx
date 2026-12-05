@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState } from "react";
 import { Crown, RotateCcw, Save, ShieldCheck } from "lucide-react";
@@ -44,8 +44,38 @@ const ROLE_CHOICES: Array<{ value: string; label: string }> = [
   { value: "NONE", label: "NONE (Unassigned Role Lock Test)" },
 ];
 
+async function requestFreshPiAccessToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const pi = (window as unknown as {
+    Pi?: {
+      authenticate?: (
+        scopes: string[],
+        onIncompletePaymentFound: (payment: unknown) => void
+      ) => Promise<{ accessToken?: string }>;
+    };
+  }).Pi;
+
+  if (!pi || typeof pi.authenticate !== "function") {
+    return null;
+  }
+
+  const authResult = await pi.authenticate(
+    ["username", "payments"],
+    (incompletePayment: unknown) => {
+      console.warn("[PI-AUTH] Incomplete payment encountered during role auth:", incompletePayment);
+    }
+  );
+
+  const freshToken =
+    typeof authResult?.accessToken === "string" ? authResult.accessToken.trim() : "";
+  if (!freshToken) return null;
+
+  window.localStorage.setItem("pi_access_token", freshToken);
+  return freshToken;
+}
+
 export default function FounderAccountSettingsCard() {
-  const { pioneer, login } = useAuth();
+  const { pioneer, switchFounderRole, syncSessionFromServer } = useAuth();
 
   const [selectedTier, setSelectedTier] = useState<NodeTier>(
     pioneer?.tier || "BAZAAR_FOUNDER"
@@ -63,120 +93,139 @@ export default function FounderAccountSettingsCard() {
   }, [pioneer?.tier, pioneer?.role]);
 
   const applyAccountRole = async (tierToApply: NodeTier, roleToApply: string) => {
-    const activeUid =
-      pioneer?.uid || "5f747bc9-1302-4135-a40d-af7880174f16";
-
     setSaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
 
-    try {
-      const res = await fetch("/api/founder/account-role", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uid: activeUid,
-          username: pioneer?.username || "PinoyQ8",
-          tier: tierToApply,
-          role: roleToApply,
-        }),
-      });
+    const payload = {
+      targetTier: tierToApply,
+      requestedRole: roleToApply,
+    };
 
-      const data = await res.json();
-      if (!res.ok || data?.success === false) {
-        throw new Error(data?.error || `Failed (${res.status})`);
+    try {
+      let updatedState;
+      try {
+        updatedState = await switchFounderRole(payload);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err || "");
+        if (!message.includes("MISSING_PI_ACCESS_TOKEN")) {
+          throw err;
+        }
+
+        const freshToken = await requestFreshPiAccessToken();
+        if (!freshToken) {
+          throw new Error("MISSING_PI_ACCESS_TOKEN");
+        }
+
+        updatedState = await switchFounderRole({
+          ...payload,
+          piAccessToken: freshToken,
+        });
       }
 
-      login({
-        uid: activeUid,
-        username: pioneer?.username || "PinoyQ8",
-        tier: tierToApply,
-        role: roleToApply,
-        status: "ACTIVE",
-        trustScore: pioneer?.trustScore ?? 100,
-      });
+      if (updatedState?.uid) {
+        await syncSessionFromServer?.(updatedState.uid);
+      }
 
-      setSelectedTier(tierToApply);
-      setSelectedRole(roleToApply);
-      setStatusMsg(`Synced DB & session to ${tierToApply} (${roleToApply}).`);
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to update account role."
+      setSelectedTier(updatedState.tier);
+      setSelectedRole(updatedState.role || roleToApply);
+      setStatusMsg(
+        `Synced ${updatedState.username || "Pioneer"} -> ${updatedState.tier} / ${
+          updatedState.role || roleToApply
+        }`
       );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err || "Role update failed");
+      setErrorMsg(message);
     } finally {
       setSaving(false);
     }
   };
 
+  const activeChoice = TIER_CHOICES.find((t) => t.value === selectedTier);
+
   return (
-    <section className="rounded-xl border border-amber-700/60 bg-zinc-950 p-4 text-zinc-100 font-mono space-y-3.5">
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
-        <div className="flex items-center gap-1.5">
-          <Crown size={14} className="text-amber-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-            Founder Account Tier & Role
-          </h2>
+    <section
+      id="founder-account-tier"
+      aria-label="Founder Account Tier & Role"
+      className="w-full min-w-0 rounded-xl border border-amber-800/50 bg-zinc-950/90 p-3.5 font-mono text-zinc-100 space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Crown className="h-4 w-4 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300 truncate">
+              Founder Account Tier & Role
+            </h4>
+            <p className="text-[10px] text-zinc-400 truncate">
+              LIVE DB + SESSION • {pioneer?.username || "PinoyQ8"}
+            </p>
+          </div>
         </div>
-        <span className="rounded border border-amber-700/60 bg-amber-950/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-          LIVE DB + SESSION
+        <span className="rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300 shrink-0">
+          {pioneer?.tier || "BAZAAR_FOUNDER"}
         </span>
       </div>
 
-      <p className="text-[10px] text-zinc-400 leading-relaxed">
-        Switch your active <span className="text-zinc-200">PioneerNode</span>{" "}
-        tier and chamber role in <span className="text-zinc-200">bzr-db</span>{" "}
-        to test both UI gates and backend API enforcement end-to-end.
-      </p>
-
       <div className="space-y-1">
-        <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+        <label
+          htmlFor="founder-tier-select"
+          className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400"
+        >
           Account Tier Level
         </label>
         <select
+          id="founder-tier-select"
           value={selectedTier}
           onChange={(e) => setSelectedTier(e.target.value as NodeTier)}
           disabled={saving}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
         >
-          {TIER_CHOICES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
+          {TIER_CHOICES.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
             </option>
           ))}
         </select>
-        <span className="block text-[10px] text-zinc-500">
-          {TIER_CHOICES.find((t) => t.value === selectedTier)?.desc}
-        </span>
+        {activeChoice && (
+          <p className="text-[10px] text-zinc-400 flex items-center gap-1 pt-0.5">
+            <ShieldCheck className="h-3 w-3 text-emerald-400 shrink-0" />
+            <span>{activeChoice.desc}</span>
+          </p>
+        )}
       </div>
 
       <div className="space-y-1">
-        <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+        <label
+          htmlFor="founder-role-select"
+          className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400"
+        >
           Chamber & Access Role
         </label>
         <select
+          id="founder-role-select"
           value={selectedRole}
           onChange={(e) => setSelectedRole(e.target.value)}
           disabled={saving}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
         >
-          {ROLE_CHOICES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
+          {ROLE_CHOICES.map((role) => (
+            <option key={role.value} value={role.value}>
+              {role.label}
             </option>
           ))}
         </select>
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-red-800/80 bg-red-950/50 px-3 py-2 text-[11px] text-red-200">
+        <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-300 break-words">
           {errorMsg}
         </div>
       )}
 
       {statusMsg && (
-        <div className="rounded-lg border border-emerald-800/80 bg-emerald-950/40 px-3 py-2 text-[11px] text-emerald-200 flex items-center gap-1.5">
-          <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
-          <span>{statusMsg}</span>
+        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-2 text-[11px] text-emerald-300 break-words">
+          {statusMsg}
         </div>
       )}
 
@@ -184,7 +233,7 @@ export default function FounderAccountSettingsCard() {
         <button
           type="button"
           disabled={saving}
-          onClick={() => void applyAccountRole(selectedTier, selectedRole)}
+          onClick={() => applyAccountRole(selectedTier, selectedRole)}
           className="rounded-lg bg-amber-400 py-2 px-3 text-xs font-bold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Save size={12} />
@@ -194,9 +243,7 @@ export default function FounderAccountSettingsCard() {
         <button
           type="button"
           disabled={saving}
-          onClick={() =>
-            void applyAccountRole("BAZAAR_FOUNDER", "BAZAAR_FOUNDER")
-          }
+          onClick={() => applyAccountRole("BAZAAR_FOUNDER", "BAZAAR_FOUNDER")}
           className="rounded-lg border border-zinc-700 bg-zinc-900 py-2 px-3 text-xs font-bold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <RotateCcw size={12} />

@@ -7,8 +7,10 @@ export interface NodeHeartbeatOptions {
   uid?: string;
   walletAddress?: string;
   nodeId?: string;
+  nodeLabel?: string;
   pioneerId?: string;
   role?: string;
+  runtime?: "SOLOHOST" | "LAN" | "CLOUD" | string;
   protocolVersion?: string;
   uptimeShield?: number;
   intervalMs?: number;
@@ -39,8 +41,10 @@ export function useNodeHeartbeat(
     uid,
     walletAddress,
     nodeId = "Node-001-X570-Taichi",
+    nodeLabel,
     pioneerId,
     role = "PRIMARY_VALIDATOR",
+    runtime = "SOLOHOST",
     protocolVersion = "28",
     uptimeShield = TARGET_UPTIME_SHIELD,
     intervalMs = 60000,
@@ -69,8 +73,10 @@ export function useNodeHeartbeat(
         body: JSON.stringify({
           uid: uid || pioneerId || targetIdentifier,
           nodeId,
+          nodeLabel: nodeLabel || undefined,
           walletAddress,
           role,
+          runtime,
           protocolVersion,
           uptimeShield,
         }),
@@ -117,8 +123,10 @@ export function useNodeHeartbeat(
     uid,
     pioneerId,
     nodeId,
+    nodeLabel,
     walletAddress,
     role,
+    runtime,
     protocolVersion,
     uptimeShield,
   ]);

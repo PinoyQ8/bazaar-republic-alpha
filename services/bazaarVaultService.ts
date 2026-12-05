@@ -137,7 +137,7 @@ export class BazaarVaultService {
     const provider = getField("provider");
     const amount = getField("amount");
     const rawStatus = getField("status");
-    const protocolVersion = getField("protocol_version") ?? 28;
+    const protocolVersion = getField("protocol_version") ?? 30;
     const tokenContract = getField("token_contract") || SAC_TOKEN_CONTRACT;
     const expiresAt = getField("expires_at") || BigInt(0);
 
@@ -324,6 +324,27 @@ export class BazaarVaultService {
     );
 
     return this.executeContractCall(trimmedClaimant, callOp, signer);
+  }
+
+  async resolveDispute(
+    params: {
+      escrowId: string;
+      adminAddress: string;
+      payoutToAddress: string;
+      amountStroops?: bigint | number | string;
+      nonce?: bigint | number | string;
+      contractId?: string;
+      pqSeed?: Uint8Array;
+    },
+    signer: Keypair | ((txXdr: string) => Promise<string>)
+  ): Promise<VaultTxResponse> {
+    return this.resolveDisputeWithPq(
+      {
+        ...params,
+        nonce: params.nonce ?? 1n,
+      },
+      signer
+    );
   }
 
   async resolveDisputeWithPq(

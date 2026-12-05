@@ -1,17 +1,22 @@
 // Location: scripts/pioneer-sorting-hat.ts
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
+import {
+  evaluatePioneerSortingHat,
+  type PioneerSortingInput,
+  type SortingStatus,
+} from "@/lib/governance/sortingHat";
 
 export type DaoRole =
-  | 'GENESIS_ELDER'
-  | 'MESH_VALIDATOR'
-  | 'DEFI_ARBITRAGEUR'
-  | 'ECO_DEVELOPER'
-  | 'CADET_INITIATE';
+  | "UNSORTED_GUEST"
+  | "GENESIS_ELDER"
+  | "MESH_VALIDATOR"
+  | "DEFI_ARBITRAGEUR"
+  | "ECO_DEVELOPER"
+  | "CADET_INITIATE";
 
-interface SortingDecision {
+export interface SortingDecision {
   uid: string;
+  sortingStatus: SortingStatus;
   assignedRole: DaoRole;
   trustScore: number;
   completedModules: number;
@@ -19,79 +24,107 @@ interface SortingDecision {
   recommendation: string;
 }
 
+const ROLE_RECOMMENDATIONS: Record<DaoRole, string> = {
+  UNSORTED_GUEST:
+    "Complete Module 01 in MESH Academy or record active node/session telemetry to unlock sorting.",
+  GENESIS_ELDER: "Deploy to 5-Elder VRF Adjudication & Governance Council.",
+  MESH_VALIDATOR: "Assign to SoloHost RPC Relay & TTL Keeper node cluster.",
+  DEFI_ARBITRAGEUR: "Deploy to Mesh Vaults & AMM Liquidity pools.",
+  ECO_DEVELOPER: "Deploy to E-Network Merchant Escrows & ZK Attestation bridges.",
+  CADET_INITIATE: "Complete Module 01 & 02 in Academy.",
+};
+
 export async function sortPioneerRoster(): Promise<SortingDecision[]> {
-  console.log('🎩 [MESH-SORTING-HAT] Initializing Pioneer Talent Evaluation...');
+  console.log("🎩 [MESH-SORTING-HAT] Initializing Pioneer Talent Evaluation...");
 
-  // Location: scripts/pioneer-sorting-hat.ts
-
-// 1. Fetch all Pioneer nodes using the type-safe bypass
-const pioneers = await (prisma as any).pioneerNode.findMany();
-
-// 2. Fetch all completed academy module records using schema-matched fields
-const academyLogs = await (prisma as any).academyLog.findMany({
-    where: {
-      status: 'COMPLETED',
-    },
-  });
+  const db = prisma as any;
+  const pioneers: any[] = await db.pioneerNode.findMany();
+  const academyLogs: any[] = db?.academyLog?.findMany
+    ? await db.academyLog
+        .findMany({
+          where: { status: "COMPLETED" },
+        })
+        .catch(() => [])
+    : [];
 
   const decisions: SortingDecision[] = [];
 
   for (const node of pioneers) {
-    // Match completed logs by pioneerUid
-    const userLogs = academyLogs.filter(
-      (log: any) => log.pioneerUid === node.uid
+    const uid = String(node.uid || "");
+    const completedModules = academyLogs.filter(
+      (log: any) => String(log.pioneerUid || "") === uid
+    ).length;
+
+    const ts = Number(node.trustScore ?? 0);
+    const stakedPi = Number(node.stakedPi ?? node.stakedAmount ?? 0);
+    const uptimeShield = Number(node.uptimeShield ?? 0);
+    const hasActiveTelemetry = Boolean(
+      node.lastHeartbeatAt || node.lastHeartbeat || node.lastActiveAt || uptimeShield > 0
     );
-    const completedModules = userLogs.length;
-    const ts = node.trustScore ?? 0;
-    const currentTier = String(node.tier || 'CITIZEN');
+    const isGenesisCohort =
+      String(node.tier || "").toUpperCase().includes("GENESIS") ||
+      String(node.role || "").toUpperCase() === "GENESIS_ELDER";
 
-    let assignedRole: DaoRole = 'CADET_INITIATE';
-    let recommendation = 'Complete Module 01 & 02 in Academy.';
+    const input: PioneerSortingInput = {
+      uid,
+      isAuthenticated: true,
+      isFrozen: Boolean(node.isFrozen),
+      completedModules,
+      trustScore: ts,
+      stakedPi,
+      uptimeShield,
+      hasActiveTelemetry,
+      isGenesisCohort,
+    };
 
-    // Sorting Decision Matrix
-    if (completedModules >= 3 && ts >= 85) {
-      assignedRole = 'GENESIS_ELDER';
-      recommendation = 'Deploy to 5-Elder VRF Adjudication & Governance Council.';
-    } else if (completedModules >= 2 && ts >= 60) {
-      assignedRole = 'MESH_VALIDATOR';
-      recommendation = 'Assign to SoloHost RPC Relay & TTL Keeper node cluster.';
-    } else if (completedModules >= 3) {
-      assignedRole = 'DEFI_ARBITRAGEUR';
-      recommendation = 'Deploy to Mesh Vaults & AMM Liquidity pools.';
-    } else if (completedModules >= 1) {
-      assignedRole = 'ECO_DEVELOPER';
-      recommendation = 'Deploy to E-Network Merchant Escrows & ZK Attestation bridges.';
+    const hat = evaluatePioneerSortingHat(input);
+    const assignedRole: DaoRole = hat.assignedRole;
+    const currentTier = String(node.tier || "CITIZEN");
+
+    if (db?.pioneerNode?.update && uid) {
+      await db.pioneerNode
+        .update({
+          where: { uid },
+          data: {
+            updatedAt: new Date(),
+          },
+        })
+        .catch(() => null);
     }
 
-    // Touch updatedAt timestamp to register the evaluation cycle
-    await (prisma as any).pioneerNode.update({
-  where: { uid: node.uid },
-  data: {
-    updatedAt: new Date(),
-  },
-});
-
     decisions.push({
-      uid: node.uid,
+      uid,
+      sortingStatus: hat.sortingStatus,
       assignedRole,
       trustScore: ts,
       completedModules,
       tier: currentTier,
-      recommendation,
+      recommendation: ROLE_RECOMMENDATIONS[assignedRole],
     });
   }
 
   return decisions;
 }
 
-// CLI Execution Entrypoint
-sortPioneerRoster()
-  .then((results) => {
-    console.table(results);
-    console.log(`✅ [SORTING COMPLETE] ${results.length} Pioneers evaluated into DAO roles.`);
-    process.exit(0);
-  })
-  .catch((err) => {
-    console.error('❌ [SORTING FAULT]:', err);
-    process.exit(1);
-  });
+const isCliEntry =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv.some((arg) => arg.endsWith("pioneer-sorting-hat.ts"));
+
+if (isCliEntry) {
+  sortPioneerRoster()
+    .then((results) => {
+      console.table(results);
+      console.log(
+        `✅ [SORTING COMPLETE] ${results.length} Pioneers evaluated into DAO roles.`
+      );
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error("❌ [SORTING FAULT]:", err);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect().catch(() => null);
+    });
+}
