@@ -1,4 +1,4 @@
-﻿// Location: app/context/AuthContext.tsx
+// Location: app/context/AuthContext.tsx
 "use client";
 
 import {
@@ -38,6 +38,8 @@ export interface RoleSwitchParams {
   targetTier: NodeTier;
   requestedRole: string;
   allowDevOverride?: boolean;
+  piAccessToken?: string | null;
+  accessToken?: string | null;
 }
 
 export interface AuthContextType {
@@ -258,7 +260,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("MISSING_TARGET_UID: Authenticate a Pioneer session first.");
       }
 
+      const explicitToken = sanitizeToken(params.piAccessToken ?? params.accessToken);
+      if (explicitToken && typeof window !== "undefined") {
+        window.localStorage.setItem("pi_access_token", explicitToken);
+      }
+
       const realToken =
+        explicitToken ||
         sanitizeToken(pioneer.accessToken) ||
         (typeof window !== "undefined"
           ? sanitizeToken(window.localStorage.getItem("pi_access_token"))

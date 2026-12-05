@@ -87,39 +87,61 @@ export async function POST(req: Request) {
       );
     }
 
-    const existing = await prisma.pioneerNode.findUnique({
-      where: { uid: verifiedUid },
-      select: { id: true, isFrozen: true, status: true },
-    });
+    let pioneerRecord;
+    try {
+      const existingByUid = await prisma.pioneerNode.findUnique({
+        where: { uid: verifiedUid },
+      });
 
-    if (existing?.isFrozen || existing?.status === 'FROZEN') {
+      if (existingByUid?.isFrozen || existingByUid?.status === 'FROZEN') {
+        return NextResponse.json(
+          { success: false, error: 'NODE_SANCTIONED_FROZEN' },
+          { status: 403 }
+        );
+      }
+
+      console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
+      const now = new Date();
+
+      if (existingByUid) {
+        pioneerRecord = await prisma.pioneerNode.update({
+          where: { uid: verifiedUid },
+          data: {
+            username: verifiedUsername,
+            status: 'ACTIVE',
+            lastActivityTimestamp: now,
+            lastHeartbeat: now,
+          },
+        });
+      } else {
+        pioneerRecord = await prisma.pioneerNode.create({
+          data: {
+            uid: verifiedUid,
+            username: verifiedUsername,
+            tier: 'CITIZEN',
+            status: 'ACTIVE',
+            uptimeShield: 92.0,
+            lastActivityTimestamp: now,
+            lastHeartbeat: now,
+          },
+        });
+      }
+    } catch (dbError: any) {
+      const prismaCode = dbError?.code || null;
+      const prismaMeta = dbError?.meta || null;
+      const details = dbError?.message || String(dbError);
+      console.error('[PRISMA_WRITE_FAULT]', { prismaCode, prismaMeta, details });
       return NextResponse.json(
-        { success: false, error: 'NODE_SANCTIONED_FROZEN' },
-        { status: 403 }
+        {
+          success: false,
+          error: 'DATABASE_WRITE_FAULT',
+          code: prismaCode,
+          meta: prismaMeta,
+          details,
+        },
+        { status: 500 }
       );
     }
-
-    console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
-
-    const now = new Date();
-    const pioneerRecord = await prisma.pioneerNode.upsert({
-      where: { uid: verifiedUid },
-      update: {
-        username: verifiedUsername,
-        status: 'ACTIVE',
-        lastActivityTimestamp: now,
-        lastHeartbeat: now,
-      },
-      create: {
-        uid: verifiedUid,
-        username: verifiedUsername,
-        tier: 'CITIZEN',
-        status: 'ACTIVE',
-        uptimeShield: 92.0,
-        lastActivityTimestamp: now,
-        lastHeartbeat: now,
-      },
-    });
 
     if (pioneerRecord.isFrozen) {
       return NextResponse.json(
@@ -155,6 +177,7 @@ export async function POST(req: Request) {
       {
         success: false,
         error: 'DATABASE_WRITE_FAULT',
+        details: error instanceof Error ? error.message : String(error),
       },
       { status: 500 }
     );
