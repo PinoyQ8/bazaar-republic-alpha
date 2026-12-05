@@ -5,12 +5,20 @@ import {
   BAZAAR_VAULT_CONTRACT_ID,
 } from "@/services/bazaarVaultService";
 import { prisma } from "@/lib/prisma";
+import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const STROOPS_PER_PI = 10_000_000;
 const DEFAULT_DURATION_SECS = 172_800; // 48 hours
+const ALLOWED_ACTIONS = new Set([
+  "LOCK",
+  "RELEASE",
+  "DISPUTE",
+  "REFUND",
+  "RESOLVE",
+]);
 
 function isValidAddress(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -77,11 +85,53 @@ function computeAmountPi(rawAmount: unknown): number {
   return 0;
 }
 
+async function resolveProviderObjectId(
+  db: any,
+  providerRef?: string
+): Promise<string | null> {
+  if (!db?.serviceProvider) return null;
+
+  const cleanRef = String(providerRef || "").trim();
+  if (cleanRef && /^[0-9a-fA-F]{24}$/.test(cleanRef)) {
+    const byId = await db.serviceProvider
+      .findUnique({ where: { id: cleanRef } })
+      .catch(() => null);
+    if (byId?.id) return byId.id;
+  }
+
+  if (cleanRef) {
+    const byUid = await db.serviceProvider
+      .findFirst({ where: { providerUid: cleanRef } })
+      .catch(() => null);
+    if (byUid?.id) return byUid.id;
+  }
+
+  const firstProvider = await db.serviceProvider.findFirst().catch(() => null);
+  if (firstProvider?.id) return firstProvider.id;
+
+  const created = await db.serviceProvider
+    .create({
+      data: {
+        businessName: "Vault Default Provider",
+        category: "COMPUTE",
+        description: "Auto-provisioned service provider for vault sync",
+        providerUid: cleanRef || "vault_default_provider",
+        sectorLocation: "SECTOR-01",
+        mbzrRate: 1000.0,
+        unitLabel: "mBZR/Pi",
+        isVerified: true,
+      },
+    })
+    .catch(() => null);
+
+  return created?.id || null;
+}
+
 async function syncEscrowLockRecord(params: {
   db: any;
   existingRecord: any | null;
   escrowId: string;
-  status: "LOCKED" | "RELEASED" | "REFUNDED";
+  status: "LOCKED" | "RELEASED" | "REFUNDED" | "DISPUTED";
   txHash: string;
   consumerUid?: string;
   providerId?: string;
@@ -115,24 +165,33 @@ async function syncEscrowLockRecord(params: {
             ? { amount: params.amountPi }
             : {}),
           ...(status === "LOCKED" ? { timelockExpiresAt } : {}),
-          txHash,
+          txid: txHash,
+          sorobanTxHash: txHash,
           updatedAt: now,
         },
       });
       return { dbSynced: true };
     }
 
+    const resolvedProviderId = await resolveProviderObjectId(db, params.providerId);
+
     await db.escrowLock.create({
       data: {
         escrowId,
         consumerUid: params.consumerUid || "UNKNOWN_CONSUMER",
-        providerId: params.providerId || "UNKNOWN_PROVIDER",
-        amount: typeof params.amountPi === "number" && params.amountPi > 0 ? params.amountPi : 0,
+        ...(resolvedProviderId
+          ? { provider: { connect: { id: resolvedProviderId } } }
+          : {}),
+        amount:
+          typeof params.amountPi === "number" && params.amountPi > 0
+            ? params.amountPi
+            : 0,
         status,
         timelockExpiresAt,
         serviceDescription:
           params.description || `Project Bazaar Vault Escrow (${escrowId})`,
-        txHash,
+        txid: txHash,
+        sorobanTxHash: txHash,
         createdAt: now,
         updatedAt: now,
       },
@@ -166,6 +225,7 @@ export async function GET(req: NextRequest) {
       searchParams.get("id") ||
       ""
     ).trim();
+
     if (!rawId) {
       return NextResponse.json(
         { found: false, error: "Missing escrowId parameter" },
@@ -205,40 +265,48 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // RAW_BSON_DB_FALLBACK
     if (db?.$runCommandRaw) {
-      const cleanRaw = (rawId || "").trim();
-      const rawRes: any = await db.$runCommandRaw({
-        aggregate: "EscrowLock",
-        pipeline: [
-          {
-            $match: {
-              $or: [
-                { escrowId: targetEscrowId },
-                { escrowId: cleanRaw },
-                { txid: cleanRaw },
-                { paymentId: cleanRaw },
-              ],
+      const cleanRaw = rawId.trim();
+      const rawRes: any = await db
+        .$runCommandRaw({
+          aggregate: "EscrowLock",
+          pipeline: [
+            {
+              $match: {
+                $or: [
+                  { escrowId: targetEscrowId },
+                  { escrowId: cleanRaw },
+                  { txid: cleanRaw },
+                  { paymentId: cleanRaw },
+                ],
+              },
             },
-          },
-          { $limit: 1 },
-        ],
-        cursor: {},
-      }).catch(() => null);
+            { $limit: 1 },
+          ],
+          cursor: {},
+        })
+        .catch(() => null);
 
       const doc = rawRes?.cursor?.firstBatch?.[0];
       if (doc) {
         const amountPi = Number(doc.amountPi ?? doc.amount ?? 0);
-        const stroops = Math.round(amountPi * 10_000_000).toString();
+        const stroops = Math.round(amountPi * STROOPS_PER_PI).toString();
         const rawStatus = String(doc.status || "PENDING_ONCHAIN").toUpperCase();
         const normalizedStatus =
-          rawStatus === "PENDING_ONCHAIN" ? "PendingOnChain" :
-          rawStatus === "RELEASED" ? "Released" :
-          rawStatus === "REFUNDED" ? "Refunded" :
-          rawStatus === "DISPUTED" ? "Disputed" : "Locked";
+          rawStatus === "PENDING_ONCHAIN"
+            ? "PendingOnChain"
+            : rawStatus === "RELEASED"
+            ? "Released"
+            : rawStatus === "REFUNDED"
+            ? "Refunded"
+            : rawStatus === "DISPUTED"
+            ? "Disputed"
+            : "Locked";
 
         const expRaw = doc.timelockExpiresAt?.$date || doc.timelockExpiresAt;
-        const expiresUnix = expRaw ? Math.floor(new Date(expRaw).getTime() / 1000).toString() : null;
+        const expiresUnix = expRaw
+          ? Math.floor(new Date(expRaw).getTime() / 1000).toString()
+          : null;
 
         return NextResponse.json(
           {
@@ -249,7 +317,9 @@ export async function GET(req: NextRequest) {
             vault: {
               escrow_id: doc.escrowId,
               consumer: doc.consumerUid || "",
-              provider: doc.providerId ? String(doc.providerId?.$oid || doc.providerId) : "",
+              provider: doc.providerId
+                ? String(doc.providerId?.$oid || doc.providerId)
+                : "",
               amount: stroops,
               status: normalizedStatus,
               protocol_version: 30,
@@ -262,7 +332,11 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { found: false, escrowId: targetEscrowId, error: `Escrow '${targetEscrowId}' not found on ledger or database.` },
+      {
+        found: false,
+        escrowId: targetEscrowId,
+        error: `Escrow '${targetEscrowId}' not found on ledger or database.`,
+      },
       { status: 404 }
     );
   } catch (error: any) {
@@ -295,6 +369,13 @@ export async function POST(req: NextRequest) {
       durationSecs,
       pioneerUid,
       description,
+      adminAddress,
+      payoutToAddress,
+      itemCategory,
+      merchantCountry,
+      settlementRail,
+      kycAnchored,
+      kycCountryCode,
       secretKey,
     } = body || {};
 
@@ -325,9 +406,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-        const allowedActions = new Set(['LOCK', 'RELEASE', 'DISPUTE', 'REFUND', 'RESOLVE']);
-    if (!allowedActions.has(String(action).trim().toUpperCase())) {
-      return NextResponse.json({ success: false, error: `Unsupported vault action: ${action}` }, { status: 400 });
+    if (!ALLOWED_ACTIONS.has(normalizedAction)) {
+      return NextResponse.json(
+        { success: false, error: `Unsupported vault action: ${action}` },
+        { status: 400 }
+      );
     }
 
     const signer = resolveServerSigner();
@@ -346,34 +429,34 @@ export async function POST(req: NextRequest) {
       pioneerUid || req.headers.get("x-pioneer-uid") || ""
     ).trim();
 
-    if (db?.pioneerNode) {
-      const node = await db.pioneerNode
-        .findFirst({
-          where: {
-            OR: [
-              ...(callerUid ? [{ uid: callerUid }] : []),
-              ...(isValidAddress(consumerAddress)
-                ? [{ walletAddress: consumerAddress.trim() }]
-                : []),
-            ],
-          },
-        })
-        .catch(() => null);
+    const node = db?.pioneerNode
+      ? await db.pioneerNode
+          .findFirst({
+            where: {
+              OR: [
+                ...(callerUid ? [{ uid: callerUid }] : []),
+                ...(isValidAddress(consumerAddress)
+                  ? [{ walletAddress: consumerAddress.trim() }]
+                  : []),
+              ],
+            },
+          })
+          .catch(() => null)
+      : null;
 
-      const nodeStatus = String(node?.status || "").toUpperCase();
-      if (
-        node?.isFrozen ||
-        nodeStatus === "FROZEN" ||
-        nodeStatus === "SUSPENDED"
-      ) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Account/node status is ${nodeStatus || "FROZEN"}. Vault mutations are blocked.`,
-          },
-          { status: 403 }
-        );
-      }
+    const nodeStatus = String(node?.status || "").toUpperCase();
+    if (
+      node?.isFrozen ||
+      nodeStatus === "FROZEN" ||
+      nodeStatus === "SUSPENDED"
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Account/node status is ${nodeStatus || "FROZEN"}. Vault mutations are blocked.`,
+        },
+        { status: 403 }
+      );
     }
 
     const dbEscrow = db?.escrowLock
@@ -428,6 +511,22 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        const railDecision = evaluateCheckoutRailGuard({
+          isKycAnchored:
+            typeof node?.isKycAnchored === "boolean"
+              ? node.isKycAnchored
+              : Boolean(kycAnchored),
+          kycCountryCode:
+            node?.kycCountryCode ?? node?.countryCode ?? kycCountryCode ?? null,
+          itemCategory: itemCategory || "GENERAL_MERCHANDISE",
+          merchantCountry: merchantCountry || "KW",
+        });
+
+        const effectiveRail: "DUAL_OUSD_PI" | "NATIVE_PI_ONLY" =
+          settlementRail === "DUAL_OUSD_PI" && railDecision.allowOusdSettlement
+            ? "DUAL_OUSD_PI"
+            : "NATIVE_PI_ONLY";
+
         const trimmedConsumer = consumerAddress.trim();
         const trimmedProvider = providerAddress.trim();
 
@@ -442,7 +541,9 @@ export async function POST(req: NextRequest) {
           signer
         );
 
-        const txHash = String(txResponse?.hash || txResponse?.txHash || "").trim();
+        const txHash = String(
+          txResponse?.hash || txResponse?.txHash || ""
+        ).trim();
         if (!txHash) {
           throw new Error("On-chain LOCK succeeded without a transaction hash.");
         }
@@ -465,6 +566,8 @@ export async function POST(req: NextRequest) {
             success: true,
             txHash,
             status: "LOCKED",
+            settlementRail: effectiveRail,
+            railGuard: railDecision,
             ...syncResult,
             result: txResponse,
           },
@@ -521,7 +624,9 @@ export async function POST(req: NextRequest) {
         }
 
         const expectedConsumer = String(
-          liveVault.consumer || dbEscrow?.consumerAddress || ""
+          liveVault.consumer ||
+            (isValidAddress(dbEscrow?.consumerUid) ? dbEscrow.consumerUid : "") ||
+            ""
         ).trim();
         const requestedCaller = String(
           consumerAddress || expectedConsumer || signer.publicKey()
@@ -536,8 +641,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             {
               success: false,
-              error:
-                "Caller address is not authorized to mutate this escrow.",
+              error: "Caller address is not authorized to mutate this escrow.",
             },
             { status: 403 }
           );
@@ -556,7 +660,9 @@ export async function POST(req: NextRequest) {
                 signer
               );
 
-        const txHash = String(txResponse?.hash || txResponse?.txHash || "").trim();
+        const txHash = String(
+          txResponse?.hash || txResponse?.txHash || ""
+        ).trim();
         if (!txHash) {
           throw new Error(
             `On-chain ${normalizedAction} succeeded without a transaction hash.`
@@ -573,7 +679,9 @@ export async function POST(req: NextRequest) {
           status: nextDbStatus,
           txHash,
           consumerUid: callerUid || expectedConsumer || requestedCaller,
-          providerId: String(liveVault.provider || dbEscrow?.providerId || "UNKNOWN_PROVIDER"),
+          providerId: String(
+            liveVault.provider || dbEscrow?.providerId || "UNKNOWN_PROVIDER"
+          ),
           amountPi: computeAmountPi(liveVault.amount),
           description,
         });
@@ -583,6 +691,112 @@ export async function POST(req: NextRequest) {
             success: true,
             txHash,
             status: nextDbStatus,
+            ...syncResult,
+            result: txResponse,
+          },
+          { status: 200 }
+        );
+      }
+
+      case "DISPUTE": {
+        const claimant = String(
+          consumerAddress || signer.publicKey()
+        ).trim();
+        if (!isValidAddress(claimant)) {
+          return NextResponse.json(
+            { success: false, error: "Invalid claimant/consumer address." },
+            { status: 400 }
+          );
+        }
+
+        txResponse = await bazaarVaultService.disputeEscrow(
+          normalizedEscrowId,
+          claimant,
+          signer
+        );
+        const txHash = String(
+          txResponse?.hash || txResponse?.txHash || ""
+        ).trim();
+        if (!txHash) {
+          throw new Error(
+            "On-chain DISPUTE succeeded without a transaction hash."
+          );
+        }
+
+        const syncResult = await syncEscrowLockRecord({
+          db,
+          existingRecord: dbEscrow,
+          escrowId: normalizedEscrowId,
+          status: "DISPUTED",
+          txHash,
+          consumerUid: callerUid || claimant,
+          providerId: String(dbEscrow?.providerId || "UNKNOWN_PROVIDER"),
+          description,
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            txHash,
+            status: "DISPUTED",
+            ...syncResult,
+            result: txResponse,
+          },
+          { status: 200 }
+        );
+      }
+
+      case "RESOLVE": {
+        if (!isValidAddress(adminAddress) || !isValidAddress(payoutToAddress)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "Valid adminAddress and payoutToAddress are required for RESOLVE.",
+            },
+            { status: 400 }
+          );
+        }
+
+        txResponse = await bazaarVaultService.resolveDispute(
+          {
+            escrowId: normalizedEscrowId,
+            adminAddress: adminAddress.trim(),
+            payoutToAddress: payoutToAddress.trim(),
+          },
+          signer
+        );
+        const txHash = String(
+          txResponse?.hash || txResponse?.txHash || ""
+        ).trim();
+        if (!txHash) {
+          throw new Error(
+            "On-chain RESOLVE succeeded without a transaction hash."
+          );
+        }
+
+        const resolvedStatus: "RELEASED" | "REFUNDED" =
+          dbEscrow?.consumerUid &&
+          payoutToAddress.trim() === String(dbEscrow.consumerUid).trim()
+            ? "REFUNDED"
+            : "RELEASED";
+
+        const syncResult = await syncEscrowLockRecord({
+          db,
+          existingRecord: dbEscrow,
+          escrowId: normalizedEscrowId,
+          status: resolvedStatus,
+          txHash,
+          consumerUid: callerUid || dbEscrow?.consumerUid || "UNKNOWN_CONSUMER",
+          providerId: String(dbEscrow?.providerId || "UNKNOWN_PROVIDER"),
+          description,
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            txHash,
+            status: resolvedStatus,
             ...syncResult,
             result: txResponse,
           },

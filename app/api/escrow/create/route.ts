@@ -3,12 +3,24 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyNodeExecution } from "@/lib/rbac/guard";
 import { Permission } from "@/lib/rbac/permissions";
+import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { consumerUid, providerId, amount, serviceDescription, timelockHours = 48 } = body;
+    const {
+      consumerUid,
+      providerId,
+      amount,
+      itemCategory,
+      merchantCountry,
+      settlementRail,
+      kycAnchored,
+      kycCountryCode,
+      serviceDescription,
+      timelockHours = 48,
+    } = body || {};
 
     if (!consumerUid || !amount) {
       return NextResponse.json(
@@ -32,15 +44,15 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Resolve Service Provider (explicit typing prevents 'never' narrowing)
+    // 2. Resolve Service Provider
     const db = prisma as any;
     let targetProvider: any = null;
 
-    if (providerId) {
-      targetProvider = await db.serviceProvider.findUnique({ where: { id: providerId } });
+    if (providerId && typeof providerId === "string" && /^[0-9a-fA-F]{24}$/.test(providerId)) {
+      targetProvider = await db.serviceProvider.findUnique({ where: { id: providerId } }).catch(() => null);
     }
     if (!targetProvider) {
-      targetProvider = await db.serviceProvider.findFirst();
+      targetProvider = await db.serviceProvider.findFirst().catch(() => null);
     }
 
     if (!targetProvider) {
@@ -50,9 +62,44 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Compute Deterministic Escrow Lock
+    // 3. Evaluate Open Standard / KYC Rail Guard (non-blocking downgrade to NATIVE_PI_ONLY)
+    const pioneerNode = db?.pioneerNode?.findUnique
+      ? await db.pioneerNode.findUnique({ where: { uid: String(consumerUid) } }).catch(() => null)
+      : null;
+
+    const resolvedKycAnchored =
+      typeof pioneerNode?.isKycAnchored === "boolean"
+        ? pioneerNode.isKycAnchored
+        : Boolean(kycAnchored);
+
+    const resolvedKycCountry =
+      pioneerNode?.kycCountryCode ?? pioneerNode?.countryCode ?? kycCountryCode ?? null;
+
+    const resolvedCategory =
+      itemCategory || targetProvider.category || "GENERAL_MERCHANDISE";
+
+    const resolvedMerchantCountry =
+      merchantCountry || targetProvider.countryCode || "KW";
+
+    const railDecision = evaluateCheckoutRailGuard({
+      isKycAnchored: resolvedKycAnchored,
+      kycCountryCode: resolvedKycCountry,
+      itemCategory: resolvedCategory,
+      merchantCountry: resolvedMerchantCountry,
+    });
+
+    const effectiveRail =
+      settlementRail === "DUAL_OUSD_PI" && railDecision.allowOusdSettlement
+        ? "DUAL_OUSD_PI"
+        : "NATIVE_PI_ONLY";
+
+    // 4. Compute Deterministic Escrow Lock
     const escrowId = `escrow_${crypto.randomBytes(8).toString("hex")}`;
-    const timelockExpiresAt = new Date(Date.now() + timelockHours * 60 * 60 * 1000);
+    const timelockExpiresAt = new Date(Date.now() + Number(timelockHours) * 60 * 60 * 1000);
+    const railNote =
+      effectiveRail === "NATIVE_PI_ONLY" && railDecision.reasons.length > 0
+        ? ` [Rail: NATIVE_PI_ONLY (${railDecision.reasons.join(", ")})]`
+        : ` [Rail: ${effectiveRail}]`;
 
     const lock = await db.escrowLock.create({
       data: {
@@ -65,7 +112,7 @@ export async function POST(req: Request) {
         token: "PI",
         status: "LOCKED",
         timelockExpiresAt,
-        serviceDescription: serviceDescription || "Mesh Marketplace Escrow Settlement",
+        serviceDescription: `${serviceDescription || "Mesh Marketplace Escrow Settlement"}${railNote}`,
       },
     });
 
@@ -76,6 +123,8 @@ export async function POST(req: Request) {
       timelockExpiresAt: lock.timelockExpiresAt,
       amount: lock.amount,
       token: lock.token,
+      settlementRail: effectiveRail,
+      railGuard: railDecision,
     });
   } catch (error: any) {
     return NextResponse.json(
