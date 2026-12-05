@@ -1,6 +1,6 @@
-'use client';
+﻿'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Cpu,
@@ -14,7 +14,10 @@ import {
   TrendingUp,
   Lock,
   Wifi,
+  AlertTriangle,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useNodeHeartbeat } from '@/hooks/useNodeHeartbeat';
 
 interface NodeJob {
   id: string;
@@ -25,18 +28,39 @@ interface NodeJob {
 }
 
 export default function MeshNodePage() {
-  // Node operational state
+  const { pioneer, isHydrated } = useAuth();
+
+  const activeUid = useMemo(() => {
+    if (isHydrated && pioneer?.isAuthenticated && pioneer?.uid) {
+      return pioneer.uid;
+    }
+    return 'Node-001-X570-Taichi';
+  }, [isHydrated, pioneer?.isAuthenticated, pioneer?.uid]);
+
+  const friendlyLabel = useMemo(() => {
+    if (pioneer?.username) return pioneer.username;
+    return process.env.NEXT_PUBLIC_NODE_LABEL || 'Relayer - X570';
+  }, [pioneer?.username]);
+
+  const heartbeat = useNodeHeartbeat({
+    uid: activeUid,
+    nodeId: 'Node-001-X570-Taichi',
+    nodeLabel: friendlyLabel,
+    role: 'PRIMARY_VALIDATOR',
+    runtime: 'SOLOHOST',
+    protocolVersion: '28',
+    uptimeShield: 92.4,
+    intervalMs: 60000,
+  });
+
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [stakedCollateral] = useState<number>(10000);
   const [unclaimedYield, setUnclaimedYield] = useState<number>(142.85);
-  const [uptimePercentage] = useState<number>(99.8);
   const [p2pLatency, setP2pLatency] = useState<number>(18);
 
-  // Action loading states
   const [isClaiming, setIsClaiming] = useState<boolean>(false);
   const [isTogglingPower, setIsTogglingPower] = useState<boolean>(false);
 
-  // Active relayer jobs
   const [jobs] = useState<NodeJob[]>([
     {
       id: 'JOB-8841-ZK',
@@ -61,7 +85,6 @@ export default function MeshNodePage() {
     },
   ]);
 
-  // Simulated live terminal logs
   const [logs, setLogs] = useState<string[]>([
     '[INIT] DePIN Node Engine v1.0.4 initialized.',
     '[P2P] Connected to 24 MESH Peers via WebSocket.',
@@ -69,7 +92,30 @@ export default function MeshNodePage() {
     '[PROVER] Noir ZK-Prover worker thread active (Port 8080).',
   ]);
 
-  // Simulate live node ping & micro-yield accrual while online
+  const appendLog = useCallback((message: string) => {
+    const timestamp = new Date().toISOString().split('T')[1].slice(0, 8);
+    setLogs((prev) => [`[${timestamp}] ${message}`, ...prev.slice(0, 49)]);
+  }, []);
+
+  useEffect(() => {
+    if (!heartbeat.lastHeartbeatAt) return;
+    appendLog(
+      `[HEARTBEAT] ${friendlyLabel} (${activeUid}) · status=${heartbeat.nodeStatus} · shield=${heartbeat.uptimeShield.toFixed(1)}%`
+    );
+  }, [
+    activeUid,
+    appendLog,
+    friendlyLabel,
+    heartbeat.lastHeartbeatAt,
+    heartbeat.nodeStatus,
+    heartbeat.uptimeShield,
+  ]);
+
+  useEffect(() => {
+    if (!heartbeat.warning) return;
+    appendLog(`[WARN] ${heartbeat.warning}`);
+  }, [appendLog, heartbeat.warning]);
+
   useEffect(() => {
     if (!isOnline) return;
 
@@ -81,7 +127,6 @@ export default function MeshNodePage() {
     return () => clearInterval(interval);
   }, [isOnline]);
 
-  // Handle power toggle
   const handleToggleNode = async () => {
     if (isTogglingPower) return;
     const nextState = !isOnline;
@@ -91,15 +136,13 @@ export default function MeshNodePage() {
 
     setIsOnline(nextState);
     setIsTogglingPower(false);
+    appendLog(`Node power state toggled to: ${nextState ? 'ONLINE' : 'OFFLINE'}`);
 
-    const timestamp = new Date().toISOString().split('T')[1].slice(0, 8);
-    setLogs((prev) => [
-      `[${timestamp}] Node power state toggled to: ${nextState ? 'ONLINE' : 'OFFLINE'}`,
-      ...prev,
-    ]);
+    if (nextState) {
+      await heartbeat.triggerPulse();
+    }
   };
 
-  // Handle yield claim
   const handleClaimYield = async () => {
     if (isClaiming || unclaimedYield <= 0 || !isOnline) return;
     setIsClaiming(true);
@@ -109,18 +152,17 @@ export default function MeshNodePage() {
     const claimed = unclaimedYield;
     setUnclaimedYield(0);
     setIsClaiming(false);
-
-    const timestamp = new Date().toISOString().split('T')[1].slice(0, 8);
-    setLogs((prev) => [
-      `[${timestamp}] Successfully claimed ${claimed.toFixed(2)} mBZR to Pioneer Treasury!`,
-      ...prev,
-    ]);
+    appendLog(`Successfully claimed ${claimed.toFixed(2)} mBZR to Pioneer Treasury!`);
   };
+
+  const effectiveShield =
+    typeof heartbeat.uptimeShield === 'number' && Number.isFinite(heartbeat.uptimeShield)
+      ? heartbeat.uptimeShield
+      : 92.4;
 
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 p-3 sm:p-6 font-sans pb-28">
-      <div className="max-w-md mx-auto space-y-4">
-        {/* HEADER BAR */}
+      <div className="w-full max-w-[384px] mx-auto space-y-4">
         <div className="flex items-center justify-between pt-2">
           <Link
             href="/mesh"
@@ -128,34 +170,52 @@ export default function MeshNodePage() {
           >
             <ArrowLeft size={16} /> Hub
           </Link>
-          <div className="flex items-center space-x-2">
-            <span className="text-[10px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-1">
-              <Cpu size={10} /> DePIN Operator
-            </span>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => heartbeat.triggerPulse()}
+            disabled={heartbeat.isPulsing}
+            className="p-2 bg-neutral-900 border border-neutral-800 rounded-xl text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5 text-xs font-mono disabled:opacity-50"
+            title="Send Heartbeat Pulse Now"
+          >
+            <RefreshCw size={14} className={heartbeat.isPulsing ? 'animate-spin' : ''} />
+            <span>{heartbeat.isPulsing ? 'Pulsing' : 'Pulse'}</span>
+          </button>
         </div>
 
-        {/* HERO TITLE & POWER CONTROL */}
+        {heartbeat.warning && (
+          <div className="p-3 rounded-2xl bg-amber-950/50 border border-amber-800/70 text-amber-200 font-mono text-[11px] flex items-start gap-2">
+            <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
+            <span>{heartbeat.warning}</span>
+          </div>
+        )}
+
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
-          <div className="flex justify-between items-center">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-white flex items-center gap-2">
-                  <Cpu size={18} className="text-emerald-400" /> DePIN Node Operator
-                </h1>
-              </div>
-              <p className="text-[11px] text-neutral-400 font-mono mt-0.5">
-                Node ID: <span className="text-neutral-200">BZR-RELAYER-X570</span>
+          <div className="flex justify-between items-center gap-2">
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-white flex items-center gap-2">
+                <Cpu size={18} className="text-emerald-400 shrink-0" /> DePIN Node Operator
+              </h1>
+              <p className="text-[11px] text-cyan-300 font-mono mt-0.5 truncate">
+                {friendlyLabel}
+              </p>
+              <p className="text-[10px] text-neutral-400 font-mono truncate">
+                Session: <span className="text-neutral-200">{activeUid}</span>
+              </p>
+              <p className="text-[10px] text-neutral-500 font-mono truncate">
+                Last Pulse:{' '}
+                {heartbeat.lastHeartbeatAt
+                  ? new Date(heartbeat.lastHeartbeatAt).toLocaleTimeString()
+                  : 'Awaiting initial ping'}
               </p>
             </div>
 
-            {/* NODE POWER SWITCH */}
             <button
               type="button"
               onClick={handleToggleNode}
               disabled={isTogglingPower}
               aria-label={isOnline ? 'Turn Node Offline' : 'Turn Node Online'}
-              className={`p-3 rounded-2xl border transition-all flex items-center justify-center ${
+              className={`p-3 rounded-2xl border transition-all flex items-center justify-center shrink-0 ${
                 isOnline
                   ? 'bg-emerald-950/80 border-emerald-700 text-emerald-400 shadow-lg shadow-emerald-950/50'
                   : 'bg-rose-950/80 border-rose-800 text-rose-400'
@@ -169,10 +229,9 @@ export default function MeshNodePage() {
             </button>
           </div>
 
-          {/* REAL-TIME TELEMETRY STATS GRID */}
           <div className="grid grid-cols-3 gap-2 p-3 bg-neutral-950 rounded-2xl border border-neutral-800 font-mono text-xs">
             <div>
-              <span className="text-[9px] text-neutral-500 uppercase block">Status</span>
+              <span className="text-[9px] text-neutral-500 uppercase block">Node State</span>
               <span
                 className={`font-bold text-xs flex items-center gap-1 ${
                   isOnline ? 'text-emerald-400' : 'text-rose-400'
@@ -183,7 +242,11 @@ export default function MeshNodePage() {
                     isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
                   }`}
                 />
-                {isOnline ? 'ONLINE' : 'OFFLINE'}
+                {heartbeat.nodeStatus !== 'STANDBY'
+                  ? heartbeat.nodeStatus
+                  : isOnline
+                  ? 'ONLINE'
+                  : 'OFFLINE'}
               </span>
             </div>
             <div>
@@ -195,23 +258,23 @@ export default function MeshNodePage() {
             <div>
               <span className="text-[9px] text-neutral-500 uppercase block">Uptime Shield</span>
               <span className="font-bold text-amber-400 text-xs flex items-center gap-1">
-                <ShieldCheck size={12} /> {uptimePercentage}%
+                <ShieldCheck size={12} /> {effectiveShield.toFixed(1)}%
               </span>
             </div>
           </div>
         </div>
 
-        {/* REWARDS & COLLATERAL STAKING */}
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
           <div className="flex justify-between items-center border-b border-neutral-800 pb-2">
             <span className="text-xs font-mono font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Coins size={16} className="text-amber-400" /> PoCS Yield & Staking
+              <Coins size={16} className="text-amber-400" /> PoCS Yield &amp; Staking
             </span>
-            <span className="text-[10px] font-mono text-neutral-500">Node Collateral</span>
+            <span className="text-[10px] font-mono text-neutral-500">
+              Trust: {heartbeat.trustScore}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            {/* STAKED COLLATERAL */}
             <div className="bg-neutral-950 p-3 rounded-2xl border border-neutral-800 space-y-1">
               <span className="text-[10px] font-mono text-neutral-500 uppercase block">
                 Staked Collateral
@@ -224,7 +287,6 @@ export default function MeshNodePage() {
               </span>
             </div>
 
-            {/* UNCLAIMED YIELD */}
             <div className="bg-neutral-950 p-3 rounded-2xl border border-neutral-800 space-y-1">
               <span className="text-[10px] font-mono text-neutral-500 uppercase block">
                 Unclaimed Yield
@@ -238,7 +300,6 @@ export default function MeshNodePage() {
             </div>
           </div>
 
-          {/* CLAIM BUTTON */}
           <button
             type="button"
             onClick={handleClaimYield}
@@ -247,8 +308,8 @@ export default function MeshNodePage() {
               isClaiming
                 ? 'bg-amber-950 border border-amber-800 text-amber-400 cursor-wait'
                 : unclaimedYield <= 0 || !isOnline
-                  ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                  : 'bg-linear-to-r from-amber-600 to-emerald-600 hover:from-amber-500 hover:to-emerald-500 text-white shadow-amber-950/50'
+                ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                : 'bg-linear-to-r from-amber-600 to-emerald-600 hover:from-amber-500 hover:to-emerald-500 text-white shadow-amber-950/50'
             }`}
           >
             {isClaiming ? (
@@ -265,7 +326,6 @@ export default function MeshNodePage() {
           </button>
         </div>
 
-        {/* LIVE RELAYER WORKLOAD QUEUE */}
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
           <div className="flex justify-between items-center">
             <span className="text-xs font-mono font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -309,7 +369,6 @@ export default function MeshNodePage() {
           </div>
         </div>
 
-        {/* REAL-TIME TERMINAL LOGS */}
         <div className="bg-black/90 border border-neutral-800 rounded-2xl p-3 font-mono text-[10px] space-y-1.5 shadow-2xl">
           <div className="flex justify-between items-center pb-1.5 border-b border-neutral-800 text-neutral-500">
             <span className="flex items-center gap-1.5 font-bold text-neutral-400">
