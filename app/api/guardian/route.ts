@@ -29,9 +29,66 @@ function calcSweepAmount(balance: number): string {
   return floored.toFixed(6);
 }
 
+interface PiMeResponse {
+  uid?: string;
+}
+
+async function verifyFounderRequest(req: Request, bodyAccessToken?: unknown): Promise<
+  | { ok: true; uid: string }
+  | { ok: false; status: number; error: string }
+> {
+  const authHeader = req.headers.get('authorization') || '';
+  const headerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const bodyToken = typeof bodyAccessToken === 'string' ? bodyAccessToken.trim() : '';
+  const token = headerToken || bodyToken;
+
+  if (!token) {
+    return { ok: false, status: 401, error: 'MISSING_PI_ACCESS_TOKEN' };
+  }
+
+  let piUid = '';
+  try {
+    const piRes = await fetch('https://api.minepi.com/v2/me', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!piRes.ok) {
+      return { ok: false, status: 401, error: 'INVALID_PI_ACCESS_TOKEN' };
+    }
+
+    const piData = (await piRes.json().catch(() => null)) as PiMeResponse | null;
+    piUid = typeof piData?.uid === 'string' ? piData.uid.trim() : '';
+  } catch {
+    return { ok: false, status: 503, error: 'PI_VERIFY_UNAVAILABLE' };
+  }
+
+  const founderUid = (process.env.FOUNDER_PI_UID || '').trim();
+  if (!piUid || !founderUid || piUid !== founderUid) {
+    return { ok: false, status: 403, error: 'FOUNDER_CLEARANCE_REQUIRED' };
+  }
+
+  const callerNode = await prisma.pioneerNode.findUnique({
+    where: { uid: piUid },
+    select: { status: true },
+  });
+
+  if (callerNode && String(callerNode.status || '').toUpperCase() === 'FROZEN') {
+    return { ok: false, status: 403, error: 'FOUNDER_NODE_FROZEN' };
+  }
+
+  return { ok: true, uid: piUid };
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    const auth = await verifyFounderRequest(req, body?.accessToken);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const action = body.action;
     const compromisedSecret = sanitizeKey(body.compromisedSecret);
     const guardianSecret = sanitizeKey(body.guardianSecret);
@@ -161,9 +218,9 @@ export async function POST(req: Request) {
         const armRes = await server.submitTransaction(armTx);
         armTxHash = armRes.hash;
         hashes.push(armRes.hash);
-        logs.push(`✅ Shield Armed! Single-sig bots blocked. Hash: ${armRes.hash}`);
+        logs.push(`âœ… Shield Armed! Single-sig bots blocked. Hash: ${armRes.hash}`);
       } else {
-        logs.push('ℹ️ Shield already active (2-of-2 thresholds enforced).');
+        logs.push('â„¹ï¸ Shield already active (2-of-2 thresholds enforced).');
       }
 
       // STEP 2: Atomic 2-of-2 Evacuation
@@ -215,9 +272,9 @@ export async function POST(req: Request) {
         const sweepRes = await server.submitTransaction(sweepTx);
         sweepTxHash = sweepRes.hash;
         hashes.push(sweepRes.hash);
-        logs.push(`✅ Evacuated ${sweepAmount} Pi via ${destinationExists ? 'PAYMENT' : 'CREATE_ACCOUNT'}. Hash: ${sweepRes.hash}`);
+        logs.push(`âœ… Evacuated ${sweepAmount} Pi via ${destinationExists ? 'PAYMENT' : 'CREATE_ACCOUNT'}. Hash: ${sweepRes.hash}`);
       } else {
-        logs.push('ℹ️ No liquid balance above reserve to evacuate.');
+        logs.push('â„¹ï¸ No liquid balance above reserve to evacuate.');
       }
 
       // STEP 3: Neutralize Compromised Master Key
@@ -247,7 +304,7 @@ export async function POST(req: Request) {
         const revokeRes = await server.submitTransaction(revokeTx);
         revokeTxHash = revokeRes.hash;
         hashes.push(revokeRes.hash);
-        logs.push(`🛑 Compromised master key permanently deactivated! Hash: ${revokeRes.hash}`);
+        logs.push(`ðŸ›‘ Compromised master key permanently deactivated! Hash: ${revokeRes.hash}`);
       }
 
       // ---------------------------------------------------------
@@ -365,8 +422,8 @@ export async function POST(req: Request) {
           });
         }
       } catch (dbErr: any) {
-        console.error('⚠️ Database persistence warning:', dbErr.message);
-        logs.push(`⚠️ Note: On-chain succeeded, but DB audit sync encountered: ${dbErr.message}`);
+        console.error('âš ï¸ Database persistence warning:', dbErr.message);
+        logs.push(`âš ï¸ Note: On-chain succeeded, but DB audit sync encountered: ${dbErr.message}`);
       }
 
       return NextResponse.json({ success: true, logs, hashes });
@@ -375,7 +432,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid action requested' }, { status: 400 });
   } catch (error: any) {
     const errorCodes = error?.response?.data?.extras?.result_codes;
-    console.error('🚨 Guardian Route Error:', error?.response?.data || error.message);
+    console.error('ðŸš¨ Guardian Route Error:', error?.response?.data || error.message);
     return NextResponse.json(
       {
         error: error.message || 'Operation failed',
