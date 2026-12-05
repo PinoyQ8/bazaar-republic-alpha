@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/app/context/AuthContext';
 
 interface AuditData {
   balance: number;
@@ -89,13 +91,29 @@ function formatEventDetails(details: string | null): string {
       parts.push(`MasterWeight: ${parsed.masterWeight}`);
     }
     if (parsed?.ledger) parts.push(`Ledger #${parsed.ledger}`);
-    return parts.length > 0 ? parts.join(' • ') : details;
+    return parts.length > 0 ? parts.join(' Ã¢â‚¬Â¢ ') : details;
   } catch {
     return details;
   }
 }
 
 export default function GuardianMeshPage() {
+  const router = useRouter();
+  const { pioneer, isFounder } = useAuth();
+
+  const configuredFounderUid = (process.env.NEXT_PUBLIC_FOUNDER_PI_UID || '').trim();
+  const isFrozen = String(pioneer?.status || '').toUpperCase() === 'FROZEN';
+  const hasFounderClearance =
+    !isFrozen &&
+    (Boolean(isFounder) ||
+      String(pioneer?.tier || '').toUpperCase() === 'BAZAAR_FOUNDER' ||
+      String(pioneer?.role || '').toUpperCase().includes('FOUNDER') ||
+      Boolean(
+        configuredFounderUid &&
+          pioneer?.uid &&
+          pioneer.uid.trim() === configuredFounderUid
+      ));
+
   // Manual Execution State
   const [compromisedSecret, setCompromisedSecret] = useState('');
   const [guardianSecret, setGuardianSecret] = useState('');
@@ -112,9 +130,28 @@ export default function GuardianMeshPage() {
   // Live Telemetry State
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
 
+  const getAuthToken = (): string => {
+    const ctxToken =
+      typeof (pioneer as { accessToken?: unknown } | null)?.accessToken === 'string'
+        ? String((pioneer as { accessToken?: string }).accessToken).trim()
+        : '';
+    if (ctxToken) return ctxToken;
+    if (typeof window !== 'undefined') {
+      return (
+        window.sessionStorage.getItem('pi_oauth_access_token') ||
+        window.localStorage.getItem('pi_access_token') ||
+        ''
+      ).trim();
+    }
+    return '';
+  };
+
   const fetchTelemetry = async () => {
     try {
-      const res = await fetch('/api/mesh/guardian', { cache: 'no-store' });
+      const token = getAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch('/api/mesh/guardian', { cache: 'no-store', headers });
       const json = await res.json();
       if (json.success) {
         setTelemetry(json.data);
@@ -125,18 +162,44 @@ export default function GuardianMeshPage() {
   };
 
   useEffect(() => {
+    if (!hasFounderClearance) return;
     fetchTelemetry();
     const interval = setInterval(fetchTelemetry, 6000);
     return () => clearInterval(interval);
-  }, []);
+  }, [hasFounderClearance]);
+
+  if (!hasFounderClearance) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100 font-mono flex items-center justify-center p-4">
+        <div className="max-w-sm w-full rounded-xl border border-amber-800/60 bg-slate-900/90 p-6 text-center space-y-4">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-amber-400">
+            Founder Clearance Required
+          </p>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Guardian Mesh recovery and telemetry controls are restricted to an authorized Bazaar Founder session.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.replace('/menu')}
+            className="w-full py-2 px-4 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+          >
+            Return to Menu
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   const handleAudit = async () => {
     setError(null);
     setLoading(true);
     try {
+      const token = getAuthToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = 'Bearer ' + token;
       const res = await fetch('/api/guardian', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'AUDIT',
           compromisedSecret,
@@ -161,9 +224,12 @@ export default function GuardianMeshPage() {
     setHashes([]);
     setCopiedProof(false);
     try {
+      const token = getAuthToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = 'Bearer ' + token;
       const res = await fetch('/api/guardian', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'EXECUTE',
           compromisedSecret,
@@ -225,7 +291,7 @@ export default function GuardianMeshPage() {
         <div className="bg-amber-950/60 border border-amber-700/80 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1">
             <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-              ⚠️ Pi Testnet Sandbox Only — Never Enter Mainnet Seeds or Passphrases
+              ÃƒÂ¢Ã…Â¡Ã‚Â ÃƒÂ¯Ã‚Â¸Ã‚Â Pi Testnet Sandbox Only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Never Enter Mainnet Seeds or Passphrases
             </div>
             <p className="text-[11px] text-amber-200/80">
               This console targets <span className="font-semibold">api.testnet.minepi.com</span>. Engaging the shield permanently sets <span className="font-semibold">masterWeight: 0</span> on the target account and routes liquid Test-Pi to your specified recovery vault.
@@ -239,7 +305,7 @@ export default function GuardianMeshPage() {
         {/* Header & Status Indicator */}
         <div className="border-b border-slate-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <span className="text-3xl">🛡️</span>
+            <span className="text-3xl">ÃƒÂ°Ã…Â¸Ã¢â‚¬ÂºÃ‚Â¡ÃƒÂ¯Ã‚Â¸Ã‚Â</span>
             <div>
               <h1 className="text-xl font-bold text-slate-100">RFC-002: Autonomous Guardian Mesh</h1>
               <p className="text-xs text-slate-400">Autonomous Sweeper Neutralization, L2 Node Quarantine & Cold Vault Routing</p>
@@ -385,7 +451,7 @@ export default function GuardianMeshPage() {
                               rel="noopener noreferrer"
                               className="text-[11px] text-cyan-400 hover:text-cyan-300 underline font-mono"
                             >
-                              Tx: {ev.txHash.slice(0, 10)}...{ev.txHash.slice(-8)} ↗
+                              Tx: {ev.txHash.slice(0, 10)}...{ev.txHash.slice(-8)} ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
                             </a>
                           )}
                         </div>
@@ -439,7 +505,7 @@ export default function GuardianMeshPage() {
                         rel="noopener noreferrer"
                         className="block text-[11px] text-cyan-400 hover:text-cyan-300 underline truncate"
                       >
-                        {sw.txHash} ↗
+                        {sw.txHash} ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
                       </a>
                     ) : (
                       <div className="text-[11px] text-slate-500">No txHash recorded</div>
@@ -581,7 +647,7 @@ export default function GuardianMeshPage() {
                 onClick={handleCopyProof}
                 className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 px-3 py-1 rounded text-[11px] font-semibold cursor-pointer"
               >
-                {copiedProof ? 'Copied Proof ✓' : 'Copy Digital Proof'}
+                {copiedProof ? 'Copied Proof ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“' : 'Copy Digital Proof'}
               </button>
             </div>
 
@@ -601,7 +667,7 @@ export default function GuardianMeshPage() {
                       rel="noopener noreferrer"
                       className="text-cyan-400 hover:text-cyan-300 underline shrink-0"
                     >
-                      Verify on Horizon ↗
+                      Verify on Horizon ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
                     </a>
                   </div>
                 ))}
