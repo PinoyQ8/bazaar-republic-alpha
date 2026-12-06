@@ -77,7 +77,7 @@ export default function MenuConsole({
 
   const handleLogout = () => {
     logout();
-    router.push("/log-in");
+    router.replace("/scan");
   };
 
   const handleQuickRestoreFounder = async () => {

@@ -1,4 +1,4 @@
-﻿// Location: app/academy/page.tsx
+// Location: app/academy/page.tsx
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -331,7 +331,7 @@ export default function AcademyPage() {
               {isLoading ? 'Syncing…' : `${completedModules.length} / ${PHASES.length} Phases`}
             </span>
           ) : (
-            <Link href="/log-in" className="text-emerald-400 underline font-bold">
+            <Link href="/scan" className="text-emerald-400 underline font-bold">
               Sign In to Track
             </Link>
           )}
