@@ -87,6 +87,14 @@ export async function POST(req: Request) {
       );
     }
 
+        const rawWalletAddress =
+      typeof body?.walletAddress === 'string'
+        ? body.walletAddress.trim()
+        : typeof body?.wallet_address === 'string'
+        ? body.wallet_address.trim()
+        : '';
+    const normalizedWallet = rawWalletAddress.length > 0 ? rawWalletAddress : undefined;
+
     let pioneerRecord;
     try {
       const existingByUid = await prisma.pioneerNode.findUnique({
@@ -113,17 +121,49 @@ export async function POST(req: Request) {
         }
       }
 
+      const existingByWallet = normalizedWallet
+        ? await prisma.pioneerNode.findFirst({
+            where: { walletAddress: normalizedWallet },
+          })
+        : null;
+
+      if (
+        existingByWallet &&
+        existingByWallet.uid !== verifiedUid &&
+        (!existingByUsername || existingByWallet.id !== existingByUsername.id) &&
+        (existingByWallet.isFrozen || existingByWallet.status === 'FROZEN')
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'NODE_SANCTIONED_FROZEN' },
+          { status: 403 }
+        );
+      }
+
       console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
       const now = new Date();
 
-      if (existingByUid) {
-        const canClaimUsername =
-          !existingByUsername || existingByUsername.uid === verifiedUid;
+      const canClaimUsername =
+        !existingByUsername || existingByUsername.uid === verifiedUid;
 
+      const walletOwnerIsSelfOrReanchored =
+        !existingByWallet ||
+        existingByWallet.uid === verifiedUid ||
+        (!existingByUid &&
+          existingByUsername &&
+          existingByUsername.uid !== verifiedUid &&
+          existingByWallet.id === existingByUsername.id);
+
+      const safeWalletField =
+        normalizedWallet && walletOwnerIsSelfOrReanchored
+          ? { walletAddress: normalizedWallet }
+          : {};
+
+      if (existingByUid) {
         pioneerRecord = await prisma.pioneerNode.update({
           where: { uid: verifiedUid },
           data: {
             ...(canClaimUsername ? { username: verifiedUsername } : {}),
+            ...safeWalletField,
             status: 'ACTIVE',
             lastActivityTimestamp: now,
             lastHeartbeat: now,
@@ -135,6 +175,7 @@ export async function POST(req: Request) {
           data: {
             uid: verifiedUid,
             username: verifiedUsername,
+            ...safeWalletField,
             status: 'ACTIVE',
             lastActivityTimestamp: now,
             lastHeartbeat: now,
@@ -145,6 +186,7 @@ export async function POST(req: Request) {
           data: {
             uid: verifiedUid,
             username: verifiedUsername,
+            ...safeWalletField,
             tier: 'CITIZEN',
             status: 'ACTIVE',
             uptimeShield: 92.0,
