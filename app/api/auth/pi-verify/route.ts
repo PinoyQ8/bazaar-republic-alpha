@@ -100,13 +100,40 @@ export async function POST(req: Request) {
         );
       }
 
+      const existingByUsername = await prisma.pioneerNode.findUnique({
+        where: { username: verifiedUsername },
+      });
+
+      if (existingByUsername && existingByUsername.uid !== verifiedUid) {
+        if (existingByUsername.isFrozen || existingByUsername.status === 'FROZEN') {
+          return NextResponse.json(
+            { success: false, error: 'NODE_SANCTIONED_FROZEN' },
+            { status: 403 }
+          );
+        }
+      }
+
       console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
       const now = new Date();
 
       if (existingByUid) {
+        const canClaimUsername =
+          !existingByUsername || existingByUsername.uid === verifiedUid;
+
         pioneerRecord = await prisma.pioneerNode.update({
           where: { uid: verifiedUid },
           data: {
+            ...(canClaimUsername ? { username: verifiedUsername } : {}),
+            status: 'ACTIVE',
+            lastActivityTimestamp: now,
+            lastHeartbeat: now,
+          },
+        });
+      } else if (existingByUsername && existingByUsername.uid !== verifiedUid) {
+        pioneerRecord = await prisma.pioneerNode.update({
+          where: { id: existingByUsername.id },
+          data: {
+            uid: verifiedUid,
             username: verifiedUsername,
             status: 'ACTIVE',
             lastActivityTimestamp: now,

@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import QRCode from 'qrcode';
 
-
 export interface EscrowChallengeInput {
   escrowId: string;
   action: 'LOCK' | 'RELEASE' | 'REFUND' | 'DISPUTE';
@@ -12,22 +11,41 @@ export interface EscrowChallengeInput {
   counterpartyAddress?: string;
 }
 
+export interface PaymentChallengeInput {
+  amountPi: number;
+  memo: string;
+  orderId?: string;
+  escrowId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ApprovedChallengeResult {
+  purpose: 'LOGIN' | 'ESCROW_ACTION' | 'PAYMENT';
+  pioneer?: { uid: string; username: string };
+  escrow?: {
+    escrowId: string;
+    action: string;
+    amountStroops: string;
+    txHash?: string | null;
+  } | null;
+  payment?: {
+    orderId?: string | null;
+    escrowId?: string | null;
+    amountPi?: number | null;
+    memo?: string | null;
+    paymentId?: string | null;
+    txid?: string | null;
+  } | null;
+}
+
 interface SoloHostQrModalProps {
   open: boolean;
-  purpose: 'LOGIN' | 'ESCROW_ACTION';
+  purpose: 'LOGIN' | 'ESCROW_ACTION' | 'PAYMENT';
   nodeId?: string;
   escrow?: EscrowChallengeInput;
+  payment?: PaymentChallengeInput;
   onClose: () => void;
-  onApproved: (result: {
-    purpose: 'LOGIN' | 'ESCROW_ACTION';
-    pioneer?: { uid: string; username: string };
-    escrow?: {
-      escrowId: string;
-      action: string;
-      amountStroops: string;
-      txHash?: string | null;
-    } | null;
-  }) => void;
+  onApproved: (result: ApprovedChallengeResult) => void;
 }
 
 export function SoloHostQrModal({
@@ -35,6 +53,7 @@ export function SoloHostQrModal({
   purpose,
   nodeId,
   escrow,
+  payment,
   onClose,
   onApproved,
 }: SoloHostQrModalProps) {
@@ -66,6 +85,15 @@ export function SoloHostQrModal({
                 counterpartyAddress: escrow.counterpartyAddress,
               }
             : {}),
+          ...(purpose === 'PAYMENT' && payment
+            ? {
+                amountPi: payment.amountPi,
+                memo: payment.memo,
+                orderId: payment.orderId,
+                escrowId: payment.escrowId,
+                metadata: payment.metadata,
+              }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -85,7 +113,7 @@ export function SoloHostQrModal({
     } catch (err: any) {
       setError(err?.message || 'Failed to generate QR challenge');
     }
-  }, [purpose, nodeId, escrow]);
+  }, [purpose, nodeId, escrow, payment]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +138,7 @@ export function SoloHostQrModal({
             purpose: data.purpose,
             pioneer: data.pioneer,
             escrow: data.escrow,
+            payment: data.payment,
           });
         } else if (data.status === 'EXPIRED' || data.status === 'REJECTED') {
           setStatus(data.status);
@@ -125,21 +154,27 @@ export function SoloHostQrModal({
 
   if (!open) return null;
 
+  const heading =
+    purpose === 'PAYMENT'
+      ? `Pay ${payment?.amountPi ?? ''} π via Pi Wallet QR`
+      : purpose === 'ESCROW_ACTION'
+      ? `Approve Escrow ${escrow?.action || ''}`
+      : 'SoloHost Pioneer QR Sign-In';
+
+  const subtitle =
+    purpose === 'PAYMENT'
+      ? `${payment?.memo || 'SoloHost Payment'}${payment?.orderId ? ` • ${payment.orderId}` : ''}`
+      : purpose === 'ESCROW_ACTION'
+      ? `Escrow ${escrow?.escrowId} • ${escrow?.amountStroops} stroops`
+      : 'Scan with any phone after Pi Sign-In to validate Pioneer ID';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-xl space-y-4">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-base font-bold">
-              {purpose === 'ESCROW_ACTION'
-                ? `Approve Escrow ${escrow?.action || ''}`
-                : 'SoloHost Pioneer QR Sign-In'}
-            </h2>
-            <p className="text-xs text-slate-400">
-              {purpose === 'ESCROW_ACTION'
-                ? `Escrow ${escrow?.escrowId} • ${escrow?.amountStroops} stroops`
-                : 'Scan with any phone after Pi Sign-In to validate Pioneer ID'}
-            </p>
+            <h2 className="text-base font-bold">{heading}</h2>
+            <p className="text-xs text-slate-400">{subtitle}</p>
           </div>
           <button
             type="button"

@@ -1,13 +1,14 @@
-﻿// Location: app/alpha-track/page.tsx
+// Location: app/alpha-track/page.tsx
 'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/app/context/AuthContext';
-import { ArrowLeft, Cpu, Zap, ShieldAlert, Loader2, Network, CheckCircle2, Activity, Clock, RotateCcw } from 'lucide-react';
-import { useMeshCurrency } from "@/app/hooks/useMeshCurrency"; // ðŸ›¡ï¸ INJECTED CURRENCY HOOK
+import { Cpu, Zap, ShieldAlert, Loader2, Network, CheckCircle2, Activity, Clock, RotateCcw, QrCode } from 'lucide-react';
+import { useMeshCurrency } from "@/app/hooks/useMeshCurrency";
+import { SoloHostQrModal, type ApprovedChallengeResult, type PaymentChallengeInput } from '@/components/auth/SoloHostQrModal';
 
-// ðŸ›¡ï¸ ECONOMIC CONSTANTS (Pure Algorithmic Peg)
+// ECONOMIC CONSTANTS (Pure Algorithmic Peg)
 const PI_TO_MBZR_RATIO = 1000;
 const GENESIS_STAKE_AMOUNT = 1;
 
@@ -26,21 +27,27 @@ const MILESTONE_TIERS: MilestoneTier[] = [
 
 export default function AlphaTrackModule() {
   const { pioneer, executeStakePayment } = useAuth();
-  
-  // ðŸ›¡ï¸ INITIALIZE DYNAMIC CURRENCY
+
+  // INITIALIZE DYNAMIC CURRENCY
   const { text: piText, symbol: piSymbol } = useMeshCurrency();
 
-  // ðŸ›¡ï¸ PHASE 1 STATE: Soroban Staking
+  // PHASE 1 STATE: Soroban Staking & QR Payment Fallback
   const [isStaking, setIsStaking] = useState(false);
   const [txLog, setTxLog] = useState<string[]>([]);
   const [stakeError, setStakeError] = useState<string | null>(null);
+  const [qrPaymentOpen, setQrPaymentOpen] = useState(false);
+  const [qrPaymentSpec, setQrPaymentSpec] = useState<PaymentChallengeInput>({
+    amountPi: GENESIS_STAKE_AMOUNT,
+    memo: `MESH-101 Node Activation Stake (${GENESIS_STAKE_AMOUNT} ${piText})`,
+    orderId: `MESH101_${pioneer.uid || 'NODE'}`,
+  });
 
-  // ðŸ›¡ï¸ PHASE 2 STATE: Economic Engine (Mint/Redeem)
+  // PHASE 2 STATE: Economic Engine (Mint/Redeem)
   const [totalMinted, setTotalMinted] = useState<number>(9190);
   const [stakedReserve, setStakedReserve] = useState<number>(8010);
   const [circulatingPool, setCirculatingPool] = useState<number>(1180);
-  
-  const [currentTier, setCurrentTier] = useState<MilestoneTier>(MILESTONE_TIERS[0]);
+
+  const [currentTier] = useState<MilestoneTier>(MILESTONE_TIERS[0]);
   const [monthsElapsed, setMonthsElapsed] = useState<number>(0);
   const [mintInput, setMintInput] = useState<string>('');
   const [redeemInput, setRedeemInput] = useState<string>('');
@@ -57,7 +64,7 @@ export default function AlphaTrackModule() {
 
   const addLog = (message: string) => setTxLog((prev) => [...prev, `> ${message}`]);
 
-  // ðŸ›¡ï¸ TIMELAPSE ACCELERATION CONTROLS
+  // TIMELAPSE ACCELERATION CONTROLS
   const advanceTime = (monthsDelta: number) => {
     setMonthsElapsed((prev) => Math.max(0, prev + monthsDelta));
   };
@@ -67,8 +74,29 @@ export default function AlphaTrackModule() {
   };
 
   // ==========================================================================
-  // ðŸ›¡ï¸ SECTOR 1 ACTIONS
+  // SECTOR 1 ACTIONS
   // ==========================================================================
+
+  const openPaymentQrModal = (reasonLabel?: string) => {
+    const orderId = `MESH101_${pioneer.uid || 'NODE'}_${Date.now()}`;
+    setQrPaymentSpec({
+      amountPi: GENESIS_STAKE_AMOUNT,
+      memo: `MESH-101 Node Activation Stake (${GENESIS_STAKE_AMOUNT} ${piText})`,
+      orderId,
+      metadata: {
+        module: 'alpha-track',
+        pioneerUid: pioneer.uid || null,
+        username: pioneer.username || null,
+        fallbackReason: reasonLabel || 'MANUAL_QR_REQUEST',
+      },
+    });
+    if (reasonLabel) {
+      addLog(`SDK bridge fallback (${reasonLabel}) -> Opening Phone QR Payment Modal...`);
+    } else {
+      addLog('Opening Phone QR Payment Modal for 1 Test-Pi stake...');
+    }
+    setQrPaymentOpen(true);
+  };
 
   const handleGenesisStake = async () => {
     if (!pioneer.uid) {
@@ -86,11 +114,22 @@ export default function AlphaTrackModule() {
       addLog('TRANSACTION BROADCAST SUCCESS.');
       addLog('Node Tier upgraded to [MESH_GUARDIAN].');
     } catch (err: any) {
-      console.error('[MESH-SCAN] Minting Fault:', err);
-      setStakeError(err.message || 'Transaction rejected by network.');
-      addLog('CRITICAL: Transaction aborted.');
+      const errMsg = String(err?.message || err || 'PI_SDK_AUTH_TIMEOUT_25S');
+      console.warn('[MESH-SCAN] SDK Stake Fallback to QR:', errMsg);
+      setStakeError(`${errMsg} — Scan QR code with your phone to validate payment.`);
+      openPaymentQrModal(errMsg);
     } finally {
       setIsStaking(false);
+    }
+  };
+
+  const handlePaymentQrApproved = (result: ApprovedChallengeResult) => {
+    setQrPaymentOpen(false);
+    if (result.purpose === 'PAYMENT') {
+      const ref = result.payment?.paymentId || result.payment?.txid || qrPaymentSpec.orderId || 'QR_VERIFIED';
+      setStakeError(null);
+      addLog(`PHONE QR PAYMENT APPROVED (Ref: ${ref}).`);
+      addLog('Genesis Ledger attestation recorded for node.');
     }
   };
 
@@ -153,7 +192,7 @@ export default function AlphaTrackModule() {
   };
 
   // ==========================================================================
-  // ðŸ›¡ï¸ VIEWPORT RENDER
+  // VIEWPORT RENDER
   // ==========================================================================
 
   if (!pioneer.isHydrated || pioneer.status === 'SYNCING') {
@@ -173,7 +212,7 @@ export default function AlphaTrackModule() {
 
   return (
     <main className="max-w-[384px] mx-auto p-4 pb-24 min-h-screen bg-zinc-950 text-zinc-100 font-mono selection:bg-emerald-500/30 space-y-6">
-      
+
       {/* MODULE HEADER */}
       <div className="flex items-center justify-between border-b border-zinc-800 pb-3 gap-2 mt-2">
         <div>
@@ -182,8 +221,8 @@ export default function AlphaTrackModule() {
             <Network className="w-3 h-3 text-emerald-500" /> Bridge Online
           </p>
         </div>
-        
-        {/* ðŸ›¡ï¸ INJECTED NAVIGATION MATRIX */}
+
+        {/* INJECTED NAVIGATION MATRIX */}
         <div className="flex items-center gap-2 shrink-0">
           <Link href="/dashboard" className="px-2.5 py-1.5 bg-cyan-950/40 hover:bg-cyan-900 border border-cyan-800/50 text-cyan-400 text-[10px] font-bold uppercase rounded tracking-wider transition-colors shadow-[0_0_10px_rgba(6,182,212,0.1)]">
             DASHBOARD
@@ -201,7 +240,7 @@ export default function AlphaTrackModule() {
             <h3 className="text-emerald-300 font-bold text-xs tracking-wider uppercase flex items-center gap-2 mb-4 border-b border-zinc-800/50 pb-2">
               <Cpu className="w-4 h-4" /> Node Anchoring
             </h3>
-            
+
             <p className="text-[10px] text-zinc-400 mb-6 leading-relaxed">
               To activate the Economic Engine, you must anchor your node. Staking <span className="text-emerald-400 font-bold">{GENESIS_STAKE_AMOUNT} {piText}</span> via Soroban permanently upgrades your tier to <span className="text-cyan-400 font-bold">MESH_GUARDIAN</span>.
             </p>
@@ -213,15 +252,24 @@ export default function AlphaTrackModule() {
             )}
 
             <button
+              type="button"
               onClick={handleGenesisStake}
               disabled={isStaking}
-              className="w-full py-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-bold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)] disabled:shadow-none"
+              className="w-full py-4 bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-bold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)] disabled:shadow-none cursor-pointer"
             >
               {isStaking ? (
                 <><Loader2 className="w-4 h-4 animate-spin" /> EXECUTING...</>
               ) : (
                 <><Zap className="w-4 h-4" /> AUTHORIZE STAKE ({GENESIS_STAKE_AMOUNT} {piText})</>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openPaymentQrModal()}
+              className="mt-2.5 w-full py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px] uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5" /> Scan QR with Phone ({GENESIS_STAKE_AMOUNT} {piText})
             </button>
           </div>
 
@@ -235,7 +283,7 @@ export default function AlphaTrackModule() {
         </div>
       ) : (
         <div className="space-y-6 animate-in fade-in zoom-in-95 duration-500">
-          
+
           <div className="p-3 bg-cyan-950/20 border border-cyan-900/50 rounded-lg flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-cyan-400 shrink-0" />
             <div>
@@ -270,7 +318,7 @@ export default function AlphaTrackModule() {
           {/* MINT PROTOCOL & SIMULATION PRESETS */}
           <div className="bg-[#05140e] border border-emerald-900/50 p-4 rounded-lg space-y-3">
             <h4 className="text-[10px] text-emerald-500 uppercase tracking-widest">Genesis Mint & Security Test</h4>
-            
+
             {/* SIMULATION PRESETS */}
             <div className="p-2 bg-zinc-950/60 border border-emerald-900/30 rounded space-y-1.5">
               <div className="flex justify-between items-center text-[9px] text-zinc-400">
@@ -303,11 +351,11 @@ export default function AlphaTrackModule() {
             </div>
 
             <form onSubmit={executeMint} className="space-y-3">
-              <input 
-                type="number" 
+              <input
+                type="number"
                 step="any"
-                value={mintInput} 
-                onChange={(e) => setMintInput(e.target.value)} 
+                value={mintInput}
+                onChange={(e) => setMintInput(e.target.value)}
                 placeholder={`Amount ${piText} (Max 1000)`}
                 className="w-full bg-zinc-950 border border-zinc-800 p-3 rounded text-emerald-300 focus:outline-none focus:border-emerald-500 transition-colors text-xs font-mono"
               />
@@ -317,13 +365,13 @@ export default function AlphaTrackModule() {
             </form>
           </div>
 
-          {/* ðŸ›¡ï¸ TIMELAPSE SIMULATION CONSOLE */}
+          {/* TIMELAPSE SIMULATION CONSOLE */}
           <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-lg space-y-3">
             <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
               <h4 className="text-[10px] text-cyan-400 uppercase tracking-widest flex items-center gap-1.5 font-bold">
                 <Clock className="w-3.5 h-3.5" /> Timelapse Simulator
               </h4>
-              <button 
+              <button
                 onClick={resetTime}
                 className="text-[9px] text-zinc-500 hover:text-cyan-300 flex items-center gap-1 transition-colors"
                 title="Reset Elapsed Time to Zero"
@@ -381,11 +429,11 @@ export default function AlphaTrackModule() {
               *Note: Principal {piText} collateral is <span className="text-zinc-300 font-bold">100% protected</span>. Penalties apply exclusively to early accumulated dividend yields and decay over elapsed simulation time.
             </p>
             <form onSubmit={executeRedeem} className="space-y-3">
-              <input 
-                type="number" 
+              <input
+                type="number"
                 step="any"
-                value={redeemInput} 
-                onChange={(e) => setRedeemInput(e.target.value)} 
+                value={redeemInput}
+                onChange={(e) => setRedeemInput(e.target.value)}
                 placeholder="Amount mBZR"
                 className="w-full bg-zinc-950 border border-zinc-800 p-3 rounded text-red-300 focus:outline-none focus:border-red-500 transition-colors text-xs font-mono"
               />
@@ -397,6 +445,15 @@ export default function AlphaTrackModule() {
 
         </div>
       )}
+
+      <SoloHostQrModal
+        open={qrPaymentOpen}
+        purpose="PAYMENT"
+        nodeId="Node-001-X570-Taichi"
+        payment={qrPaymentSpec}
+        onClose={() => setQrPaymentOpen(false)}
+        onApproved={handlePaymentQrApproved}
+      />
     </main>
   );
 }
