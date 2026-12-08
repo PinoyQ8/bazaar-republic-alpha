@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +7,8 @@ interface ConfirmChallengeBody {
   challengeId?: string;
   shortCode?: string;
   accessToken?: string;
+  paymentId?: string;
+  txid?: string;
 }
 
 interface PiMePayload {
@@ -34,13 +36,10 @@ export async function POST(req: NextRequest) {
         : "";
     const accessToken =
       typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
-
-    if (!accessToken) {
-      return NextResponse.json(
-        { success: false, error: "MISSING_ACCESS_TOKEN" },
-        { status: 400 }
-      );
-    }
+    const paymentId =
+      typeof body?.paymentId === "string" ? body.paymentId.trim() : "";
+    const txid =
+      typeof body?.txid === "string" ? body.txid.trim() : "";
 
     if (!challengeId && !shortCode) {
       return NextResponse.json(
@@ -57,7 +56,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. Validate challenge exists, is unexpired, and is PENDING before calling Pi / mutating PioneerNode
+    // 1. Locate & validate single-use PENDING challenge
     const challenge = await db.qrAuthChallenge.findFirst({
       where: {
         OR: [
@@ -98,7 +97,100 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Verify Pi bearer token server-side
+    const now = new Date();
+
+    // 2A. PAYMENT challenge confirmation (verified via Pi Platform /v2/payments/{paymentId})
+    if (challenge.purpose === "PAYMENT") {
+      if (!paymentId || !txid) {
+        return NextResponse.json(
+          { success: false, error: "MISSING_PAYMENT_ID_OR_TXID" },
+          { status: 400 }
+        );
+      }
+
+      const apiKey = process.env.PI_API_KEY?.trim();
+      if (!apiKey) {
+        return NextResponse.json(
+          { success: false, error: "SERVER_PI_API_KEY_MISSING" },
+          { status: 500 }
+        );
+      }
+
+      let piPayRes: Response;
+      try {
+        piPayRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
+          method: "GET",
+          headers: { Authorization: `Key ${apiKey}` },
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[CHALLENGE_CONFIRM_PAYMENT_UNREACHABLE]:", msg);
+        return NextResponse.json(
+          { success: false, error: "PI_PLATFORM_UNREACHABLE" },
+          { status: 503 }
+        );
+      }
+
+      if (!piPayRes.ok) {
+        return NextResponse.json(
+          { success: false, error: "PI_PAYMENT_LOOKUP_FAILED" },
+          { status: 401 }
+        );
+      }
+
+      const piPayment = (await piPayRes.json().catch(() => null)) as any;
+      const chainTxid = String(piPayment?.transaction?.txid || "").trim();
+      const isCompleted = Boolean(piPayment?.status?.developer_completed);
+
+      if (!isCompleted || (chainTxid && chainTxid !== txid)) {
+        return NextResponse.json(
+          { success: false, error: "PI_PAYMENT_NOT_COMPLETED_OR_TXID_MISMATCH" },
+          { status: 409 }
+        );
+      }
+
+      const payerUid = typeof piPayment?.user_uid === "string" ? piPayment.user_uid.trim() : null;
+
+      const updatedPayment = await db.qrAuthChallenge.update({
+        where: { id: challenge.id },
+        data: {
+          status: "APPROVED",
+          paymentId,
+          txHash: txid,
+          ...(payerUid ? { verifiedUid: payerUid } : {}),
+          approvedAt: now,
+        },
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          purpose: "PAYMENT",
+          challengeId: updatedPayment.challengeId,
+          shortCode: updatedPayment.shortCode,
+          status: updatedPayment.status,
+          payment: {
+            orderId: updatedPayment.paymentOrderId ?? null,
+            escrowId: updatedPayment.escrowId ?? null,
+            amountPi: updatedPayment.paymentAmountPi ?? null,
+            paymentId,
+            txid,
+          },
+        },
+        { status: 200 }
+      );
+    }
+
+    // 2B. LOGIN & ESCROW_ACTION require bearer accessToken verified against /v2/me
+    if (!accessToken) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_ACCESS_TOKEN" },
+        { status: 400 }
+      );
+    }
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -145,8 +237,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Enforce freeze & quarantine checks WITHOUT overwriting status back to ACTIVE
-    const now = new Date();
+    // 3. Enforce freeze & quarantine checks without overwriting status back to ACTIVE
     const resolvedUsername = verifiedUsername || verifiedUid;
     const existingNode = await db.pioneerNode.findUnique({
       where: { uid: verifiedUid },

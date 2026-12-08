@@ -1,4 +1,4 @@
-﻿// Location: app/components/PioneerAuthGate.tsx
+// Location: app/components/PioneerAuthGate.tsx
 "use client";
 
 import React, { useEffect, useState, ReactNode, useRef } from "react";
@@ -7,7 +7,6 @@ import { safePiAuthenticate, type PiAuthResult } from "@/app/utils/safePi";
 import { ShieldAlert, Fingerprint, QrCode } from "lucide-react";
 import PiAuthGate from "./PiAuthGate";
 import { SoloHostQrModal } from "@/components/auth/SoloHostQrModal";
-import Link from "next/link";
 
 export interface PioneerAuthGateProps {
   children: ReactNode;
@@ -77,7 +76,6 @@ export default function PioneerAuthGate({
       setQrModalOpen(true);
     };
 
-    // Fast fallback if native Pi SDK isn't injected (standard desktop browser) or stalls
     const hasNativePi =
       typeof window !== "undefined" && Boolean((window as unknown as { Pi?: unknown }).Pi);
     const timeoutMs = hasNativePi ? 6000 : 1200;
@@ -98,7 +96,6 @@ export default function PioneerAuthGate({
           return;
         }
 
-        // Verify token server-side against https://api.minepi.com/v2/me
         const verifyRes = await fetch("/api/auth/pi-verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

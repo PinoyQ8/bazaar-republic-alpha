@@ -193,7 +193,7 @@ model PioneerNode {
   status          NodeStatus        @default(SYNCING)
   isFrozen        Boolean           @default(false)
   freezeReason    String?
- trustScore      Float             @default(100.0)
+  trustScore      Float             @default(100.0)
   nodeId          String?           @unique
   nodeLabel       String?
   runtime         String?           @default("SOLOHOST")
@@ -534,32 +534,36 @@ model AcademyLog {
 }
 
 model QrAuthChallenge {
-  id                  String             @id @default(auto()) @map("_id") @db.ObjectId
-  challengeId         String             @unique
-  shortCode           String             @unique
-  purpose             QrChallengePurpose
-  status              QrChallengeStatus  @default(PENDING)
-  expiresAt           DateTime
-  nodeId              String?
+  id          String             @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId String             @unique
+  shortCode   String             @unique
+  purpose     QrChallengePurpose
+  status      QrChallengeStatus  @default(PENDING)
+  expiresAt   DateTime
+  nodeId      String?
 
   // Verified Pioneer identity attached upon phone confirmation
-  verifiedUid         String?
-  verifiedUsername    String?
+  verifiedUid      String?
+  verifiedUsername String?
 
   // Escrow-bound fields (populated only when purpose == ESCROW_ACTION)
   escrowId            String?
-  escrowAction        String?            // "LOCK" | "RELEASE" | "REFUND" | "DISPUTE"
-  amountStroops       String?            // Exact BigInt stroop string (10^7 stroops = 1 Pi)
+  escrowAction        String? // "LOCK" | "RELEASE" | "REFUND" | "DISPUTE"
+  amountStroops       String? // Exact BigInt stroop string (10^7 stroops = 1 Pi)
   nonce               String?
   counterpartyAddress String?
+  paymentAmountPi     Float?
+  paymentMemo         String?
+  paymentOrderId      String?
+  paymentMetadata     String?
 
   // Settlement / result metadata
-  txHash              String?
-  errorMessage        String?
-  approvedAt          DateTime?
-  consumedAt          DateTime?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  txHash       String?
+  errorMessage String?
+  approvedAt   DateTime?
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([status, expiresAt])
   @@index([escrowId])

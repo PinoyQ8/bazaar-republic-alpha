@@ -5,26 +5,12 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-const CHALLENGE_TTL_MS = 120_000; // 2 minutes
+const CHALLENGE_TTL_MS = 180_000; // 3 minutes for phone scan + Pi Wallet approval
 const ALLOWED_ESCROW_ACTIONS = new Set(['LOCK', 'RELEASE', 'REFUND', 'DISPUTE']);
-const SESSION_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
+const ALLOWED_PURPOSES = new Set(['LOGIN', 'ESCROW_ACTION', 'PAYMENT']);
 
 function generateShortCode(): string {
-  return crypto.randomBytes(3).toString('hex').toUpperCase(); // 6-char fallback code
-}
-
-function getEffectiveProtocol(req: NextRequest): 'http' | 'https' {
-  const forwardedProto = req.headers
-    .get('x-forwarded-proto')
-    ?.split(',')[0]
-    ?.trim()
-    .toLowerCase();
-
-  if (forwardedProto === 'https' || forwardedProto === 'http') {
-    return forwardedProto;
-  }
-
-  return req.nextUrl.protocol === 'https:' ? 'https' : 'http';
+  return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
 function resolveChallengeOrigin(req: NextRequest): string {
@@ -40,16 +26,17 @@ function resolveChallengeOrigin(req: NextRequest): string {
         return parsedConfigured.origin;
       }
     } catch {
-      // Ignore malformed configured URL and fall back to request headers
+      // Ignore malformed env URL
     }
   }
 
   const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
   const hostHeader = forwardedHost || req.headers.get('host')?.trim() || '';
-  const protocol = getEffectiveProtocol(req);
 
   let candidateOrigin = req.nextUrl.origin;
   if (hostHeader) {
+    const protocol = forwardedProto || req.nextUrl.protocol.replace(':', '') || 'http';
     candidateOrigin = `${protocol}://${hostHeader}`;
   }
 
@@ -68,8 +55,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const rawPurpose = typeof body?.purpose === 'string' ? body.purpose.trim().toUpperCase() : 'LOGIN';
-    const purpose = rawPurpose === 'ESCROW_ACTION' ? 'ESCROW_ACTION' : 'LOGIN';
-    const nodeId = typeof body?.nodeId === 'string' && body.nodeId.trim() ? body.nodeId.trim() : null;
+    const purpose = ALLOWED_PURPOSES.has(rawPurpose) ? rawPurpose : 'LOGIN';
+    const nodeId = typeof body?.nodeId === 'string' ? body.nodeId.trim() : null;
 
     let escrowId: string | null = null;
     let escrowAction: string | null = null;
@@ -77,33 +64,23 @@ export async function POST(req: NextRequest) {
     let nonce: string | null = null;
     let counterpartyAddress: string | null = null;
 
+    let paymentAmountPi: number | null = null;
+    let paymentMemo: string | null = null;
+    let paymentOrderId: string | null = null;
+    let paymentMetadata: Record<string, unknown> | null = null;
+
     if (purpose === 'ESCROW_ACTION') {
       const parsedEscrowId = typeof body?.escrowId === 'string' ? body.escrowId.trim() : '';
       const parsedAction = typeof body?.action === 'string' ? body.action.trim().toUpperCase() : '';
       const parsedAmountStroops =
-        body?.amountStroops !== undefined && body?.amountStroops !== null
-          ? String(body.amountStroops).trim()
-          : '';
-      const parsedNonce =
-        typeof body?.nonce === 'string' && body.nonce.trim()
-          ? body.nonce.trim()
-          : crypto.randomUUID();
-      const parsedCounterpartyAddress =
-        typeof body?.counterpartyAddress === 'string' && body.counterpartyAddress.trim()
-          ? body.counterpartyAddress.trim()
-          : null;
+        body?.amountStroops !== undefined ? String(body.amountStroops).trim() : '';
 
-      if (
-        !parsedEscrowId ||
-        !ALLOWED_ESCROW_ACTIONS.has(parsedAction) ||
-        !/^\d+$/.test(parsedAmountStroops)
-      ) {
+      if (!parsedEscrowId || !ALLOWED_ESCROW_ACTIONS.has(parsedAction) || !/^\d+$/.test(parsedAmountStroops)) {
         return NextResponse.json(
           {
             success: false,
             error: 'INVALID_ESCROW_CHALLENGE_PARAMS',
-            message:
-              'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
+            message: 'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
           },
           { status: 400 }
         );
@@ -112,8 +89,38 @@ export async function POST(req: NextRequest) {
       escrowId = parsedEscrowId;
       escrowAction = parsedAction;
       amountStroops = parsedAmountStroops;
-      nonce = parsedNonce;
-      counterpartyAddress = parsedCounterpartyAddress;
+      nonce = typeof body?.nonce === 'string' && body.nonce.trim() ? body.nonce.trim() : crypto.randomUUID();
+      counterpartyAddress =
+        typeof body?.counterpartyAddress === 'string' ? body.counterpartyAddress.trim() : null;
+    }
+
+    if (purpose === 'PAYMENT') {
+      const parsedAmount = Number(body?.amountPi ?? body?.amount);
+      const parsedMemo = typeof body?.memo === 'string' ? body.memo.trim() : '';
+      const parsedOrderId =
+        typeof body?.orderId === 'string' && body.orderId.trim()
+          ? body.orderId.trim()
+          : `ORD_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || !parsedMemo) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'INVALID_PAYMENT_CHALLENGE_PARAMS',
+            message: 'Positive numeric amountPi and non-empty memo are required for PAYMENT challenges.',
+          },
+          { status: 400 }
+        );
+      }
+
+      paymentAmountPi = parsedAmount;
+      paymentMemo = parsedMemo.slice(0, 120);
+      paymentOrderId = parsedOrderId;
+      escrowId = typeof body?.escrowId === 'string' && body.escrowId.trim() ? body.escrowId.trim() : null;
+      paymentMetadata =
+        body?.metadata && typeof body.metadata === 'object'
+          ? (body.metadata as Record<string, unknown>)
+          : {};
     }
 
     const challengeId = `chl_${crypto.randomBytes(16).toString('hex')}`;
@@ -133,6 +140,10 @@ export async function POST(req: NextRequest) {
         amountStroops,
         nonce,
         counterpartyAddress,
+        paymentAmountPi,
+        paymentMemo,
+        paymentOrderId,
+        paymentMetadata,
       },
     });
 
@@ -147,6 +158,16 @@ export async function POST(req: NextRequest) {
         purpose: record.purpose,
         expiresAt: record.expiresAt.toISOString(),
         qrPayload: scanUrl,
+        payment:
+          record.purpose === 'PAYMENT'
+            ? {
+                orderId: record.paymentOrderId,
+                escrowId: record.escrowId,
+                amountPi: record.paymentAmountPi,
+                memo: record.paymentMemo,
+                metadata: record.paymentMetadata,
+              }
+            : null,
       },
       { status: 201 }
     );
@@ -183,10 +204,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const expiresAtDate = new Date(challenge.expiresAt);
-
-    // Expire stale PENDING challenges automatically
-    if (challenge.status === 'PENDING' && expiresAtDate.getTime() <= Date.now()) {
+    if (challenge.status === 'PENDING' && new Date(challenge.expiresAt).getTime() <= Date.now()) {
       await db.qrAuthChallenge.update({
         where: { id: challenge.id },
         data: { status: 'EXPIRED' },
@@ -197,7 +215,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // If LOGIN challenge was approved by phone, consume it once and bind desktop session cookie
     if (challenge.purpose === 'LOGIN' && challenge.status === 'APPROVED' && challenge.verifiedUid) {
       await db.qrAuthChallenge.update({
         where: { id: challenge.id },
@@ -220,10 +237,10 @@ export async function GET(req: NextRequest) {
 
       res.cookies.set('mesh_session', challenge.verifiedUid, {
         httpOnly: true,
-        secure: getEffectiveProtocol(req) === 'https',
+        secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',
-        maxAge: SESSION_COOKIE_MAX_AGE_SEC,
+        maxAge: 60 * 60 * 24 * 7,
       });
 
       return res;
@@ -236,7 +253,7 @@ export async function GET(req: NextRequest) {
         shortCode: challenge.shortCode,
         purpose: challenge.purpose,
         status: challenge.status,
-        expiresAt: expiresAtDate.toISOString(),
+        expiresAt: challenge.expiresAt,
         escrow:
           challenge.purpose === 'ESCROW_ACTION'
             ? {
@@ -245,6 +262,18 @@ export async function GET(req: NextRequest) {
                 amountStroops: challenge.amountStroops,
                 nonce: challenge.nonce,
                 txHash: challenge.txHash,
+              }
+            : null,
+        payment:
+          challenge.purpose === 'PAYMENT'
+            ? {
+                orderId: challenge.paymentOrderId,
+                escrowId: challenge.escrowId,
+                amountPi: challenge.paymentAmountPi,
+                memo: challenge.paymentMemo,
+                metadata: challenge.paymentMetadata,
+                paymentId: challenge.paymentId ?? null,
+                txid: challenge.txHash ?? null,
               }
             : null,
         pioneer: challenge.verifiedUid

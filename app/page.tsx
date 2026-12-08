@@ -9,7 +9,7 @@ import {
   type NodeStatus,
   type NodeTier,
 } from "@/app/context/AuthContext";
-import { SoloHostQrModal } from "@/components/auth/SoloHostQrModal";
+import { SoloHostQrModal, type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 
 const VALID_TIERS = new Set<NodeTier>([
   "CITIZEN",
@@ -66,10 +66,7 @@ export default function HomePage() {
   }, [deviceChecked, isHydrated, pioneer?.isAuthenticated, pioneer?.uid]);
 
   const handleApproved = useCallback(
-    async (result: {
-      purpose: "LOGIN" | "ESCROW_ACTION";
-      pioneer?: { uid: string; username: string };
-    }) => {
+    async (result: ApprovedChallengeResult) => {
       setQrOpen(false);
       if (result.purpose !== "LOGIN" || !result.pioneer?.uid) return;
 

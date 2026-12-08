@@ -63,6 +63,8 @@ function ScanBridgeContent() {
   const [signingIn, setSigningIn] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [activeChallenge, setActiveChallenge] = useState<any>(null);
+  const [loadingChallenge, setLoadingChallenge] = useState<boolean>(false);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scannerDivId = 'bzr-qr-scanner-viewport';
@@ -121,6 +123,132 @@ function ScanBridgeContent() {
     };
   }, [verifyPiToken]);
 
+  const handlePiPaymentChallenge = useCallback(async (challenge: {
+    challengeId: string;
+    payment?: {
+      amountPi: number;
+      memo: string;
+      orderId?: string | null;
+      escrowId?: string | null;
+      metadata?: Record<string, unknown> | null;
+    } | null;
+  }) => {
+    const spec = challenge?.payment;
+    if (!spec || typeof spec.amountPi !== 'number' || !Number.isFinite(spec.amountPi) || spec.amountPi <= 0) {
+      setErrorMsg('Invalid PAYMENT challenge payload.');
+      return;
+    }
+
+    initPiSdkIfAvailable();
+    const piSdk = typeof window !== 'undefined' ? (window as any)?.Pi : null;
+    if (!piSdk || typeof piSdk.createPayment !== 'function') {
+      setErrorMsg('Pi SDK payment unavailable. Open /scan inside Pi Browser.');
+      return;
+    }
+
+    setErrorMsg('');
+    setSigningIn(true);
+    setStatusMsg('Authenticating Pi Wallet for payment...');
+
+    let approvedOnce = false;
+    let completedOnce = false;
+
+    try {
+      await safePiAuthenticate(['username', 'payments', 'wallet_address'], async (incompletePayment: any) => {
+        if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
+          await fetch('/api/payments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'complete',
+              paymentId: incompletePayment.identifier,
+              txid: incompletePayment.transaction.txid,
+            }),
+          }).catch(() => {});
+        }
+      });
+
+      setStatusMsg(`Opening Pi Wallet for ${spec.amountPi} Pi...`);
+
+      piSdk.createPayment(
+        {
+          amount: spec.amountPi,
+          memo: spec.memo || `SoloHost Order ${spec.orderId || challenge.challengeId}`,
+          metadata: {
+            ...(spec.metadata || {}),
+            challengeId: challenge.challengeId,
+            orderId: spec.orderId ?? null,
+            escrowId: spec.escrowId ?? null,
+          },
+        },
+        {
+          onReadyForServerApproval: async (paymentId: string) => {
+            if (approvedOnce) return;
+            approvedOnce = true;
+            setStatusMsg('Approving payment on SoloHost server...');
+            const res = await fetch('/api/payments', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'approve', paymentId }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data?.success === false) {
+              setErrorMsg(data?.error || 'Payment approval rejected by server.');
+              setSigningIn(false);
+            }
+          },
+          onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+            if (completedOnce) return;
+            completedOnce = true;
+            setStatusMsg('Completing payment & settling SoloHost challenge...');
+            const res = await fetch('/api/payments', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'complete',
+                paymentId,
+                txid,
+                escrowId: spec.escrowId ?? null,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data?.success === false) {
+              setErrorMsg(data?.error || 'Payment completion failed.');
+              setSigningIn(false);
+              return;
+            }
+
+            await fetch('/api/auth/challenge/confirm', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                challengeId: challenge.challengeId,
+                paymentId,
+                txid,
+              }),
+            }).catch(() => {});
+
+            sessionStorage.removeItem('pi_oauth_access_token');
+            setStatusMsg(`Payment completed (txid: ${txid.slice(0, 12)}...).`);
+            setSigningIn(false);
+          },
+          onCancel: () => {
+            setStatusMsg('Pi Wallet payment cancelled.');
+            setSigningIn(false);
+          },
+          onError: (err: any) => {
+            console.error('[SCAN_PAYMENT_ERROR]', err);
+            setErrorMsg(err?.message || 'Pi Wallet payment error.');
+            setSigningIn(false);
+          },
+        }
+      );
+    } catch (err: any) {
+      setStatusMsg('');
+      setErrorMsg(err?.message || 'Failed to initiate Pi Wallet payment.');
+      setSigningIn(false);
+    }
+  }, []);
   const handlePiSignIn = async () => {
     setErrorMsg('');
     setSigningIn(true);
@@ -233,6 +361,43 @@ function ScanBridgeContent() {
     };
   }, [stopScanner]);
 
+  const fetchChallengeDetails = useCallback(async (opts: { id?: string; code?: string }) => {
+    const id = (opts.id || '').trim();
+    const code = (opts.code || '').trim().toUpperCase();
+    if (!id && !code) {
+      setActiveChallenge(null);
+      return null;
+    }
+    setLoadingChallenge(true);
+    try {
+      const qs = id ? `id=${encodeURIComponent(id)}` : `code=${encodeURIComponent(code)}`;
+      const res = await fetch(`/api/auth/challenge?${qs}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setActiveChallenge(null);
+        return null;
+      }
+      setActiveChallenge(data);
+      if (data.challengeId && !id) {
+        setChallengeId(data.challengeId);
+      }
+      return data;
+    } catch {
+      return null;
+    } finally {
+      setLoadingChallenge(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (challengeId.trim()) {
+      void fetchChallengeDetails({ id: challengeId.trim() });
+    } else if (shortCode.trim().length >= 4) {
+      void fetchChallengeDetails({ code: shortCode.trim() });
+    } else {
+      setActiveChallenge(null);
+    }
+  }, [challengeId, shortCode, fetchChallengeDetails]);
   const handleConfirmChallenge = async () => {
     setErrorMsg('');
     if (!accessToken) {
@@ -357,6 +522,36 @@ function ScanBridgeContent() {
           </div>
         </section>
 
+        {loadingChallenge && (
+          <div className="text-xs text-slate-400">Loading challenge details...</div>
+        )}
+
+        {activeChallenge?.purpose === 'PAYMENT' ? (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3.5 space-y-2">
+            <div className="text-xs font-semibold uppercase text-amber-300">Payment Request</div>
+            <div className="text-sm font-bold text-slate-100">
+              {activeChallenge?.payment?.amountPi ?? ''} Pi
+            </div>
+            {activeChallenge?.payment?.memo && (
+              <div className="text-xs text-slate-300">{activeChallenge.payment.memo}</div>
+            )}
+            {activeChallenge?.payment?.orderId && (
+              <div className="text-[11px] font-mono text-slate-400">
+                Order: {activeChallenge.payment.orderId}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={signingIn || submitting}
+              onClick={() => handlePiPaymentChallenge(activeChallenge)}
+              className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+            >
+              {signingIn
+                ? 'Processing Pi Wallet Payment...'
+                : `Pay ${activeChallenge?.payment?.amountPi ?? ''} Pi with Pi Wallet`}
+            </button>
+          </div>
+        ) : (
         <button
           type="button"
           disabled={submitting || !pioneer}
@@ -365,6 +560,7 @@ function ScanBridgeContent() {
         >
           {submitting ? 'Confirming...' : 'Approve on SoloHost'}
         </button>
+        )}
 
         {statusMsg && (
           <div className="rounded-lg border border-emerald-800 bg-emerald-950/60 p-3 text-xs text-emerald-300">

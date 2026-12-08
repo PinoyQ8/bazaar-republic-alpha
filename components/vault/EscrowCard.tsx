@@ -1,11 +1,11 @@
-﻿// Location: components/vault/EscrowCard.tsx
+// Location: components/vault/EscrowCard.tsx
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useBazaarVault } from '@/hooks/useBazaarVault';
 import { EscrowStatus } from '@/types/bazaar-vault';
 import { RefreshCw, Search, QrCode } from 'lucide-react';
-import { SoloHostQrModal, type EscrowChallengeInput } from '@/components/auth/SoloHostQrModal';
+import { SoloHostQrModal, type EscrowChallengeInput, type ApprovedChallengeResult } from '@/components/auth/SoloHostQrModal';
 
 export interface VaultLookupCacheEntry {
   found: boolean;
@@ -187,20 +187,12 @@ export function EscrowCard({
   };
 
   const handleQrEscrowApproved = useCallback(
-    async (result: {
-      purpose: 'LOGIN' | 'ESCROW_ACTION';
-      escrow?: {
-        escrowId: string;
-        action: string;
-        amountStroops: string;
-        txHash?: string | null;
-      } | null;
-    }) => {
+    async (result: ApprovedChallengeResult) => {
       if (result.purpose !== 'ESCROW_ACTION') return;
       setQrChallenge(null);
       setVerifyStatus(
         `Approved via phone (${result.escrow?.action || 'ESCROW'})${
-          result.escrow?.txHash ? ` • tx: ${result.escrow.txHash.slice(0, 12)}...` : ''
+          result.escrow?.txHash ? ` â€¢ tx: ${result.escrow.txHash.slice(0, 12)}...` : ''
         }`
       );
       await handleManualSync(true);
@@ -346,7 +338,7 @@ export function EscrowCard({
                       <span>QR APPROVE & SETTLE</span>
                     </>
                   ) : (
-                    '⚡ VERIFY & AUTO-SETTLE'
+                    'âš¡ VERIFY & AUTO-SETTLE'
                   )}
                 </button>
               )}
