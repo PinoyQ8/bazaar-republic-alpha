@@ -1,173 +1,229 @@
 "use client";
 
-import { useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useState, Suspense } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft, CheckCircle2, ShieldCheck, AlertTriangle } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 
-type RecoveryPhase = 'TRIBUNAL_SELECT' | 'CRYPTOGRAPHIC_CHALLENGE' | 'RESOLUTION';
-type RecoveryVector = 'PIONEER_RECLAIM' | 'HEIR_TRANSFER' | null;
+type RecoveryPhase = "SELECT" | "CONFIRM" | "RESOLUTION";
+type RecoveryVector = "PIONEER_RECLAIM" | "HEIR_TRANSFER" | null;
 
-// --- CORE LOGIC COMPONENT ---
-function TribunalLogic() {
-  const router = useRouter();
+function AccountRecoveryContent() {
+  const { pioneer, accessToken, syncSessionFromServer } = useAuth();
   const searchParams = useSearchParams();
-  
-  // Extract the UID from the URL
-  const citizenUID = searchParams.get('uid');
+  const citizenUID = (searchParams.get("uid") || pioneer?.uid || "").trim();
 
-  // --- STATE MACHINE ---
-  const [phase, setPhase] = useState<RecoveryPhase>('TRIBUNAL_SELECT');
+  const [phase, setPhase] = useState<RecoveryPhase>("SELECT");
   const [vector, setVector] = useState<RecoveryVector>(null);
-  const [entropyInput, setEntropyInput] = useState('');
-  const [authLog, setAuthLog] = useState<string>("Awaiting Vector Selection...");
+  const [confirmedSafe, setConfirmedSafe] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string>(
+    "Choose whether to restore your own paused account or initiate a verified heir transfer review."
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // --- LOGIC GATES ---
   const handleVectorSelect = (selectedVector: RecoveryVector) => {
     setVector(selectedVector);
-    setPhase('CRYPTOGRAPHIC_CHALLENGE');
-    setAuthLog(`Vector: ${selectedVector}. Awaiting 24-Word Genesis Phrase...`);
+    setConfirmedSafe(false);
+    setErrorMessage(null);
+    setPhase("CONFIRM");
   };
 
   const executeVerification = async () => {
-    if (entropyInput.length <= 20) {
-      setAuthLog("ADJUDICATOR ERROR: Cryptographic signature invalid or incomplete.");
+    if (!citizenUID) {
+      setErrorMessage("Sign in with Pi Browser first so your account UID is verified.");
       return;
     }
-
-    if (!citizenUID) {
-      setAuthLog("CRITICAL FAULT: Citizen UID missing from RAM. Cannot target Vault.");
+    if (!confirmedSafe) {
+      setErrorMessage("Confirm the safety check before continuing.");
       return;
     }
 
     setIsProcessing(true);
-    setAuthLog(`Transmitting ${vector} Handshake...`);
+    setErrorMessage(null);
 
     try {
-      const response = await fetch('/api/lift-stasis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      const token = (accessToken || pioneer?.accessToken || "").trim();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const response = await fetch("/api/lift-stasis", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
           citizen_uid: citizenUID,
-          vector: vector 
+          vector,
         }),
       });
 
-      if (response.ok) {
-        setPhase('RESOLUTION');
-        setAuthLog(`HANDSHAKE ACCEPTED. ${vector === 'HEIR_TRANSFER' ? 'Deadman Switch triggered.' : 'Sovereignty restored.'}`);
-      } else {
-        const errorData = await response.json();
-        setAuthLog(`TRIBUNAL REJECTED: ${errorData.message}`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data?.success === false) {
+        throw new Error(data?.message || "Recovery verification failed.");
       }
-    } catch (error) {
-      setAuthLog("NETWORK FAULT: Vault unreachable.");
+
+      await syncSessionFromServer(citizenUID);
+      setStatusMessage(
+        data?.message ||
+          (vector === "HEIR_TRANSFER"
+            ? "Heir transfer review logged against your sealed registry."
+            : "Account safety lock lifted and normal access restored.")
+      );
+      setPhase("RESOLUTION");
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Could not reach recovery service.");
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const returnToMainnet = () => {
-    window.location.href = '/'; 
-  };
-
-  // --- VIEWPORT RENDERING ---
   return (
-    <div className="flex flex-col items-center justify-center w-full min-h-screen bg-gray-950 px-4 py-10 font-mono overflow-x-hidden relative text-white">
-      <div className="w-full max-w-2xl border border-blue-900 bg-black p-8 rounded-xl flex flex-col items-center shadow-[0_0_30px_rgba(30,58,138,0.3)]">
-        
-        {/* Header Dashboard */}
-        <div className="text-center mb-8 w-full border-b border-blue-900 pb-4">
-          <h1 className="font-black tracking-widest uppercase text-3xl text-blue-500 animate-pulse">
-            Tribunal Bridge
-          </h1>
-          <p className="text-gray-400 text-sm mt-2 uppercase tracking-wider">
-            TYPE-2 DEFENSE: SECURE RECOVERY SECTOR
-          </p>
+    <div className="w-full min-w-0 bg-slate-950 text-slate-100 flex flex-col gap-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+      <header className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/academy"
+            aria-label="Back to Academy"
+            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold text-slate-50 truncate">
+              Account Recovery &amp; Unfreeze
+            </h1>
+            <p className="text-[11px] font-mono text-slate-400 truncate">
+              Non-Custodial Session Verification
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <div className="rounded-2xl border border-emerald-800/70 bg-emerald-950/30 p-3.5 text-xs text-emerald-200 flex items-start gap-2.5">
+        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          Bazaar Republic never asks for your 24-word wallet passphrase. Recovery uses your signed Pi Browser session and sealed on-ledger heir records.
+        </p>
+      </div>
+
+      {errorMessage && (
+        <div className="rounded-2xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{errorMessage}</span>
+        </div>
+      )}
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4">
+        <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-300 leading-relaxed">
+          {statusMessage}
         </div>
 
-        {/* MESH Terminal Output */}
-        <div className="w-full bg-gray-900 border border-gray-700 p-4 rounded mb-8 text-xs text-blue-400 font-mono">
-          {">_"} {authLog}
-        </div>
-
-        {/* PHASE 1: TRIBUNAL SELECT */}
-        {phase === 'TRIBUNAL_SELECT' && (
-          <div className="w-full flex flex-col gap-4">
-            <button 
-              onClick={() => handleVectorSelect('PIONEER_RECLAIM')}
-              className="w-full py-4 bg-transparent border-2 border-green-700 text-green-500 hover:bg-green-900/30 font-bold uppercase tracking-widest transition-all"
+        {phase === "SELECT" && (
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleVectorSelect("PIONEER_RECLAIM")}
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-emerald-700/70 bg-emerald-950/50 hover:bg-emerald-900/50 text-emerald-200 font-semibold text-xs transition-colors cursor-pointer"
             >
-              [ Vector Alpha ] Pioneer Reclaim
+              Restore My Account Access (Lift Safety Freeze)
             </button>
-            <button 
-              onClick={() => handleVectorSelect('HEIR_TRANSFER')}
-              className="w-full py-4 bg-transparent border-2 border-purple-700 text-purple-500 hover:bg-purple-900/30 font-bold uppercase tracking-widest transition-all"
+            <button
+              type="button"
+              onClick={() => handleVectorSelect("HEIR_TRANSFER")}
+              className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-cyan-800/70 bg-cyan-950/40 hover:bg-cyan-900/40 text-cyan-200 font-semibold text-xs transition-colors cursor-pointer"
             >
-              [ Vector Beta ] Transfer to Heirs
+              Initiate Sealed Heir Succession Review
             </button>
           </div>
         )}
 
-        {/* PHASE 2: CRYPTOGRAPHIC CHALLENGE */}
-        {phase === 'CRYPTOGRAPHIC_CHALLENGE' && (
-          <div className="w-full flex flex-col gap-4">
-            <p className="text-sm text-gray-400 mb-2">Paste the 24-Word Genesis Phrase to authenticate {vector === 'HEIR_TRANSFER' ? 'the Deadman Switch' : 'ownership'}.</p>
-            <textarea 
-              className="w-full h-32 bg-gray-950 border border-gray-700 text-white p-3 rounded font-mono text-sm focus:outline-none focus:border-blue-500 resize-none"
-              placeholder="word1 word2 word3..."
-              value={entropyInput}
-              onChange={(e) => setEntropyInput(e.target.value)}
-              disabled={isProcessing}
-            />
-            <button 
+        {phase === "CONFIRM" && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-1 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">Target Account</span>
+                <span className="font-mono text-slate-200 truncate">
+                  {citizenUID || "Not signed in"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">Recovery Action</span>
+                <span className="font-mono text-cyan-300">
+                  {vector === "HEIR_TRANSFER" ? "Heir Succession" : "Account Reclaim"}
+                </span>
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmedSafe}
+                onChange={(e) => setConfirmedSafe(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900 accent-emerald-500"
+              />
+              <span>
+                I confirm my Pi Browser session is secure and I want to submit this recovery request to bzr-db.
+              </span>
+            </label>
+
+            <button
+              type="button"
               onClick={executeVerification}
-              disabled={isProcessing}
-              className={`w-full py-4 ${isProcessing ? 'bg-gray-600' : 'bg-blue-900 hover:bg-blue-800'} text-white border border-blue-500 font-bold uppercase tracking-widest rounded transition-all mt-4`}
+              disabled={isProcessing || !confirmedSafe}
+              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
             >
-              {isProcessing ? 'Transmitting...' : 'Execute Handshake'}
+              {isProcessing ? "Verifying Session..." : "Verify & Execute Recovery"}
             </button>
-            <button 
-              onClick={() => setPhase('TRIBUNAL_SELECT')}
+
+            <button
+              type="button"
+              onClick={() => setPhase("SELECT")}
               disabled={isProcessing}
-              className="w-full py-2 bg-transparent text-gray-500 text-xs uppercase hover:text-white mt-2"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300 text-xs font-medium transition-colors cursor-pointer"
             >
-              Abort & Reselect Vector
+              Back to Options
             </button>
           </div>
         )}
 
-        {/* PHASE 3: RESOLUTION */}
-        {phase === 'RESOLUTION' && (
-          <div className="w-full flex flex-col items-center gap-6">
-            <div className="text-green-500 text-center border border-green-800 bg-green-950/30 p-6 rounded w-full">
-              <h2 className="text-2xl font-black uppercase mb-2">Stasis Lifted</h2>
-              <p className="text-sm text-green-400">
-                {vector === 'HEIR_TRANSFER' 
-                  ? "Deadman protocol verified. Assets securely routed to designated heirs." 
-                  : "Ownership verified. Master node access restored to Pioneer."}
+        {phase === "RESOLUTION" && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 p-4 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+              <h2 className="text-sm font-semibold text-emerald-200">
+                Recovery Recorded
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {statusMessage}
               </p>
             </div>
-            <button 
-              onClick={returnToMainnet}
-              className="w-full py-4 bg-black border-2 border-white text-white hover:bg-white hover:text-black font-extrabold uppercase tracking-widest rounded transition-all"
+            <Link
+              href="/dashboard"
+              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
             >
-              Return to E-Network
-            </button>
+              Return to Dashboard
+            </Link>
           </div>
         )}
-
-      </div>
+      </section>
     </div>
   );
 }
 
-// =========================================================================
-// THE MASTER EXPORT (Required by Vercel / Next.js App Router)
-// =========================================================================
 export default function RecoveryPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-black text-white flex items-center justify-center font-mono uppercase tracking-widest text-sm">Loading Tribunal Mesh...</div>}>
-      <TribunalLogic />
+    <Suspense
+      fallback={
+        <div className="w-full py-12 bg-slate-950 text-slate-300 flex items-center justify-center font-mono text-xs">
+          Loading Account Recovery...
+        </div>
+      }
+    >
+      <AccountRecoveryContent />
     </Suspense>
   );
 }

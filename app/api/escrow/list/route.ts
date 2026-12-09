@@ -44,6 +44,14 @@ export async function GET(_req: NextRequest) {
         { $sort: { createdAt: -1, _id: -1 } },
         { $limit: 50 },
         {
+          $lookup: {
+            from: "dispute_records",
+            localField: "escrowId",
+            foreignField: "escrowId",
+            as: "disputeDocs",
+          },
+        },
+        {
           $project: {
             _id: 1,
             escrowId: 1,
@@ -56,6 +64,7 @@ export async function GET(_req: NextRequest) {
             serviceDescription: 1,
             createdAt: 1,
             updatedAt: 1,
+            disputeDocs: 1,
           },
         },
       ],
@@ -63,24 +72,50 @@ export async function GET(_req: NextRequest) {
     }).catch(() => null);
 
     const rawBatch = rawRes?.cursor?.firstBatch || [];
+    const nowMs = Date.now();
 
     const formatted = rawBatch.map((doc: any) => {
       const amountPi = Number(doc.amount || 0);
       const amountMbzr = amountPi * 1000;
       const rawId = extractBsonString(doc._id, "");
+      const consumer = extractBsonString(doc.consumerUid, "usr_pioneer");
+      const provider = extractBsonString(doc.providerId, "usr_provider");
+      const expiresAt = extractBsonDate(doc.timelockExpiresAt);
+      const timelockRemainingSeconds = Math.max(
+        0,
+        Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000)
+      );
+      const dispute = Array.isArray(doc.disputeDocs) ? doc.disputeDocs[0] : null;
 
       return {
         id: rawId,
         escrowId: doc.escrowId || `ESC_${rawId.slice(-6)}`,
-        consumerUid: extractBsonString(doc.consumerUid, "usr_pioneer"),
-        providerId: extractBsonString(doc.providerId, "usr_provider"),
+        consumer,
+        consumerUid: consumer,
+        provider,
+        providerId: provider,
+        amount: amountPi,
         amountPi,
         amountMbzr,
         token: doc.token || "PI",
         status: doc.status || "LOCKED",
-        expiresAt: extractBsonDate(doc.timelockExpiresAt),
+        expiresAt,
+        timelockRemainingSeconds,
         createdAt: extractBsonDate(doc.createdAt),
         serviceDescription: doc.serviceDescription || "E-Network Merchant Escrow Lock",
+        ...(dispute
+          ? {
+              disputeId: extractBsonString(dispute._id, ""),
+              disputeStatus: String(dispute.status || "VOTING"),
+              selectedElders: Array.isArray(dispute.selectedElders)
+                ? dispute.selectedElders
+                : [],
+              votesForConsumer: Number(dispute.votesForConsumer ?? 0),
+              votesForMerchant: Number(dispute.votesForMerchant ?? 0),
+              bondAmount: Number(dispute.bondAmount ?? 0),
+              consumerClaim: typeof dispute.reason === "string" ? dispute.reason : undefined,
+            }
+          : {}),
       };
     });
 

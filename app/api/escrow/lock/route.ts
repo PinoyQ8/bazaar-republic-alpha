@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import prisma from "@/lib/prisma";
+import { authorizeServerSubSection } from "@/app/lib/governance/serverRbac";
 import { 
   bazaarVaultService, 
   SAC_TOKEN_CONTRACT,
@@ -28,8 +29,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const rbac = await authorizeServerSubSection(req, "ESCROW_EXECUTE", body);
+    if (!rbac.ok) {
+      return NextResponse.json(
+        { success: false, error: rbac.error },
+        { status: rbac.httpStatus }
+      );
+    }
+
     const escrowId = sanitizeEscrowId(body.escrowId);
-    const consumerRaw = body.consumerAddress || body.consumerUid || body.consumer;
+    const consumerRaw = body.consumerAddress || body.consumerUid || body.consumer || rbac.ctx.uid;
     const providerRaw = body.providerAddress || body.providerId || body.providerUid || body.provider;
     const rawAmount = body.amount ?? body.amountPi ?? body.piAmount;
     const numericAmount = Number(rawAmount);
@@ -58,7 +82,6 @@ export async function POST(req: NextRequest) {
         : BigInt(timelockHours * 3600);
 
     let secretKey =
-      body.secretKey ||
       process.env.STELLAR_DEPLOYER_SECRET ||
       process.env.STELLAR_VAULT_SEED ||
       process.env.KEEPER_SIGNER_SECRET ||
@@ -81,6 +104,17 @@ export async function POST(req: NextRequest) {
 
     const consumerAddress = StrKey.isValidEd25519PublicKey(consumerRaw) ? consumerRaw : relayerPublicKey;
     const providerAddress = StrKey.isValidEd25519PublicKey(providerRaw) ? providerRaw : relayerPublicKey;
+
+    if (
+      StrKey.isValidEd25519PublicKey(consumerRaw) &&
+      StrKey.isValidEd25519PublicKey(providerRaw) &&
+      consumerRaw.trim() === providerRaw.trim()
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Consumer and provider wallet addresses must be distinct." },
+        { status: 400 }
+      );
+    }
 
     console.log(`[ESCROW-LOCK] Submitting Soroban lock for ${escrowId} on ${BAZAAR_VAULT_CONTRACT_ID}...`);
 
@@ -105,15 +139,23 @@ export async function POST(req: NextRequest) {
     try {
       const db = prisma as any;
       if (db?.escrowLock) {
-        let validProviderId = "65f1a2b3c4d5e6f7a8b9c0d1";
+        let validProviderId: string | undefined;
 
         if (/^[0-9a-fA-F]{24}$/.test(providerRaw)) {
-          validProviderId = providerRaw;
+          const matchedById = await db.serviceProvider?.findUnique({
+            where: { id: providerRaw },
+          }).catch(() => null);
+          if (matchedById?.id) validProviderId = matchedById.id;
         } else if (db.serviceProvider) {
           const matched = await db.serviceProvider.findFirst({
             where: { providerUid: providerRaw },
           }).catch(() => null);
-          if (matched?.id) validProviderId = matched.id;
+          if (matched?.id) {
+            validProviderId = matched.id;
+          } else {
+            const firstProvider = await db.serviceProvider.findFirst().catch(() => null);
+            if (firstProvider?.id) validProviderId = firstProvider.id;
+          }
         }
 
         const distinctPaymentId = `pay_${escrowId.toLowerCase()}_${Date.now()}`;
@@ -126,12 +168,14 @@ export async function POST(req: NextRequest) {
             amount: Number(amountStroops) / 10_000_000,
             timelockExpiresAt: expiresAtDate,
             txid: txHash,
+            sorobanTxHash: txHash,
+            contractId: BAZAAR_VAULT_CONTRACT_ID,
             updatedAt: new Date(),
           },
           create: {
             escrowId,
             consumerUid: consumerRaw,
-            providerId: validProviderId,
+            ...(validProviderId ? { providerId: validProviderId } : {}),
             amount: Number(amountStroops) / 10_000_000,
             token: "PI",
             status: "LOCKED",
@@ -139,6 +183,8 @@ export async function POST(req: NextRequest) {
             paymentId: distinctPaymentId,
             serviceDescription: body.description || "Project Bazaar E-Network Escrow",
             txid: txHash,
+            sorobanTxHash: txHash,
+            contractId: BAZAAR_VAULT_CONTRACT_ID,
           },
         });
       }

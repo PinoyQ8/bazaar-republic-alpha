@@ -4,8 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { computeBoostedTrustScore } from "@/lib/mesh/trustBooster";
 import { normalizeMbzrBalanceFields } from "@/lib/economics/pioneerBalance";
 import { revalidatePath } from "next/cache";
+import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 import {
   getModuleStorageAliases,
+  getPhaseByModuleKey,
   normalizeAcademyModuleId,
   normalizeCompletedModuleList,
   resolveUpgradedTierForProgress,
@@ -154,6 +156,23 @@ export async function commitModuleSignature(
         moduleKey: canonicalModuleKey,
         newTier: resolvedTier,
         completedModules,
+        timestamp: serverTimestamp,
+      };
+    }
+
+    const phaseMeta = getPhaseByModuleKey(canonicalModuleKey);
+    const priorCanonical = normalizeCompletedModuleList(
+      (existingLogs || []).map((row: any) => row?.moduleKey)
+    );
+    if (
+      phaseMeta?.previousModuleKey &&
+      !priorCanonical.includes(phaseMeta.previousModuleKey)
+    ) {
+      return {
+        success: false,
+        message: `PREREQUISITE_REQUIRED: Complete ${phaseMeta.previousModuleKey} before ${canonicalModuleKey}.`,
+        moduleKey: canonicalModuleKey,
+        completedModules: priorCanonical,
         timestamp: serverTimestamp,
       };
     }
@@ -316,6 +335,9 @@ export async function unlockPremiumTier(pioneerId: string) {
       return { success: false, message: "INSUFFICIENT_STAKE_FOR_UPGRADE" };
     }
 
+    const currentTierLevel = normalizeTierLevel(node.tier ?? 1);
+    const shouldUpgradeTier = currentTierLevel < 3;
+
     const updated = await prisma.pioneerNode.updateMany({
       where: {
         id: node.id,
@@ -323,7 +345,7 @@ export async function unlockPremiumTier(pioneerId: string) {
       },
       data: {
         stakedPi: { decrement: TIER_COST },
-        tier: "ACADEMY_CORE" as any,
+        ...(shouldUpgradeTier ? { tier: "ACADEMY_CORE" as any } : {}),
         lastActivityTimestamp: new Date(),
       },
     });

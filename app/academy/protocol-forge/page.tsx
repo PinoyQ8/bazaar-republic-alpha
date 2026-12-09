@@ -36,26 +36,33 @@ export default function ProtocolForgeSector() {
     if (isCompiling || !protocolLogic.trim()) return;
 
     setIsCompiling(true);
-    setTerminalLogs([]); // Clear previous compile
-    addLog(`Initiating logic compile for node: ${pioneer?.username || "GUEST"}...`);
+    setTerminalLogs([]);
+    addLog(`Validating JSON rule draft for ${pioneer?.username || "Pioneer"}...`);
 
     try {
-      // 1. Syntax Check Delay
-      await new Promise(resolve => setTimeout(resolve, 600));
-      JSON.parse(protocolLogic); // Will throw if invalid JSON
-      addLog("🟢 Syntax Adjudicator: JSON structure valid.");
-      
-      // 2. Protocol Validation Delay
-      await new Promise(resolve => setTimeout(resolve, 800));
-      addLog("🟢 MESH-SCAN: Protocol parameters fall within DAO limits.");
-      
-      // 3. Final Signature Delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      addLog("✅ COMPILATION SUCCESS: Logic ready for Mainnet sync.");
+      const parsed = JSON.parse(protocolLogic);
+      addLog("Syntax check passed: valid JSON structure.");
 
-    } catch (error) {
-      addLog("🚨 FATAL: Syntax fracture detected.");
-      addLog("Adjudicator: Ensure strict JSON formatting. Compilation aborted.");
+      const res = await fetch("/api/academy/forge", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(pioneer?.uid ? { "x-mesh-pioneer-uid": pioneer.uid } : {}),
+        },
+        body: JSON.stringify({
+          systemTarget: "MAINNET_BUFFER",
+          clientMerkleRoot: "8B46A60D",
+          rulePayload: parsed,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        addLog(`Sandbox notice (${res.status}): ${data?.error || "Rule validation check returned non-200."}`);
+      } else {
+        addLog(`Sandbox verified: ${data.message || "Parameters within DAO limits."}`);
+      }
+    } catch {
+      addLog("Syntax error: ensure valid JSON formatting before checking rules.");
     } finally {
       setIsCompiling(false);
     }
@@ -64,24 +71,23 @@ export default function ProtocolForgeSector() {
   return (
     <div className="flex flex-col w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <div className="flex flex-col flex-1 w-full space-y-4">
-        
-        {/* Navigation & Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <Link 
-              href="/academy" 
-              className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-purple-400 hover:border-purple-500/50 transition-all"
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/academy"
+              aria-label="Back to Academy"
+              className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
             </Link>
-            <div>
-              <h1 className="font-mono text-xl font-bold text-slate-100 uppercase tracking-tighter">
-                Logic Forge
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-semibold text-slate-50 truncate">
+                Protocol Rule Sandbox
               </h1>
-              <p className="text-[10px] font-mono text-purple-500 tracking-widest uppercase">
-                Protocol Compiler
+              <p className="text-[11px] font-mono text-cyan-400 truncate">
+                JSON Parameter Validator
               </p>
             </div>
           </div>

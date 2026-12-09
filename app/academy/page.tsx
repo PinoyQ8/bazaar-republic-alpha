@@ -36,6 +36,7 @@ import {
   HeartHandshake,
   ShieldCheck,
 } from 'lucide-react';
+import AdvancedProtectionDrawer from '@/components/academy/AdvancedProtectionDrawer';
 
 interface AcademyRemoteProgress {
   tier?: string | null;
@@ -64,7 +65,7 @@ interface SortingEvaluationWithStats extends SortingHatResult {
 }
 
 export default function AcademyPage() {
-  const { pioneer, login, syncSessionFromServer, isHydrated } = useAuth();
+  const { pioneer, login, syncSessionFromServer, isHydrated, accessToken, isFounder } = useAuth();
   const [isUpgrading, setIsUpgrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -793,7 +794,16 @@ export default function AcademyPage() {
         </div>
       </section>
 
-      {/* 4. Community Support Note */}
+      {/* 4. Advanced Account Protection (Collapsed / Hidden by Default) */}
+      <AdvancedProtectionDrawer
+        uid={activeUid}
+        accessToken={accessToken || pioneer?.accessToken || null}
+        walletAddress={pioneer?.publicKey || null}
+        tierLevel={effectiveTierLevel}
+        isFounder={Boolean(isFounder)}
+      />
+
+      {/* 5. Community Support Note */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold flex items-center gap-1.5 text-emerald-300 min-w-0 truncate">

@@ -74,22 +74,127 @@ export async function POST(
       );
     }
 
+    const founderUidEnv = String(process.env.FOUNDER_PI_UID || "").trim();
+    const signerUids = Array.from(
+      new Set(
+        signers
+          .map((s) => String(s?.uid || "").trim())
+          .filter((u) => u.length > 0)
+      )
+    );
+
+    if (signerUids.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CHAMBER_1_UNAUTHORIZED: At least one verified signer UID is required.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const signerNodes = await prisma.pioneerNode.findMany({
+      where: { uid: { in: signerUids } },
+      select: {
+        uid: true,
+        tier: true,
+        assignedChamber: true,
+        status: true,
+        isFrozen: true,
+        isUnderRemoteRescue: true,
+        quarantineStatus: true,
+      },
+    });
+    type SignerNodeRow = (typeof signerNodes)[number];
+    const signerNodeMap = new Map<string, SignerNodeRow>(
+      signerNodes.map((n): [string, SignerNodeRow] => [n.uid, n])
+    );
+
+    const isNodeBlocked = (node: SignerNodeRow | undefined): boolean => {
+      if (!node) return true;
+      const st = String(node.status || "").toUpperCase();
+      const q = String(node.quarantineStatus || "").toUpperCase();
+      return (
+        Boolean(node.isFrozen) ||
+        Boolean(node.isUnderRemoteRescue) ||
+        ["FROZEN", "SUSPENDED", "REVOKED", "QUARANTINED"].includes(st) ||
+        ["FROZEN", "SUSPENDED", "REVOKED", "QUARANTINED"].includes(q)
+      );
+    };
+
+    const verifiedSignerUids: string[] = [];
+
     if (chamber1Mode === "FOUNDER_ACTIVE") {
-      if (!signers.some((s) => s.role === "BAZAAR_FOUNDER")) {
+      for (const uid of signerUids) {
+        const node = signerNodeMap.get(uid);
+        const matchesEnv = Boolean(founderUidEnv && uid === founderUidEnv);
+        if (node && isNodeBlocked(node)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `CHAMBER_1_SANCTIONED: Signer '${uid}' is frozen or quarantined.`,
+            },
+            { status: 403 }
+          );
+        }
+        const isDbFounder = Boolean(
+          node &&
+            (String(node.tier || "").toUpperCase() === "BAZAAR_FOUNDER" ||
+              String(node.assignedChamber || "").toUpperCase() === "FOUNDER")
+        );
+        if (isDbFounder || matchesEnv) {
+          verifiedSignerUids.push(uid);
+        }
+      }
+
+      if (verifiedSignerUids.length === 0) {
         return NextResponse.json(
           {
             success: false,
             error:
-              "CHAMBER_1_UNAUTHORIZED: Active BAZAAR_FOUNDER signature required.",
+              "CHAMBER_1_UNAUTHORIZED: Active verified BAZAAR_FOUNDER signature required in bzr-db.",
           },
           { status: 403 }
         );
       }
     } else if (chamber1Mode === "DESCENDANTS_ACTIVE") {
+      const successionLogs = await prisma.auditLog.findMany({
+        where: {
+          action: { in: ["FOUNDER_SUCCESSION_UPDATE", "HEIR_DECLARATION", "DESCENDANT_REGISTERED"] },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 25,
+      });
+      const authorizedHeirUids = new Set<string>();
+      for (const entry of successionLogs) {
+        try {
+          const parsed = JSON.parse(entry.payload || "{}");
+          if (typeof parsed?.heirUid === "string" && parsed.heirUid.trim()) {
+            authorizedHeirUids.add(parsed.heirUid.trim());
+          }
+          if (Array.isArray(parsed?.descendants)) {
+            for (const d of parsed.descendants) {
+              const dUid = String(d?.uid || d || "").trim();
+              if (dUid) authorizedHeirUids.add(dUid);
+            }
+          }
+        } catch {
+          // Ignore non-JSON audit entries
+        }
+      }
+
       const uniqueDescendants = new Map<string, number>();
       for (const s of signers) {
-        if (s.role === "FOUNDER_DESCENDANT") {
-          uniqueDescendants.set(s.uid, Number(s.weightPct) || 0);
+        const uid = String(s?.uid || "").trim();
+        const node = signerNodeMap.get(uid);
+        if (!uid || !node || isNodeBlocked(node)) continue;
+        const isEligibleDescendant =
+          authorizedHeirUids.has(uid) ||
+          String(node.assignedChamber || "").toUpperCase() === "FOUNDER" ||
+          String(node.tier || "").toUpperCase() === "BAZAAR_FOUNDER";
+        if (isEligibleDescendant) {
+          uniqueDescendants.set(uid, Math.max(0, Math.min(100, Number(s.weightPct) || 0)));
+          verifiedSignerUids.push(uid);
         }
       }
       const descendantWeight = Array.from(uniqueDescendants.values()).reduce(
@@ -100,7 +205,7 @@ export async function POST(
         return NextResponse.json(
           {
             success: false,
-            error: `DESCENDANT_QUORUM_INSUFFICIENT: Signed weight ${descendantWeight}% < 80% required.`,
+            error: `DESCENDANT_QUORUM_INSUFFICIENT: Verified descendant weight ${descendantWeight}% < 80% required.`,
           },
           { status: 403 }
         );
@@ -153,7 +258,7 @@ export async function POST(
           proposalId: id,
           action,
           chamber1Mode,
-          signers: signers.map((s) => s.uid).sort(),
+          signers: verifiedSignerUids.sort(),
           rationale,
           timestamp: now.toISOString(),
         })

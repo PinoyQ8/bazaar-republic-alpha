@@ -167,7 +167,7 @@ export function AcademySortingPanel({ pioneerUid }: AcademySortingPanelProps) {
           </span>
           <Link
             href="/mesh/node"
-            className="inline-flex min-h-[36px] items-center gap-1 text-cyan-300 hover:text-cyan-200 shrink-0 whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-3 text-cyan-300 hover:border-slate-700 hover:text-cyan-200 shrink-0 whitespace-nowrap"
           >
             <Server className="h-3.5 w-3.5 shrink-0" />
             <span>Node Monitor</span>

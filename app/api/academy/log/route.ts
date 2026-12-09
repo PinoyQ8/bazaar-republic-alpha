@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 import {
   getModuleStorageAliases,
+  getPhaseByModuleKey,
   normalizeAcademyModuleId,
   normalizeCompletedModuleList,
   resolveUpgradedTierForProgress,
@@ -80,6 +81,31 @@ export async function POST(req: Request) {
         moduleAliases.includes(String(row?.moduleKey || "")) ||
         normalizeAcademyModuleId(row?.moduleKey) === canonicalModuleKey
     );
+
+    const priorCanonical = normalizeCompletedModuleList(
+      (existingLogs || [])
+        .filter(
+          (row: any) =>
+            String(row?.status || "COMPLETED").toUpperCase() === "COMPLETED"
+        )
+        .map((row: any) => row?.moduleKey)
+    );
+
+    const phaseMeta = getPhaseByModuleKey(canonicalModuleKey);
+    if (
+      !existing &&
+      phaseMeta?.previousModuleKey &&
+      !priorCanonical.includes(phaseMeta.previousModuleKey)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `PREREQUISITE_REQUIRED: Complete ${phaseMeta.previousModuleKey} before ${canonicalModuleKey}.`,
+          completedModules: priorCanonical,
+        },
+        { status: 409 }
+      );
+    }
 
     let log = existing;
     if (!existing) {

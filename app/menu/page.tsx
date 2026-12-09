@@ -10,8 +10,22 @@ const DEV_REGISTRY_FALLBACK_UID =
   "GDNL2PDN23QNUNWDTPVVYDHSGQTPPALHUIW7GOEGQNSSR4QVW2FDB2RZ";
 
 export default function MenuPage() {
-  const { pioneer } = useAuth();
+  const { pioneer, isFounder } = useAuth();
   const [activePanel, setActivePanel] = useState<MenuToolPanel>(null);
+
+  const configuredFounderUid = (
+    process.env.NEXT_PUBLIC_FOUNDER_PI_UID || ""
+  ).trim();
+  const canOpenFounderTool =
+    isFounder ||
+    String(pioneer?.tier || "").toUpperCase() === "BAZAAR_FOUNDER" ||
+    String(pioneer?.role || "").toUpperCase() === "BAZAAR_FOUNDER" ||
+    String(pioneer?.role || "").toUpperCase() === "FOUNDER" ||
+    Boolean(
+      configuredFounderUid &&
+        pioneer?.uid &&
+        pioneer.uid.trim() === configuredFounderUid
+    );
 
   const registryCitizenUid =
     pioneer?.uid ||
@@ -19,28 +33,28 @@ export default function MenuPage() {
     (process.env.NODE_ENV !== "production" ? DEV_REGISTRY_FALLBACK_UID : "");
 
   return (
-    <main className="w-full max-w-[384px] mx-auto pb-24 space-y-4">
+    <main className="w-full max-w-[384px] mx-auto pb-[calc(7.5rem+env(safe-area-inset-bottom))] space-y-4">
       <MenuConsole
         activePanel={activePanel}
         onSelectPanel={setActivePanel}
       />
 
-      {activePanel === "tier-role" && (
+      {activePanel === "tier-role" && canOpenFounderTool && (
         <section
           id="founder-account-tier"
           aria-label="Founder Account Tier & Role"
-          className="w-full min-w-0 space-y-2 rounded-xl border border-amber-800/50 bg-zinc-950/90 p-3 font-mono scroll-mt-4"
+          className="w-full min-w-0 space-y-2 rounded-xl border border-amber-800/60 bg-slate-950 p-3 font-mono scroll-mt-4"
         >
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
-              Founder Account Tier & Role
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+              Founder Account Tier &amp; Role
             </h2>
             <button
               type="button"
               onClick={() => setActivePanel(null)}
-              className="text-[10px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+              className="min-h-[44px] px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
             >
-              HIDE
+              Hide
             </button>
           </div>
           <FounderAccountSettingsCard />
@@ -50,19 +64,19 @@ export default function MenuPage() {
       {activePanel === "deadman" && registryCitizenUid && (
         <section
           id="deadman-registry"
-          aria-label="Deadman Registry"
-          className="w-full min-w-0 space-y-2 rounded-xl border border-purple-800/50 bg-zinc-950/90 p-3 font-mono scroll-mt-4"
+          aria-label="Heir & Inactivity Registry"
+          className="w-full min-w-0 space-y-2 rounded-xl border border-cyan-800/60 bg-slate-950 p-3 font-mono scroll-mt-4"
         >
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-widest text-purple-300">
-              Deadman Registry
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              Heir &amp; Inactivity Registry
             </h2>
             <button
               type="button"
               onClick={() => setActivePanel(null)}
-              className="text-[10px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+              className="min-h-[44px] px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
             >
-              HIDE
+              Hide
             </button>
           </div>
           <HeirRegistryConsole

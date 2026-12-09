@@ -79,12 +79,10 @@ export function evaluatePioneerSortingHat(
     };
   }
 
-  // Tier 5: Genesis / Elder (Modules >= 3, TrustScore >= 85, Stake >= 50 Pi, Genesis Cohort)
+  // Tier 5: Genesis / Elder (All 4 Modules cleared, TrustScore >= 85, Stake >= 50 Pi, or Genesis Cohort)
   if (
-    completedModules >= 3 &&
-    trustScore >= 85 &&
-    stakedPi >= 50 &&
-    Boolean(input.isGenesisCohort)
+    completedModules >= 4 &&
+    ((trustScore >= 85 && stakedPi >= 50) || Boolean(input.isGenesisCohort))
   ) {
     return {
       uid: input.uid,
@@ -93,13 +91,16 @@ export function evaluatePioneerSortingHat(
       tierLabel: "TIER_5_GENESIS",
       assignedRole: "GENESIS_ELDER",
       eligibleForSorting: true,
-      gateReason: "Cleared Modules 01–03, TrustScore >= 85, and Genesis stake floor.",
-      nextStep: "Eligible for Genesis 100 governance and 5-Elder VRF panels.",
+      gateReason: "Cleared Steps 1–4, TrustScore >= 85, and Founding Elder standing.",
+      nextStep: "Eligible for Founding Elder governance and 5-Elder dispute panels.",
     };
   }
 
-  // Tier 4: Guardian / Validator (Modules >= 2, Uptime Shield >= 92%, TrustScore >= 75)
-  if (completedModules >= 2 && uptimeShield >= 92 && trustScore >= 75) {
+  // Tier 4: Guardian / Network Steward (Modules 1-3 cleared, or Modules 1-2 with >= 92% Uptime & TS >= 75)
+  if (
+    completedModules >= 3 ||
+    (completedModules >= 2 && uptimeShield >= 92 && trustScore >= 75)
+  ) {
     return {
       uid: input.uid,
       sortingStatus: "SORTED",
@@ -107,13 +108,13 @@ export function evaluatePioneerSortingHat(
       tierLabel: "TIER_4_GUARDIAN",
       assignedRole: "MESH_VALIDATOR",
       eligibleForSorting: true,
-      gateReason: "Cleared Modules 01–02 with >= 92% Uptime Shield.",
-      nextStep: "Maintain >= 92% Uptime Shield and complete Module 03 for Tier 5 eligibility.",
+      gateReason: "Cleared Steps 1–3 (Escrow & Disputes) or >= 92% Node Uptime Shield.",
+      nextStep: "Finish Step 4 and maintain 85+ Trust Score & 50+ Pi staked for Level 5.",
     };
   }
 
-  // Tier 3: Core / Liquidity (Modules >= 2, TrustScore >= 75, Stake >= 15 Pi)
-  if (completedModules >= 2 && trustScore >= 75 && stakedPi >= 15) {
+  // Tier 3: Core / Builder (Modules 1-2 cleared)
+  if (completedModules >= 2) {
     return {
       uid: input.uid,
       sortingStatus: "SORTED",
@@ -121,13 +122,13 @@ export function evaluatePioneerSortingHat(
       tierLabel: "TIER_3_CORE",
       assignedRole: "DEFI_ARBITRAGEUR",
       eligibleForSorting: true,
-      gateReason: "Cleared Modules 01–02 with TrustScore >= 75 and stake >= 15 Pi.",
-      nextStep: "Participate in vault liquidity/staking or add >= 92% node uptime for Tier 4.",
+      gateReason: "Cleared Steps 1–2 (Security & Swaps) to unlock Builder access.",
+      nextStep: "Complete Step 3 (Safe Escrow & Disputes) to unlock Network Steward tools.",
     };
   }
 
-  // Tier 2: Novice / Builder (Modules >= 1, TrustScore >= 60)
-  if (completedModules >= 1 && trustScore >= 60) {
+  // Tier 2: Novice / Member (Module 1 cleared)
+  if (completedModules >= 1) {
     return {
       uid: input.uid,
       sortingStatus: "SORTED",
@@ -135,8 +136,8 @@ export function evaluatePioneerSortingHat(
       tierLabel: "TIER_2_NOVICE",
       assignedRole: "ECO_DEVELOPER",
       eligibleForSorting: true,
-      gateReason: "Cleared Module 01 with TrustScore >= 60.",
-      nextStep: "Complete Module 02 and build TrustScore/stake to reach Tier 3.",
+      gateReason: "Cleared Step 1 (Security & Sign-In) for Member access.",
+      nextStep: "Complete Step 2 (Community Rules & Swaps) to reach Builder (Level 3).",
     };
   }
 

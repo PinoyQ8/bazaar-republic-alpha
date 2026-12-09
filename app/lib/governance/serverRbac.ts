@@ -14,6 +14,8 @@ import {
 export interface ServerRbacContext {
   uid: string;
   tier: GovernanceTierLevel;
+  rawTier: string;
+  chamber: string;
   role: string;
   status: string;
   isFrozen: boolean;
@@ -44,10 +46,12 @@ function extractUidFromRequest(
   const bodyUid =
     body?.pioneerUid ||
     body?.consumerUid ||
+    body?.initiatorUid ||
     body?.voterUid ||
     body?.elderUid ||
     body?.founderUid ||
     body?.actorUid ||
+    body?.uid ||
     "";
   if (typeof bodyUid === "string" && bodyUid.trim()) {
     return bodyUid.trim();
@@ -63,43 +67,67 @@ function extractUidFromRequest(
   }
 }
 
-export async function resolveServerRbacContext(
-  req: Request,
-  body?: Record<string, unknown> | null
+export async function resolveServerRbacByUid(
+  rawUid: string
 ): Promise<ServerRbacContext | null> {
-  const uid = extractUidFromRequest(req, body);
+  const uid = String(rawUid || "").trim();
   if (!uid) return null;
 
   try {
-    const node = await (prisma as any).pioneerNode?.findFirst?.({
+    const node = await prisma.pioneerNode.findFirst({
       where: {
-        OR: [{ uid }, { publicKey: uid }, { username: uid }],
+        OR: [{ uid }, { walletAddress: uid }, { username: uid }],
+      },
+      select: {
+        uid: true,
+        tier: true,
+        assignedChamber: true,
+        status: true,
+        isFrozen: true,
+        quarantineStatus: true,
+        isUnderRemoteRescue: true,
       },
     });
 
     if (!node) return null;
 
     const rawStatus = String(node.status || "ACTIVE").toUpperCase();
+    const rawQuarantine = String(node.quarantineStatus || "NONE").toUpperCase();
     const isFrozen =
       rawStatus === "FROZEN" ||
       rawStatus === "QUARANTINED" ||
       rawStatus === "SUSPENDED" ||
-      Boolean(node.isFrozen);
+      rawQuarantine === "QUARANTINED" ||
+      rawQuarantine === "REVOKED" ||
+      Boolean(node.isFrozen) ||
+      Boolean(node.isUnderRemoteRescue);
 
-    const roleStr = String(node.role || node.tier || "CITIZEN").trim();
-    const upperRole = roleStr.toUpperCase();
+    const rawTier = String(node.tier || "CITIZEN").trim().toUpperCase();
+    const chamber = String(node.assignedChamber || "CITIZEN")
+      .trim()
+      .toUpperCase();
+    const roleStr = chamber || rawTier || "CITIZEN";
     const hasRole =
-      Boolean(upperRole) && upperRole !== "NONE" && upperRole !== "GUEST";
+      Boolean(rawTier) &&
+      rawTier !== "OBSERVER" &&
+      rawTier !== "NONE" &&
+      rawTier !== "GUEST";
 
-    const tier = normalizeTierLevel(node.tier ?? roleStr ?? 1);
-    const founder = isFounderSubject({
-      role: roleStr,
-      isFounder: Boolean(node.isFounder),
-    });
+    const configuredFounderUid = (process.env.FOUNDER_PI_UID || "").trim();
+    const tier = normalizeTierLevel(rawTier || 1);
+    const founder =
+      Boolean(configuredFounderUid && node.uid === configuredFounderUid) ||
+      isFounderSubject({
+        tier: rawTier,
+        role: chamber,
+        isFounder: rawTier === "BAZAAR_FOUNDER" || chamber === "FOUNDER",
+      });
 
     return {
       uid: String(node.uid || uid),
       tier,
+      rawTier,
+      chamber,
       role: roleStr,
       status: rawStatus,
       isFrozen,
@@ -110,6 +138,15 @@ export async function resolveServerRbacContext(
     console.error("[SERVER_RBAC_LOOKUP_FAULT]:", err);
     return null;
   }
+}
+
+export async function resolveServerRbacContext(
+  req: Request,
+  body?: Record<string, unknown> | null
+): Promise<ServerRbacContext | null> {
+  const uid = extractUidFromRequest(req, body);
+  if (!uid) return null;
+  return resolveServerRbacByUid(uid);
 }
 
 export async function authorizeServerAction(

@@ -3,50 +3,55 @@
 import React, { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { CheckCircle2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { OrderEscrowWidget } from '@/components/vault/OrderEscrowWidget';
 
 function CheckoutSuccessContent() {
+  const { pioneer } = useAuth();
   const searchParams = useSearchParams();
-  const rawOrderId = searchParams.get('orderId')?.trim() || 'TEST_UI_02';
-  const orderId = rawOrderId.replace(/[^a-zA-Z0-9_-]/g, '_') || 'TEST_UI_02';
+  const rawOrderId = searchParams.get('orderId')?.trim() || '';
+  const orderId = rawOrderId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  // Active consumer wallet address (replace dynamically when wallet context is integrated)
-  const consumerWallet =
-    'GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3';
+  const consumerWallet = (pioneer?.publicKey || pioneer?.uid || '').trim();
 
   return (
-    <div className="max-w-xl mx-auto p-6 text-center space-y-6">
-      <div className="space-y-2">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-emerald-950/80 border border-emerald-800/80 text-emerald-400 mb-2">
-          ✓
+    <div className="w-full min-w-0 space-y-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100">
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-center space-y-2">
+        <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-emerald-950/70 border border-emerald-800/70 text-emerald-400">
+          <CheckCircle2 className="w-6 h-6" />
         </div>
-        <h1 className="text-2xl font-bold text-white">
-          Payment Secured in Escrow!
+        <h1 className="text-base sm:text-lg font-semibold text-slate-50">
+          Payment Secured in 48-Hour Escrow
         </h1>
-        <p className="text-sm text-zinc-400">
-          Your payment is locked on-chain in the Bazaar Vault contract until you
-          confirm receipt.
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Your funds stay protected in the Bazaar Escrow Vault until you confirm delivery.
         </p>
       </div>
 
-      <div className="text-left">
-        <OrderEscrowWidget
-          orderId={orderId}
-          consumerAddress={consumerWallet}
-        />
-      </div>
+      {orderId ? (
+        <div className="text-left">
+          <OrderEscrowWidget
+            orderId={orderId}
+            consumerAddress={consumerWallet}
+          />
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-amber-800/70 bg-amber-950/30 p-4 text-xs text-amber-200 text-center">
+          No order ID was supplied in the URL. Open the Escrow Vault to inspect all your active orders.
+        </div>
+      )}
 
-      <div className="pt-4 flex justify-center space-x-4 text-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
         <Link
-          href={`/orders/${encodeURIComponent(orderId)}`}
-          className="font-medium text-purple-400 hover:text-purple-300 hover:underline transition"
+          href="/mesh/escrow"
+          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
         >
-          View Full Order Details →
+          Open Escrow Vault
         </Link>
-        <span className="text-zinc-600">|</span>
         <Link
           href="/dashboard/marketplace"
-          className="font-medium text-zinc-400 hover:text-zinc-200 transition"
+          className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-center transition-colors"
         >
           Back to Marketplace
         </Link>
@@ -59,7 +64,7 @@ export default function CheckoutSuccessPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-zinc-400">
+        <div className="p-8 text-center text-slate-400 text-xs font-mono">
           Loading escrow confirmation...
         </div>
       }

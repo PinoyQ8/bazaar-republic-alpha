@@ -3,21 +3,20 @@
 import React from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { Activity } from "lucide-react";
+import { getLaymanTierMeta } from "@/lib/governance/academyCurriculum";
+import { Activity, ArrowLeft } from "lucide-react";
 
-// 🛡️ CONSTITUTIONAL DATA: SCHEMA v2.3 GOVERNANCE TIERS
 const GOVERNANCE_TIERS = [
-  { tier: "BAZAAR_FOUNDER", weight: "20% + Soft Veto", role: "Constitutional Oversight" },
-  { tier: "MESH_GUARDIAN", weight: "20%", role: "Protocol Development (Staked)" },
-  { tier: "ACADEMY_CORE", weight: "20%", role: "Liquidity Provision & Voting" },
-  { tier: "NOVICE", weight: "20%", role: "E-Network Maintenance" },
-  { tier: "CITIZEN", weight: "20%", role: "Governance Participation (Entry)" },
+  { tier: "BAZAAR_FOUNDER", label: "Founding Council", weight: "20% + 72h Hold", role: "Constitutional Oversight" },
+  { tier: "GENESIS", label: "Founding Elders (Lvl 5)", weight: "20%", role: "5-Elder Review & Stewardship" },
+  { tier: "MESH_GUARDIAN", label: "Network Stewards (Lvl 4)", weight: "20%", role: "Node Uptime & Validation" },
+  { tier: "ACADEMY_CORE", label: "Builders & Sellers (Lvl 2–3)", weight: "20%", role: "Commerce, Staking & Proposals" },
+  { tier: "CITIZEN", label: "Community Members (Lvl 1)", weight: "20%", role: "Everyday Governance Participation" },
 ];
 
 export default function DaoArchitectureModule() {
   const { pioneer, isHydrated } = useAuth();
 
-  // 🛡️ PRE-FLIGHT RENDER BLOCK
   if (isHydrated === false) {
     return (
       <div className="w-full p-4 py-12 bg-slate-950 flex items-center justify-center font-mono">
@@ -30,128 +29,132 @@ export default function DaoArchitectureModule() {
 
   const currentUsername = pioneer?.username || "Pioneer";
   const currentTier = pioneer?.tier || "CITIZEN";
+  const tierMeta = getLaymanTierMeta(currentTier);
   const currentTrustScore = pioneer?.trustScore ?? 0;
   const currentStatus = pioneer?.status || "ACTIVE";
 
   return (
-    <div className="w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] bg-slate-950 text-slate-100 font-mono">
-      
-      {/* 🛡️ MODULE HEADER */}
-      <div className="mb-6 border-b border-zinc-800 pb-4 flex items-center justify-between mt-2">
-        <div>
-          <h2 className="text-emerald-400 font-bold tracking-widest uppercase text-sm">
-            DAO ARCHITECTURE
-          </h2>
-          <p className="text-zinc-500 text-xs mt-1">
-            Status: <span className="text-emerald-500 font-bold">LIVE</span>
-          </p>
+    <div className="w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] bg-slate-950 text-slate-100 space-y-4">
+      <div className="border-b border-slate-800 pb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/academy"
+            aria-label="Back to Academy"
+            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold text-slate-50 truncate">
+              Community Voting Architecture
+            </h1>
+            <p className="text-[11px] font-mono text-slate-400">
+              5 Equal Chambers · 80% Ratification
+            </p>
+          </div>
         </div>
-        <div className="text-[10px] text-zinc-400 border border-zinc-800 px-2 py-1 rounded bg-zinc-900">
-          v28.0.0
-        </div>
+        <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-emerald-300 border border-emerald-800/70 px-2 py-1 rounded-md bg-emerald-950/60">
+          LIVE
+        </span>
       </div>
 
-      {/* LIVE NODE METADATA */}
-      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl mb-6">
-        <h3 className="text-[10px] text-emerald-500/70 uppercase tracking-widest mb-3 flex items-center gap-2">
-          <Activity className="w-3 h-3" /> Live Node Metadata
-        </h3>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-[10px] text-zinc-500 uppercase mb-1">Identity</p>
-            <p className="text-xs font-bold text-zinc-300 truncate">@{currentUsername}</p>
+      {/* Live Account Snapshot */}
+      <section className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+        <h2 className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+          <Activity className="w-3.5 h-3.5 shrink-0" /> Your Governance Standing
+        </h2>
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <p className="text-[10px] font-mono text-slate-400 uppercase mb-0.5">Account</p>
+            <p className="font-mono font-semibold text-slate-100 truncate">@{currentUsername}</p>
           </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 uppercase mb-1">Current Tier</p>
-            <p className="text-xs font-bold text-emerald-400">{currentTier}</p>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <p className="text-[10px] font-mono text-slate-400 uppercase mb-0.5">Current Level</p>
+            <p className="font-mono font-semibold text-emerald-300 truncate">{tierMeta.badgeLabel}</p>
           </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 uppercase mb-1">Trust Score</p>
-            <p className="text-xs font-bold text-cyan-400">{currentTrustScore}/100</p>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <p className="text-[10px] font-mono text-slate-400 uppercase mb-0.5">Trust Score</p>
+            <p className="font-mono font-semibold text-cyan-300 tabular-nums">{currentTrustScore}/100</p>
           </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 uppercase mb-1">Node Status</p>
-            <p className="text-xs font-bold text-emerald-400">{currentStatus}</p>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <p className="text-[10px] font-mono text-slate-400 uppercase mb-0.5">Status</p>
+            <p className="font-mono font-semibold text-emerald-300 truncate">{currentStatus}</p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 5-TIER GOVERNANCE */}
-      <div className="space-y-6">
-        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
-          <h3 className="text-emerald-300 font-bold text-xs tracking-wider uppercase mb-4 border-b border-slate-800 pb-2">
-            Governance Distribution
-          </h3>
-          <div className="space-y-3">
-            {GOVERNANCE_TIERS.map((item, idx) => {
-              const isSelected = currentTier === item.tier;
-
-              return (
-                <div 
-                  key={idx} 
-                  className={`flex justify-between items-center text-xs p-2.5 rounded-xl border transition-colors ${
-                    isSelected 
-                      ? 'bg-emerald-950/50 border-emerald-700' 
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <span className={`font-medium ${isSelected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}`}>
-                    {item.tier}
-                  </span>
-                  <div className="text-right">
-                    <div className={isSelected ? 'text-zinc-100 font-bold' : 'text-zinc-300'}>
-                      {item.weight}
-                    </div>
-                    <div className={isSelected ? 'text-zinc-400 text-[9px]' : 'text-zinc-500 text-[9px]'}>
-                      {item.role}
-                    </div>
+      {/* 5-Chamber Governance */}
+      <section className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+        <h2 className="text-emerald-300 font-mono font-semibold text-xs tracking-wider uppercase border-b border-slate-800 pb-2">
+          5-Chamber Voting Split
+        </h2>
+        <div className="space-y-2">
+          {GOVERNANCE_TIERS.map((item) => {
+            const isSelected = currentTier === item.tier;
+            return (
+              <div
+                key={item.tier}
+                className={`flex justify-between items-center gap-2 text-xs p-3 rounded-xl border transition-colors ${
+                  isSelected
+                    ? "bg-emerald-950/50 border-emerald-700"
+                    : "bg-slate-950 border-slate-800 text-slate-300"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className={`font-semibold truncate ${isSelected ? "text-emerald-300" : "text-slate-100"}`}>
+                    {item.label}
                   </div>
+                  <div className="text-[11px] text-slate-400 truncate">{item.role}</div>
                 </div>
-              );
-            })}
-          </div>
-          <p className="text-[10px] text-zinc-500 mt-4 pt-3 border-t border-zinc-800 leading-relaxed italic">
-            * 80% consensus required for network ratification. Influence validated via Trust Score (TS) + Stake.
-          </p>
+                <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-cyan-300 tabular-nums">
+                  {item.weight}
+                </span>
+              </div>
+            );
+          })}
         </div>
+        <p className="text-xs text-slate-400 pt-2 border-t border-slate-800 leading-relaxed">
+          Every proposal first clears its home group (Stage 1), then needs at least 4 of 5 groups (80%) for global ratification (Stage 2).
+        </p>
+      </section>
 
-        {/* 🛡️ PROTOCOL ANCHORS */}
-        <div className="p-4 bg-zinc-900/50 border border-zinc-800 rounded-lg">
-          <h3 className="text-emerald-300 font-bold text-xs tracking-wider uppercase mb-3 border-b border-zinc-800 pb-2">
-            Protocol Anchors
-          </h3>
-          <div className="space-y-4 text-xs">
-            <div className="border-l-2 border-emerald-500 pl-3">
-              <h4 className="text-zinc-300 font-bold mb-1 uppercase tracking-wider">Uptime Shield</h4>
-              <p className="text-zinc-500 leading-relaxed">
-                90% availability mandated. Voting rights suspended below 85% threshold.
-              </p>
-            </div>
-            <div className="border-l-2 border-amber-500 pl-3">
-              <h4 className="text-zinc-300 font-bold mb-1 uppercase tracking-wider">Immutable Peg</h4>
-              <p className="text-amber-500/80 font-bold mb-1">1 Pi = 1 BZR = 1000 mBZR</p>
-              <p className="text-zinc-500 leading-relaxed">Hard-coded. Non-negotiable.</p>
-            </div>
+      {/* Protocol Anchors */}
+      <section className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
+        <h2 className="text-emerald-300 font-mono font-semibold text-xs tracking-wider uppercase border-b border-slate-800 pb-2">
+          Core Community Rules
+        </h2>
+        <div className="space-y-2.5 text-xs">
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <h3 className="text-slate-100 font-semibold mb-1">Uptime Shield (85% Floor / 90% Target)</h3>
+            <p className="text-slate-400 leading-relaxed">
+              Keep your node online at 90%+ for steady standing. Voting pauses below 85% until healthy again.
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <h3 className="text-slate-100 font-semibold mb-1">Fixed Conversion Rate</h3>
+            <p className="text-amber-300 font-mono font-semibold mb-1">1 Pi = 1 BZR = 1,000 mBZR</p>
+            <p className="text-slate-400 leading-relaxed">
+              Predictable 1:1,000 unit accounting across marketplace and staking flows.
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* PIPELINE NAVIGATION */}
-      <div className="mt-8 flex flex-col gap-3">
+      {/* Navigation */}
+      <div className="flex flex-col gap-2">
         <Link
-          href="/alpha-track"
+          href="/governance"
           className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
         >
-          Open Economic Practice
+          Open Web3 DAO Hub
         </Link>
         <Link
           href="/academy"
-          className="w-full min-h-[44px] py-3 px-4 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
+          className="w-full min-h-[44px] py-3 px-4 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
         >
           Back to Academy
         </Link>
       </div>
-
     </div>
   );
 }

@@ -1,19 +1,38 @@
 // Location: app/actions/academy.ts
 "use server";
 
-import { prisma } from "@/lib/prisma"; // 🛡️ Binds directly to bzr-db Schema v2.7.2 singleton
+import { prisma } from "@/lib/prisma";
+import { normalizeAcademyModuleId } from "@/lib/governance/academyCurriculum";
 
 export async function logAcademyProgress(
   pioneerUid: string,
   moduleLocked: string,
-  action: string
+  status: string = "COMPLETED"
 ) {
   try {
-    const log = await (prisma as any).academyLog.create({
-      data: {
-        pioneerUid,
-        moduleLocked,
-        action,
+    const cleanUid = String(pioneerUid || "").trim();
+    const canonicalKey =
+      normalizeAcademyModuleId(moduleLocked) ||
+      String(moduleLocked || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+
+    if (!cleanUid || !canonicalKey) {
+      return { success: false, error: "Missing pioneerUid or moduleKey." };
+    }
+
+    const log = await prisma.academyLog.upsert({
+      where: {
+        pioneerUid_moduleKey: {
+          pioneerUid: cleanUid,
+          moduleKey: canonicalKey,
+        },
+      },
+      update: {
+        status: String(status || "COMPLETED").toUpperCase(),
+      },
+      create: {
+        pioneerUid: cleanUid,
+        moduleKey: canonicalKey,
+        status: String(status || "COMPLETED").toUpperCase(),
       },
     });
 

@@ -51,26 +51,26 @@ export default async function GovernanceDashboardPage(props: PageProps) {
   const { proposals, activeNodes } = await getGovernanceData();
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 font-mono">
+    <main className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* HEADER SECTION */}
         <header className="border-b border-slate-800 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="text-[10px] text-cyan-400 font-bold uppercase tracking-widest flex items-center gap-2">
-              <Vote className="w-4 h-4" /> BAZAAR REPUBLIC // GOVERNANCE SECTOR
+              <Vote className="w-4 h-4" /> BAZAAR REPUBLIC // WEB3 DAO HUB
             </div>
-            <h1 className="text-2xl font-bold text-slate-100 mt-1">Consensus & Proposals</h1>
+            <h1 className="text-2xl font-bold text-slate-100 mt-1">Consensus &amp; Proposals</h1>
           </div>
           <div className="flex items-center gap-3">
-            <div className="bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg text-xs">
-              <span className="text-slate-500">Active Pioneers:</span>{" "}
+            <div className="bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg text-xs">
+              <span className="text-slate-400">Active Pioneers:</span>{" "}
               <span className="text-emerald-400 font-bold">{activeNodes}</span>
             </div>
             <Link
-              href="/dashboard/proposals/new"
-              className="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg transition"
+              href="/governance"
+              className="min-h-[44px] inline-flex items-center bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl transition-colors"
             >
-              + Create Proposal
+              + Open DAO Voting Hub
             </Link>
           </div>
         </header>
@@ -78,18 +78,22 @@ export default async function GovernanceDashboardPage(props: PageProps) {
         {/* METRICS HUD */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-1">
-            <span className="text-slate-400 uppercase text-[10px]">Active Proposals</span>
+            <span className="text-slate-400 uppercase text-[10px]">Open Proposals</span>
             <div className="text-xl font-bold text-slate-100">
-              {proposals.filter((p: any) => p.status === "ACTIVE").length}
+              {
+                proposals.filter(
+                  (p: any) => p.status === "ACTIVE" || p.status === "GLOBAL_ACTIVE"
+                ).length
+              }
             </div>
           </div>
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-1">
-            <span className="text-slate-400 uppercase text-[10px]">Quorum Threshold</span>
-            <div className="text-xl font-bold text-cyan-400">60% Supermajority</div>
+            <span className="text-slate-400 uppercase text-[10px]">Ratification Rule</span>
+            <div className="text-xl font-bold text-cyan-400">4 / 5 Chambers (80%)</div>
           </div>
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-1">
-            <span className="text-slate-400 uppercase text-[10px]">Elder Council Multivig</span>
-            <div className="text-xl font-bold text-amber-400">3/5 Signatures</div>
+            <span className="text-slate-400 uppercase text-[10px]">Elder Review Panel</span>
+            <div className="text-xl font-bold text-amber-400">3 / 5 Majority</div>
           </div>
         </div>
 
@@ -156,10 +160,10 @@ export default async function GovernanceDashboardPage(props: PageProps) {
                     </div>
 
                     <Link
-                      href={`/dashboard/proposals/${proposal.id}`}
-                      className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg flex items-center gap-1.5 transition shrink-0"
+                      href="/governance"
+                      className="min-h-[44px] text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5 transition-colors shrink-0"
                     >
-                      <span>Review</span>
+                      <span>Vote in Hub</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 import {
   getModuleStorageAliases,
+  getPhaseByModuleKey,
   normalizeAcademyModuleId,
   normalizeCompletedModuleList,
   resolveUpgradedTierForProgress,
@@ -80,6 +81,70 @@ export async function POST(req: Request) {
         (aliases.has(String(row?.moduleKey || "")) ||
           normalizeAcademyModuleId(row?.moduleKey) === targetModuleKey)
     );
+
+    const priorCanonical = normalizeCompletedModuleList(
+      (existingLogs || [])
+        .filter(
+          (row: any) =>
+            String(row?.status || "COMPLETED").toUpperCase() === "COMPLETED"
+        )
+        .map((row: any) => row?.moduleKey)
+    );
+
+    const phaseMeta = getPhaseByModuleKey(targetModuleKey);
+    if (
+      !alreadyLogged &&
+      phaseMeta?.previousModuleKey &&
+      !priorCanonical.includes(phaseMeta.previousModuleKey)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `PREREQUISITE_REQUIRED: Complete ${phaseMeta.previousModuleKey} before ${targetModuleKey}.`,
+          completedModules: priorCanonical,
+        },
+        { status: 409 }
+      );
+    }
+
+    // For MODULE_02, verify live 1 Test-Pi -> 1,000 mBZR -> 1 Test-Pi round-trip in MeshLedger
+    if (!alreadyLogged && targetModuleKey === "MODULE_02" && db.meshLedger?.findFirst) {
+      const [mintTx, redeemTx] = await Promise.all([
+        db.meshLedger
+          .findFirst({
+            where: {
+              toUid: { in: candidateIds },
+              txType: "GENESIS_MINT",
+              status: "CONFIRMED",
+              mbzrAmount: { gte: 1000 },
+            },
+            select: { id: true },
+          })
+          .catch(() => null),
+        db.meshLedger
+          .findFirst({
+            where: {
+              fromUid: { in: candidateIds },
+              txType: "EARLY_REDEEM",
+              status: "CONFIRMED",
+              mbzrAmount: { gte: 1000 },
+            },
+            select: { id: true },
+          })
+          .catch(() => null),
+      ]);
+
+      if (!mintTx || !redeemTx) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "ROUND_TRIP_SWAP_REQUIRED: Complete the 1 Test-Pi → 1,000 mBZR → 1 Test-Pi swap test before clearing Step 2.",
+          },
+          { status: 409 }
+        );
+      }
+    }
 
     if (!alreadyLogged) {
       await db.academyLog.upsert({

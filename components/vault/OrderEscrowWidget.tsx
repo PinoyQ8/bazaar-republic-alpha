@@ -138,63 +138,60 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
   if (isQuerying) {
     return (
-      <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 text-sm animate-pulse flex items-center space-x-3">
-        <div className="w-4 h-4 rounded-full border-2 border-purple-500 border-t-transparent animate-spin" />
-        <span>Querying Pi Testnet Vault ledger for {escrowId}...</span>
+      <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900 text-slate-300 text-xs flex items-center gap-3">
+        <div className="w-4 h-4 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin motion-reduce:animate-none shrink-0" />
+        <span className="font-mono truncate">Checking Escrow Vault for {escrowId}...</span>
       </div>
     );
   }
 
   if (!escrow) {
     return (
-      <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-300 text-sm space-y-2">
-        <p className="font-semibold text-white">No active escrow found</p>
-        <p className="text-xs text-zinc-400 font-mono">Target ID: {escrowId}</p>
-        {errorMessage && <p className="text-xs text-red-400">{errorMessage}</p>}
+      <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900 text-slate-300 text-xs space-y-2.5">
+        <p className="font-semibold text-slate-100">No active escrow found</p>
+        <p className="text-[11px] text-slate-400 font-mono break-all">Escrow ID: {escrowId}</p>
+        {errorMessage && <p className="text-xs text-rose-300">{errorMessage}</p>}
         <button
+          type="button"
           onClick={() => loadState()}
-          className="mt-2 px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded"
+          className="min-h-[44px] w-full px-3 py-2 text-xs font-semibold bg-slate-950 border border-slate-800 hover:border-slate-700 text-cyan-300 rounded-xl transition-colors cursor-pointer"
         >
-          Retry Query
+          Retry Lookup
         </button>
       </div>
     );
   }
 
   return (
-    <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/80 shadow-lg space-y-4 text-white">
-      <div className="flex justify-between items-center">
-        <div>
-          <h3 className="text-base font-semibold text-white">Vault Escrow Status</h3>
-          <p className="text-xs text-zinc-400 font-mono">Contract: CAQM...EGEV</p>
+    <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900 space-y-4 text-slate-100">
+      <div className="flex justify-between items-center gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-slate-50 truncate">Escrow Lock Status</h3>
+          <p className="text-[11px] text-slate-400 font-mono truncate">{escrowId}</p>
         </div>
         <span
-          className={`px-3 py-1 text-xs rounded-full font-bold uppercase tracking-wider ${
+          className={`shrink-0 whitespace-nowrap px-2.5 py-1 text-[10px] font-mono rounded-md font-semibold uppercase border ${
             escrow.status === 'Released'
-              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+              ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
               : escrow.status === 'PendingOnChain'
-                ? 'bg-cyan-950 text-cyan-400 border border-cyan-800'
-                : 'bg-amber-950 text-amber-400 border border-amber-800'
+                ? 'bg-cyan-950/60 text-cyan-300 border-cyan-800/70'
+                : 'bg-amber-950/60 text-amber-300 border-amber-800/70'
           }`}
         >
-          {autoSyncing ? 'Syncing On-Chain...' : escrow.status}
+          {autoSyncing ? 'Syncing...' : escrow.status}
         </span>
       </div>
 
-      <div className="text-xs text-zinc-300 space-y-1.5 bg-zinc-950/60 p-4 rounded-lg border border-zinc-800/80">
-        <div className="flex justify-between">
-          <span className="text-zinc-400">Locked Amount:</span>
-          <span className="font-mono font-medium text-white">
-            {(Number(escrow.amount) / 10_000_000).toFixed(4)} Test-Pi
+      <div className="text-xs text-slate-300 space-y-2 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+        <div className="flex justify-between gap-2">
+          <span className="text-slate-400">Locked Amount</span>
+          <span className="font-mono font-semibold text-amber-300 tabular-nums">
+            {(Number(escrow.amount) / 10_000_000).toFixed(4)} Pi
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-zinc-400">Protocol Version:</span>
-          <span className="font-mono text-zinc-300">{escrow.protocol_version}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-zinc-400">Provider:</span>
-          <span className="font-mono text-zinc-300 truncate max-w-55">
+        <div className="flex justify-between gap-2">
+          <span className="text-slate-400">Seller / Provider</span>
+          <span className="font-mono text-slate-200 truncate max-w-[180px]">
             {escrow.provider}
           </span>
         </div>
@@ -202,37 +199,39 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
       {escrow.status === 'PendingOnChain' && (
         <button
+          type="button"
           onClick={() => handleLockOnChain(false)}
           disabled={actionLoading || autoSyncing}
-          className="w-full py-3 px-4 bg-cyan-600 hover:bg-cyan-500 disabled:bg-zinc-800 text-white font-semibold text-sm rounded-lg transition shadow"
+          className="w-full min-h-[44px] py-2.5 px-4 bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
         >
           {actionLoading || autoSyncing
-            ? 'Auto-Sealing Escrow on Pi Testnet...'
-            : 'Lock Funds On-Chain (Protocol 30)'}
+            ? 'Sealing Escrow On-Chain...'
+            : 'Seal Escrow On-Chain'}
         </button>
       )}
 
       {escrow.status === 'Locked' && (
         <button
+          type="button"
           onClick={handleRelease}
           disabled={actionLoading}
-          className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-500 disabled:bg-zinc-800 text-white font-medium text-sm rounded-lg transition shadow"
+          className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
         >
           {actionLoading
-            ? 'Releasing on Pi Testnet...'
+            ? 'Releasing Funds...'
             : 'Confirm Delivery & Release Funds'}
         </button>
       )}
 
       {txHash && (
-        <div className="p-3 bg-emerald-950/40 border border-emerald-800/60 rounded-lg">
-          <p className="text-xs text-emerald-400 break-all font-mono">
+        <div className="p-3 bg-emerald-950/40 border border-emerald-800/70 rounded-xl">
+          <p className="text-[11px] text-emerald-300 break-all font-mono">
             Tx Confirmed: {txHash}
           </p>
         </div>
       )}
 
-      {errorMessage && <p className="text-xs text-red-400">{errorMessage}</p>}
+      {errorMessage && <p className="text-xs text-rose-300 break-words">{errorMessage}</p>}
     </div>
   );
 };

@@ -28,7 +28,7 @@ export interface EscrowCardProps {
 }
 
 export function EscrowCard({
-  initialEscrowId = 'MBZR_ESCROW_CANARY_01',
+  initialEscrowId = '',
   defaultTokenContract = process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT ||
     'CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ',
   cachedVault,
@@ -242,14 +242,14 @@ export function EscrowCard({
             type="text"
             value={escrowId}
             onChange={(e) => setEscrowId(e.target.value)}
-            placeholder="Escrow ID (e.g. MBZR_ESCROW_CANARY_01)"
-            className="w-full min-w-0 min-h-[42px] bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
+            placeholder="Enter Escrow ID..."
+            className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
           />
         </div>
         <button
           type="submit"
           disabled={loading || verifying}
-          className="shrink-0 whitespace-nowrap min-h-[42px] px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="shrink-0 whitespace-nowrap min-h-[44px] px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <RefreshCw size={13} className="animate-spin motion-reduce:animate-none" />
@@ -342,10 +342,10 @@ export function EscrowCard({
                   ) : requireQrApproval ? (
                     <>
                       <QrCode size={14} className="shrink-0" />
-                      <span>QR APPROVE & SETTLE</span>
+                      <span>QR APPROVE & RELEASE</span>
                     </>
                   ) : (
-                    <span>VERIFY & AUTO-SETTLE</span>
+                    <span>RELEASE & SETTLE</span>
                   )}
                 </button>
               )}
@@ -357,9 +357,9 @@ export function EscrowCard({
                     requireQrApproval ? openEscrowQr('DISPUTE') : void disputeEscrow(escrowId)
                   }
                   disabled={loading || verifying}
-                  className="w-full min-h-[42px] px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                  className="w-full min-h-[44px] px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                 >
-                  RAISE DISPUTE
+                  OPEN DISPUTE
                 </button>
 
                 <button
@@ -368,13 +368,13 @@ export function EscrowCard({
                     requireQrApproval ? openEscrowQr('REFUND') : void refundFunds(escrowId)
                   }
                   disabled={loading || verifying || !isExpired}
-                  className={`w-full min-h-[42px] px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
+                  className={`w-full min-h-[44px] px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
                     isExpired
                       ? 'bg-cyan-950/50 hover:bg-cyan-900/50 text-cyan-200 border-cyan-800/70 cursor-pointer'
                       : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
                   }`}
                 >
-                  CLAWBACK
+                  REQUEST 48H REFUND
                 </button>
               </div>
             </div>

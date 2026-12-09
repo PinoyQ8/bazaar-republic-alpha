@@ -8,9 +8,11 @@ import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield } from 'luci
 
 const DRAWER_LINKS = [
   { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
-  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & disputes', accent: 'text-cyan-300' },
+  { href: '/dashboard/marketplace', label: 'Community Marketplace', description: 'Browse listings & protected trades', accent: 'text-cyan-300' },
+  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & 5-Elder disputes', accent: 'text-cyan-300' },
   { href: '/academy', label: 'Pioneer Academy', description: '4-step guide & level upgrades', accent: 'text-emerald-300' },
-  { href: '/council', label: 'Community Votes', description: 'Proposals & group decisions', accent: 'text-cyan-300' },
+  { href: '/governance', label: 'Web3 DAO Hub', description: 'Proposals, 5-chamber votes & rulings', accent: 'text-cyan-300' },
+  { href: '/menu', label: 'Menu & Services', description: 'Services, account status & settings', accent: 'text-slate-200' },
 ] as const;
 
 export default function MeshMobileNav() {

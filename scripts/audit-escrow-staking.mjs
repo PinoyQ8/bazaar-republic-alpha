@@ -11,7 +11,12 @@ const CANDIDATE_FILES = [
   "lib/pi/settlementHook.ts",
   "app/utils/mesh-tx.ts",
   "app/api/vault/route.ts",
+  "app/api/escrow/lock/route.ts",
+  "app/api/escrow/release/route.ts",
+  "app/api/escrow/refund/route.ts",
+  "app/api/escrow/dispute/route.ts",
   "app/api/escrow/dispute/resolve/route.ts",
+  "app/api/mesh/escrow/refund/route.ts",
 ];
 
 // Client transport wrappers that delegate state & sanction enforcement to backend routes / UI callers
@@ -30,10 +35,17 @@ const STATE_GUARD_PATTERNS = [
   /\bSUSPENDED\b/,
   /\bLOCKED\b/,
   /\bDISPUTED\b/,
+  /\bauthorizeServerSubSection\b/,
 ];
 
 function hasEscrowStateGuard(source) {
   return STATE_GUARD_PATTERNS.some((pattern) => pattern.test(source));
+}
+
+function acceptsBodySecretKey(relPath, source) {
+  if (!relPath.startsWith("app/api/escrow/")) return false;
+  return /body\.secretKey\b|const\s*\{[^}]*\bsecretKey\b[^}]*\}\s*=\s*body\b/.test(source) &&
+    !/secretKey.*forbidden|Supplying raw secretKey/i.test(source);
 }
 
 function runAudit() {
@@ -55,6 +67,17 @@ function runAudit() {
         rule: "ESCROW_STATE_GUARD",
         message:
           "Confirm escrow/account status and sanctions/freeze flags are enforced before settlement or release.",
+      });
+    }
+
+    if (acceptsBodySecretKey(relPath, content)) {
+      findings.push({
+        severity: "HIGH",
+        file: relPath,
+        line: 1,
+        rule: "BODY_SECRET_KEY_ACCEPTED",
+        message:
+          "Escrow API route must reject raw secretKey fields from HTTP request bodies and use server env signers only.",
       });
     }
   }

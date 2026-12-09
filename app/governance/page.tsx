@@ -74,30 +74,36 @@ export default async function GovernancePage(props: GovernancePageProps) {
   const queryTier =
     typeof resolvedSearch.tier === "string" ? resolvedSearch.tier : undefined;
 
+  const founderUidEnv = String(process.env.FOUNDER_PI_UID || "").trim();
   let resolvedTier = normalizeTierLevel(queryTier ?? 1);
-  let isFounder = queryUid.toLowerCase().includes("founder");
+  let isFounder = Boolean(founderUidEnv && queryUid && queryUid === founderUidEnv);
   let isFrozen = false;
 
   if (queryUid) {
-    const pioneer = await (prisma as any).pioneerNode
-      ?.findUnique?.({ where: { uid: queryUid } })
+    const pioneer = await prisma.pioneerNode
+      .findUnique({ where: { uid: queryUid } })
       .catch(() => null);
     if (pioneer) {
       resolvedTier = normalizeTierLevel(queryTier ?? pioneer.tier ?? 1);
+      const tierUpper = String(pioneer.tier || "").toUpperCase();
+      const chamberUpper = String(pioneer.assignedChamber || "").toUpperCase();
       isFounder =
         isFounder ||
-        String(pioneer.tier || "").toUpperCase() === "BAZAAR_FOUNDER" ||
-        String(pioneer.role || "").toUpperCase().includes("FOUNDER");
-      isFrozen = ["FROZEN", "QUARANTINED", "SUSPENDED"].includes(
-        String(pioneer.status || "").toUpperCase()
-      );
+        tierUpper === "BAZAAR_FOUNDER" ||
+        chamberUpper === "FOUNDER";
+      isFrozen =
+        Boolean(pioneer.isFrozen) ||
+        Boolean(pioneer.isUnderRemoteRescue) ||
+        ["FROZEN", "QUARANTINED", "SUSPENDED"].includes(
+          String(pioneer.status || "").toUpperCase()
+        );
     }
   }
 
   const { proposals, activePioneers } = await fetchGovernanceState();
 
   return (
-    <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4">
+    <div className="w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100 flex flex-col gap-4">
       <header className="border-b border-slate-800 pb-3 flex justify-between items-center gap-2">
         <div className="min-w-0">
           <div className="font-mono text-[10px] text-cyan-300 font-semibold uppercase tracking-widest flex items-center gap-1.5">

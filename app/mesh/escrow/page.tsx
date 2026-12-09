@@ -229,20 +229,7 @@ export default function MeshEscrowPage() {
         if (data.escrows && Array.isArray(data.escrows) && data.escrows.length > 0) {
           setVaults(data.escrows);
         } else {
-          setVaults([
-            {
-              id: 'MBZR_ESCROW_CANARY_01',
-              escrowId: 'MBZR_ESCROW_CANARY_01',
-              provider: 'GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3',
-              consumer: pioneer?.uid || 'pioneer_session',
-              amount: 50.0,
-              token: 'PI',
-              status: 'LOCKED',
-              timelockRemainingSeconds: 172800,
-              serviceDescription: 'E-Network DePIN Node Provisioning',
-              createdAt: new Date().toISOString(),
-            },
-          ]);
+          setVaults([]);
         }
       } catch (err: any) {
         setFetchError(err?.message || 'Ledger synchronization failure.');
@@ -381,12 +368,12 @@ export default function MeshEscrowPage() {
 
   return (
     <PioneerAuthGate>
-      <div className="w-full min-w-0 space-y-4 text-slate-100">
+      <div className="w-full min-w-0 space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100">
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <Link
             href="/mesh"
-            className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
+            className="shrink-0 whitespace-nowrap min-h-[44px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
           >
             <ArrowLeft size={15} className="shrink-0" />
             <span>Hub</span>
@@ -462,7 +449,7 @@ export default function MeshEscrowPage() {
               disabled={loading}
               aria-label="Refresh ledger and vault lookups"
               title="Refresh ledger and vault lookups"
-              className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
+              className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 size={14}
@@ -481,7 +468,7 @@ export default function MeshEscrowPage() {
               role="tab"
               aria-selected={activeTab === 'vaults'}
               onClick={() => setActiveTab('vaults')}
-              className={`min-h-[42px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'vaults'
                   ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
                   : 'border border-transparent text-slate-400 hover:text-slate-100'
@@ -506,7 +493,7 @@ export default function MeshEscrowPage() {
                   ? 'Lock a new escrow vault'
                   : executeAccess.reason
               }
-              className={`min-h-[42px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'create'
                   ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
                   : executeAccess.allowed
@@ -537,7 +524,7 @@ export default function MeshEscrowPage() {
                       type="button"
                       onClick={() => setStatusFilter(st)}
                       aria-pressed={statusFilter === st}
-                      className={`shrink-0 whitespace-nowrap min-h-[32px] px-2.5 py-1 rounded-lg border font-mono text-[10px] transition-colors duration-150 cursor-pointer ${
+                      className={`shrink-0 whitespace-nowrap min-h-[44px] px-3 py-1.5 rounded-lg border font-mono text-[11px] transition-colors duration-150 cursor-pointer ${
                         statusFilter === st
                           ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -558,8 +545,8 @@ export default function MeshEscrowPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by ID (e.g. VAULT_CD6_01) or address..."
-                  className="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
+                  placeholder="Filter by escrow ID or address..."
+                  className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
                 />
               </div>
             </div>
@@ -574,14 +561,20 @@ export default function MeshEscrowPage() {
             {filteredVaults.length === 0 ? (
               <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl text-xs text-slate-400 text-center space-y-2.5">
                 <p>
-                  No vaults match <strong className="text-slate-200 font-mono">{statusFilter}</strong>
-                  {searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}.
+                  {vaults.length === 0
+                    ? 'No escrow vaults found in the live ledger yet. Create a new escrow lock or place an order in the Marketplace.'
+                    : (
+                      <>
+                        No vaults match <strong className="text-slate-200 font-mono">{statusFilter}</strong>
+                        {searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}.
+                      </>
+                    )}
                 </p>
-                {statusFilter !== 'ALL' && (
+                {statusFilter !== 'ALL' && vaults.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setStatusFilter('ALL')}
-                    className="shrink-0 whitespace-nowrap min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[11px] text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
+                    className="shrink-0 whitespace-nowrap min-h-[44px] px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
                   >
                     Show All ({vaults.length})
                   </button>
@@ -698,7 +691,7 @@ export default function MeshEscrowPage() {
                     disabled={!executeAccess.allowed || isCreating}
                     onClick={() => setTimelockHours(hrs)}
                     aria-pressed={timelockHours === hrs}
-                    className={`min-h-[42px] rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-[44px] rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                       timelockHours === hrs
                         ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -815,9 +808,7 @@ export default function MeshEscrowPage() {
               serviceDescription: selectedDisputeVault.serviceDescription,
               consumerClaim:
                 selectedDisputeVault.consumerClaim || 'SLA verification failed.',
-              zkProofHash:
-                selectedDisputeVault.zkProofHash ||
-                '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
+              zkProofHash: selectedDisputeVault.zkProofHash || undefined,
               votesForConsumer: Number(selectedDisputeVault.votesForConsumer ?? 0),
               votesForMerchant: Number(selectedDisputeVault.votesForMerchant ?? 0),
               quorumTotal: 5,

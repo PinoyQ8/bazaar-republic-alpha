@@ -2,239 +2,134 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck, Server, Terminal, Lock, Box, Activity } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ShieldCheck, Server, Terminal, Lock, Box, Activity } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 
 export default function RemoteAccessManual() {
+  const { pioneer, isFounder } = useAuth();
+  const tierLevel = normalizeTierLevel(pioneer?.tier ?? 1);
+  const canViewManual = isFounder || tierLevel >= 4;
+
   return (
-    <div className="w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono text-slate-300">
-      <div className="w-full space-y-8">
-        
-        {/* HEADER */}
-        <div className="border-b border-blue-900/50 pb-6">
-          <h1 className="text-2xl font-bold text-blue-400 mb-2 flex items-center gap-3">
-            <Server className="w-8 h-8" />
-            Project Bazaar DAO: Remote Access & SoloHost Manual
-          </h1>
-          <p className="text-slate-500 text-sm">
-            Protocol Version: 26.1 | Target Node: X570 Workstation (Port 31401)
-          </p>
+    <div className="w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-300 space-y-5">
+      <header className="border-b border-slate-800 pb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/academy"
+            aria-label="Back to Academy"
+            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold text-slate-50 flex items-center gap-1.5 truncate">
+              <Server className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span className="truncate">SoloHost &amp; Remote Relay Manual</span>
+            </h1>
+            <p className="text-[11px] font-mono text-slate-400 truncate">
+              Network Steward (Level 4+) Reference
+            </p>
+          </div>
         </div>
+        <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-300">
+          Lvl 4+
+        </span>
+      </header>
 
-        {/* SECTION 1: TOPOLOGY */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-emerald-400 flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5" /> 1. System Topology
-          </h2>
-          <p className="text-sm leading-relaxed text-slate-400">
-            The Bazaar Custom Remote Access Bridge enables secure, off-grid RPC transport between mobile nodes and the local X570 workstation. It bypasses all third-party tunnel dependencies.
+      {!canViewManual ? (
+        <section className="rounded-2xl border border-amber-800/70 bg-amber-950/30 p-4 space-y-3 text-xs text-amber-200">
+          <div className="flex items-center gap-2 font-semibold text-amber-300">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>Network Steward (Level 4+) Clearance Required</span>
+          </div>
+          <p className="text-slate-300 leading-relaxed">
+            Complete Steps 1–3 in Pioneer Academy to unlock Network Steward infrastructure manuals and SoloHost relay configuration.
           </p>
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg text-xs text-blue-300 overflow-x-auto">
-            <pre>{`[ S23 Ultra / Pi Browser ] 
-            │
-            ▼ (POST /api/tunnel with x-bazaar-node-key)
- [ Vercel Edge Relay (/api/tunnel) ]
-            │
-            ▼ (Buffered Task Queue)
-[ X570 Workstation Daemon (npm run tunnel) ]
-            │
-      ┌─────┴────────────────┐
-      ▼                      ▼
+          <Link
+            href="/academy"
+            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+          >
+            Return to Academy Path
+          </Link>
+        </section>
+      ) : (
+        <div className="w-full space-y-6 font-mono">
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-emerald-400 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0" /> 1. System Topology
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-400 font-sans">
+              The Bazaar Remote Access Bridge enables encrypted RPC transport between mobile clients and your local SoloHost workstation without exposing open inbound ports.
+            </p>
+            <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-xl text-[11px] text-cyan-300 overflow-x-auto">
+              <pre>{`[ Mobile / Pi Browser ]
+          |
+          v (POST /api/tunnel with x-bazaar-node-key)
+ [ Cloud Edge Relay (/api/tunnel) ]
+          |
+          v (Buffered Task Queue)
+[ Local Workstation Daemon (npm run tunnel) ]
+          |
+    +-----+----------------+
+    v                      v
 [ SoloHost Local RPC ]   [ Pi Testnet / Horizon ]
-  (Port 31401 / P26.1)    (api.testnet.minepi.com)`}</pre>
-          </div>
-        </section>
-
-        {/* SECTION 2: EDGE RELAY */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
-            <Terminal className="w-5 h-5" /> 2. Cloud Edge Relay Endpoint (Vercel)
-          </h2>
-          <p className="text-sm text-slate-400">
-            Location: <code className="text-amber-200">app/api/tunnel/route.ts</code>
-          </p>
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg overflow-x-auto text-xs text-slate-300">
-            <pre>{`import { NextResponse } from 'next/server';
-
-let pendingRequest: any = null;
-let pendingResponse: any = null;
-
-const NODE_SECRET_KEY = process.env.PI_API_KEY || "MESH_VAULT_KEY_ALPHA";
-
-export async function POST(request: Request) {
-  try {
-    // SECURITY SHIELD: Authorize request key
-    const authHeader = request.headers.get('x-bazaar-node-key');
-    if (authHeader !== NODE_SECRET_KEY) {
-      return NextResponse.json({ error: 'MESH REJECT: Unauthorized.' }, { status: 401 });
-    }
-
-    const body = await request.json();
-
-    if (body.type === 'AGENT_REGISTER') {
-      return NextResponse.json({
-        status: 'CONNECTED',
-        hasPendingWork: !!pendingRequest,
-        work: pendingRequest,
-      });
-    }
-
-    if (body.type === 'AGENT_FULFILL') {
-      pendingResponse = body.payload;
-      pendingRequest = null;
-      return NextResponse.json({ status: 'ACCEPTED' });
-    }
-
-    pendingRequest = {
-      id: \`req_\${Date.now()}\`,
-      targetHost: body.targetHost || 'solohost',
-      endpoint: body.endpoint,
-      method: body.method || 'GET',
-      payload: body.payload,
-      timestamp: Date.now(),
-    };
-
-    const timeout = Date.now() + 3000;
-    while (Date.now() < timeout) {
-      if (pendingResponse) {
-        const res = pendingResponse;
-        pendingResponse = null;
-        return NextResponse.json(res);
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-
-    return NextResponse.json({ error: 'TUNNEL TIMEOUT' }, { status: 504 });
-  } catch (error) {
-    return NextResponse.json({ error: String(error) }, { status: 500 });
-  }
-}`}</pre>
-          </div>
-        </section>
-
-        {/* SECTION 3: LOCAL AGENT */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-blue-400 flex items-center gap-2">
-            <Terminal className="w-5 h-5" /> 3. Hardened Local Agent Daemon (X570)
-          </h2>
-          <p className="text-sm text-slate-400">
-            Location: <code className="text-blue-200">lib/tunnel-agent.ts</code>
-          </p>
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg overflow-x-auto text-xs text-slate-300">
-            <pre>{`const CLOUD_RELAY_URL = 'https://mesh-academy-alpha.vercel.app/api/tunnel';
-const LOCAL_SOLOHOST_RPC = 'http://localhost:31401';
-const PI_TESTNET_RPC = 'https://api.testnet.minepi.com';
-const NODE_SECRET_KEY = process.env.PI_API_KEY || "MESH_VAULT_KEY_ALPHA";
-
-async function startTunnelAgent() {
-  console.log(\`[BAZAAR TUNNEL] X570 Local Agent online.\`);
-  let pollCounter = 0;
-
-  while (true) {
-    try {
-      pollCounter++;
-      
-      const pollRes = await fetch(CLOUD_RELAY_URL, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-bazaar-node-key': NODE_SECRET_KEY,
-          'User-Agent': 'Bazaar-X570-Node-Agent/26.1',
-          'Connection': 'keep-alive'
-        },
-        body: JSON.stringify({ type: 'AGENT_REGISTER' }),
-      });
-
-      if (pollRes.ok) {
-        const data: any = await pollRes.json();
-        if (data.hasPendingWork && data.work) {
-          const { work } = data;
-          const targetUrl = work.targetHost === 'solohost' ? LOCAL_SOLOHOST_RPC : PI_TESTNET_RPC;
-          let resultPayload = null;
-
-          try {
-            const localRpcRes = await fetch(\`\${targetUrl}\${work.endpoint || ''}\`, {
-              method: work.method || 'GET',
-              headers: { 'Content-Type': 'application/json' },
-            });
-            resultPayload = await localRpcRes.json();
-          } catch (rpcErr) {
-            resultPayload = { status: 'LOCAL_OFFLINE', details: String(rpcErr) };
-          }
-
-          await fetch(CLOUD_RELAY_URL, {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'x-bazaar-node-key': NODE_SECRET_KEY
-            },
-            body: JSON.stringify({ type: 'AGENT_FULFILL', payload: resultPayload }),
-          });
-        }
-      }
-    } catch (err: any) {
-      // Ignore socket resets, loop continues
-    }
-    await new Promise((r) => setTimeout(r, 750));
-  }
-}
-startTunnelAgent();`}</pre>
-          </div>
-        </section>
-
-        {/* SECTION 4: SECURITY */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-red-400 flex items-center gap-2">
-            <Lock className="w-5 h-5" /> 4. Security & Hardening Protocol
-          </h2>
-          <div className="grid grid-cols-1 gap-4 text-sm">
-            <div className="p-4 border border-red-900/30 bg-red-950/10 rounded">
-              <strong className="text-red-400 block mb-1">Threat: Unauthenticated SSRF</strong>
-              <span className="text-slate-400">External callers invoking /api/tunnel to proxy arbitrary requests into localhost:31401.</span>
-              <div className="mt-2 text-emerald-400">Mitigation: Strict enforcement of x-bazaar-node-key header on all relay endpoints.</div>
+  (Port 31401)            (api.testnet.minepi.com)`}</pre>
             </div>
-            <div className="p-4 border border-red-900/30 bg-red-950/10 rounded">
-              <strong className="text-red-400 block mb-1">Threat: Buffer Exhaustion</strong>
-              <span className="text-slate-400">Rapid polling causing Windows TCP port exhaustion or Vercel rate-limiting.</span>
-              <div className="mt-2 text-emerald-400">Mitigation: 750ms loop interval, keep-alive HTTP headers, and silent heartbeat ticks.</div>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        {/* SECTION 5: SOLOHOST CONFIG */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-indigo-400 flex items-center gap-2">
-            <Box className="w-5 h-5" /> 5. SoloHost Container Initialization (P26.1)
-          </h2>
-          <p className="text-sm text-slate-400">
-            The X570 tunnel agent routes local traffic directly to the Pi Network <code>testnet2</code> Docker container. Ensure Docker Desktop is active on the workstation before initiating the sync bridge.
-          </p>
-          <div className="grid grid-cols-1 gap-4 text-sm">
-            <div className="p-4 border border-slate-800 bg-slate-900 rounded">
-              <strong className="text-indigo-400 mb-2 flex items-center gap-2">
-                <Activity className="w-4 h-4" /> Container Launch & Validation
-              </strong>
-              <p className="text-slate-400 mb-3 text-xs leading-relaxed">
-                The SoloHost relies on <code>config_options.yml</code> to define the environment variables required for the E-Network ledger. Upon installation via the Pi Desktop SoloHost packaging, these variables are injected into the container's <code>.env</code> file.
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+              <Terminal className="w-4 h-4 shrink-0" /> 2. Environment Configuration
+            </h2>
+            <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-xl text-xs text-slate-300 space-y-2">
+              <p className="font-sans text-slate-400">
+                Always configure <code className="text-amber-300 font-mono">PI_API_KEY</code> (or a dedicated relay secret) via environment variables—never hardcode fallback secrets in source files.
               </p>
-              <div className="bg-slate-950 p-3 rounded border border-slate-800 text-xs text-emerald-300 font-mono">
-                {`# Verify container status on X570
-docker ps | findstr testnet2
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] text-emerald-300 overflow-x-auto">
+                <pre>{`# Start local SoloHost tunnel daemon
+npm run tunnel
 
-# Verify Port 31401 RPC health check
-curl http://localhost:31401/
-
-# Expected Output:
-# {
-#   "core_version": "core-20.0.0",
-#   "network_passphrase": "Pi Testnet",
-#   "protocol_version": 20
-# }`}
+# Verify local SoloHost RPC health
+curl http://localhost:31401/`}</pre>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-      </div>
+          <section className="space-y-3">
+            <h2 className="text-sm font-bold text-rose-300 flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" /> 3. Security &amp; Hardening
+            </h2>
+            <div className="grid grid-cols-1 gap-3 text-xs font-sans">
+              <div className="p-3.5 border border-slate-800 bg-slate-900 rounded-xl space-y-1">
+                <strong className="text-rose-300 block">SSRF Protection</strong>
+                <span className="text-slate-400">
+                  Enforce the <code className="font-mono text-slate-200">x-bazaar-node-key</code> header and restrict proxied endpoints to whitelisted local RPC paths.
+                </span>
+              </div>
+              <div className="p-3.5 border border-slate-800 bg-slate-900 rounded-xl space-y-1">
+                <strong className="text-cyan-300 block flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 shrink-0" />
+                  <span>Container Validation</span>
+                </strong>
+                <span className="text-slate-400">
+                  Verify <code className="font-mono text-slate-200">config_options.yml</code> and Docker health before enabling automated relay polling.
+                </span>
+              </div>
+              <div className="p-3.5 border border-slate-800 bg-slate-900 rounded-xl space-y-1">
+                <strong className="text-emerald-300 block flex items-center gap-1.5">
+                  <Box className="w-3.5 h-3.5 shrink-0" />
+                  <span>Uptime Shield Target</span>
+                </strong>
+                <span className="text-slate-400">
+                  Keep node availability above 90% (92% optimal) to maintain active Network Steward governance weight.
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
