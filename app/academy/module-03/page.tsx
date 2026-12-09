@@ -96,7 +96,7 @@ export default function Module03Page() {
         }
 
         await Promise.all([
-          syncSessionFromServer(pioneer?.uid),
+          syncSessionFromServer(pioneer?.uid || identifier),
           loadProgress(),
           fetch(`/api/sorting-hat?uid=${encodeURIComponent(identifier)}`, {
             cache: "no-store",
