@@ -66,6 +66,11 @@ export async function GET(req: Request) {
             trustScore: true,
             stakedPi: true,
             uptimeShield: true,
+            mbzrBalance: true,
+            mbzrBalanceSubunits: true,
+            mbzrBalanceFormatted: true,
+            mintedPiTotal: true,
+            dormancyPiBalance: true,
           },
         })
       : null;
@@ -78,15 +83,55 @@ export async function GET(req: Request) {
       )
     );
 
-    const logs = await db.academyLog.findMany({
-      where: {
-        pioneerUid: { in: candidateIds },
-      },
-      select: {
-        moduleKey: true,
-        status: true,
-      },
-    });
+    const [logs, latestMintTx, latestRedeemTx] = await Promise.all([
+      db.academyLog.findMany({
+        where: {
+          pioneerUid: { in: candidateIds },
+        },
+        select: {
+          moduleKey: true,
+          status: true,
+        },
+      }),
+      db.meshLedger?.findFirst
+        ? db.meshLedger
+            .findFirst({
+              where: {
+                toUid: { in: candidateIds },
+                txType: "GENESIS_MINT",
+                status: "CONFIRMED",
+                mbzrAmount: { gte: 1000 },
+              },
+              orderBy: { createdAt: "desc" },
+              select: {
+                txHash: true,
+                piAmount: true,
+                mbzrAmount: true,
+                timestamp: true,
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+      db.meshLedger?.findFirst
+        ? db.meshLedger
+            .findFirst({
+              where: {
+                fromUid: { in: candidateIds },
+                txType: "EARLY_REDEEM",
+                status: "CONFIRMED",
+                mbzrAmount: { gte: 1000 },
+              },
+              orderBy: { createdAt: "desc" },
+              select: {
+                txHash: true,
+                piAmount: true,
+                mbzrAmount: true,
+                timestamp: true,
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
 
     const completedRawKeys = (logs || [])
       .filter((row: any) => {
@@ -104,6 +149,7 @@ export async function GET(req: Request) {
     );
 
     const resolvedTier = node?.tier || null;
+    const mbzrBalance = Number(Number(node?.mbzrBalance ?? 0).toFixed(7));
 
     return NextResponse.json({
       success: true,
@@ -116,6 +162,17 @@ export async function GET(req: Request) {
       trustScore: Number(node?.trustScore ?? 0),
       stakedPi: Number(node?.stakedPi ?? 0),
       uptimeShield: Number(node?.uptimeShield ?? 0),
+      mbzrBalance,
+      mbzrBalanceSubunits: node?.mbzrBalanceSubunits || "0",
+      mbzrBalanceFormatted: node?.mbzrBalanceFormatted || mbzrBalance.toFixed(7),
+      mintedPiTotal: Number(Number(node?.mintedPiTotal ?? 0).toFixed(7)),
+      dormancyPiBalance: Number(Number(node?.dormancyPiBalance ?? 0).toFixed(7)),
+      swapRoundTrip: {
+        hasMinted1Pi: Boolean(latestMintTx),
+        hasRedeemed1000Mbzr: Boolean(latestRedeemTx),
+        latestMintTxHash: latestMintTx?.txHash ?? null,
+        latestRedeemTxHash: latestRedeemTx?.txHash ?? null,
+      },
       completedModules,
       canonicalPhases,
       completedCount: canonicalPhases.length,

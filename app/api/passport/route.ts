@@ -23,10 +23,10 @@ export async function GET(req: Request) {
 
     const whereClause =
       wallet && uid
-        ? { OR: [{ walletAddress: wallet }, { uid }] }
+        ? { OR: [{ walletAddress: wallet }, { uid }, { username: uid }] }
         : wallet
         ? { walletAddress: wallet }
-        : { uid };
+        : { OR: [{ uid }, { username: uid }, { walletAddress: uid }] };
 
     const pioneer = await prisma.pioneerNode.findFirst({
       where: whereClause,
@@ -40,6 +40,13 @@ export async function GET(req: Request) {
         status: true,
         isFrozen: true,
         trustScore: true,
+        uptimeShield: true,
+        stakedPi: true,
+        mintedPiTotal: true,
+        dormancyPiBalance: true,
+        mbzrBalance: true,
+        mbzrBalanceSubunits: true,
+        mbzrBalanceFormatted: true,
         syncState: true,
         createdAt: true,
         updatedAt: true,
