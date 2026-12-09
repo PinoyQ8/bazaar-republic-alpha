@@ -13,6 +13,24 @@ function generateShortCode(): string {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
+function parsePaymentMetadata(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function resolveChallengeOrigin(req: NextRequest): string {
   const configuredBase =
     process.env.SOLOHOST_PUBLIC_URL?.trim() ||
@@ -67,7 +85,7 @@ export async function POST(req: NextRequest) {
     let paymentAmountPi: number | null = null;
     let paymentMemo: string | null = null;
     let paymentOrderId: string | null = null;
-    let paymentMetadata: Record<string, unknown> | null = null;
+    let paymentMetadata: string | null = null;
 
     if (purpose === 'ESCROW_ACTION') {
       const parsedEscrowId = typeof body?.escrowId === 'string' ? body.escrowId.trim() : '';
@@ -117,10 +135,13 @@ export async function POST(req: NextRequest) {
       paymentMemo = parsedMemo.slice(0, 120);
       paymentOrderId = parsedOrderId;
       escrowId = typeof body?.escrowId === 'string' && body.escrowId.trim() ? body.escrowId.trim() : null;
-      paymentMetadata =
-        body?.metadata && typeof body.metadata === 'object'
-          ? (body.metadata as Record<string, unknown>)
-          : {};
+      if (typeof body?.metadata === 'string') {
+        paymentMetadata = body.metadata.trim() || null;
+      } else if (body?.metadata && typeof body.metadata === 'object') {
+        paymentMetadata = JSON.stringify(body.metadata);
+      } else {
+        paymentMetadata = null;
+      }
     }
 
     const challengeId = `chl_${crypto.randomBytes(16).toString('hex')}`;
@@ -165,7 +186,7 @@ export async function POST(req: NextRequest) {
                 escrowId: record.escrowId,
                 amountPi: record.paymentAmountPi,
                 memo: record.paymentMemo,
-                metadata: record.paymentMetadata,
+                metadata: parsePaymentMetadata(record.paymentMetadata),
               }
             : null,
       },
@@ -267,11 +288,11 @@ export async function GET(req: NextRequest) {
         payment:
           challenge.purpose === 'PAYMENT'
             ? {
-                orderId: challenge.paymentOrderId,
-                escrowId: challenge.escrowId,
                 amountPi: challenge.paymentAmountPi,
                 memo: challenge.paymentMemo,
-                metadata: challenge.paymentMetadata,
+                orderId: challenge.paymentOrderId,
+                escrowId: challenge.escrowId,
+                metadata: parsePaymentMetadata(challenge.paymentMetadata),
                 paymentId: challenge.paymentId ?? null,
                 txid: challenge.txHash ?? null,
               }

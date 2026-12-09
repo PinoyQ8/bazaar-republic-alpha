@@ -1,4 +1,3 @@
-// Location: app/context/AuthContext.tsx
 "use client";
 
 import {
@@ -6,6 +5,7 @@ import {
   useCallback,
   useContext,
   useState,
+  useRef,
   ReactNode,
   useMemo,
   useEffect,
@@ -124,6 +124,7 @@ function assertSignedTxMatchesPrepared(
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [pioneer, setPioneer] = useState<PioneerState>(FALLBACK_PIONEER);
+  const didHydrateRef = useRef(false);
 
   const login = useCallback((data: Partial<PioneerState>) => {
     setPioneer((prev) => {
@@ -164,50 +165,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   }, []);
 
-  // 🛡️ UNIFIED HYDRATION ENGINE (Preserves valid cached tier/role without synthetic tokens)
-  useEffect(() => {
-    try {
-      if (typeof window === "undefined") return;
-
-      const cachedRaw = localStorage.getItem("pi_auth_user");
-      const cachedUser = cachedRaw ? JSON.parse(cachedRaw) : null;
-      const meshUid =
-        cachedUser?.uid ||
-        localStorage.getItem("mesh_pioneer_uid") ||
-        localStorage.getItem("BZR_PIONEER_UID") ||
-        undefined;
-      const meshUser =
-        cachedUser?.username ||
-        localStorage.getItem("mesh_pioneer_id") ||
-        localStorage.getItem("BZR_PIONEER_USER") ||
-        undefined;
-      const sessionActive = localStorage.getItem("mesh_session_active") === "true";
-      const storedToken = sanitizeToken(
-        cachedUser?.accessToken || localStorage.getItem("pi_access_token")
-      );
-
-      setPioneer((prev) => ({
-        ...prev,
-        uid: meshUid || prev.uid,
-        username: meshUser || prev.username,
-        publicKey: cachedUser?.publicKey || prev.publicKey,
-        tier: (cachedUser?.tier as NodeTier) || prev.tier || "CITIZEN",
-        role: cachedUser?.role || prev.role || "NONE",
-        status: (cachedUser?.status as NodeStatus) || prev.status || "ACTIVE",
-        trustScore: cachedUser?.trustScore ?? prev.trustScore ?? 100,
-        accessToken: storedToken,
-        isAuthenticated: Boolean(meshUid && (sessionActive || storedToken)),
-        isHydrated: true,
-      }));
-    } catch (e) {
-      console.error("[MESH-AUTH] Failed to hydrate pioneer session:", e);
-      setPioneer((prev) => ({ ...prev, isHydrated: true }));
-    }
-  }, []);
-
   const syncSessionFromServer = useCallback(
     async (overrideUid?: string): Promise<PioneerState | null> => {
-      const targetUid = (overrideUid || pioneer.uid || "").trim();
+      const targetUid = (
+        overrideUid ||
+        pioneer.uid ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("mesh_pioneer_uid") ||
+            localStorage.getItem("BZR_PIONEER_UID") ||
+            ""
+          : "")
+      ).trim();
+
       if (!targetUid) return null;
 
       try {
@@ -252,6 +221,53 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     },
     [pioneer.uid]
   );
+
+  useEffect(() => {
+    if (didHydrateRef.current) return;
+    didHydrateRef.current = true;
+
+    try {
+      if (typeof window === "undefined") return;
+
+      const cachedRaw = localStorage.getItem("pi_auth_user");
+      const cachedUser = cachedRaw ? JSON.parse(cachedRaw) : null;
+      const meshUid =
+        cachedUser?.uid ||
+        localStorage.getItem("mesh_pioneer_uid") ||
+        localStorage.getItem("BZR_PIONEER_UID") ||
+        undefined;
+      const meshUser =
+        cachedUser?.username ||
+        localStorage.getItem("mesh_pioneer_id") ||
+        localStorage.getItem("BZR_PIONEER_USER") ||
+        undefined;
+      const sessionActive = localStorage.getItem("mesh_session_active") === "true";
+      const storedToken = sanitizeToken(
+        cachedUser?.accessToken || localStorage.getItem("pi_access_token")
+      );
+
+      setPioneer((prev) => ({
+        ...prev,
+        uid: meshUid || prev.uid,
+        username: meshUser || prev.username,
+        publicKey: cachedUser?.publicKey || prev.publicKey,
+        tier: (cachedUser?.tier as NodeTier) || prev.tier || "CITIZEN",
+        role: cachedUser?.role || prev.role || "NONE",
+        status: (cachedUser?.status as NodeStatus) || prev.status || "ACTIVE",
+        trustScore: cachedUser?.trustScore ?? prev.trustScore ?? 100,
+        accessToken: storedToken,
+        isAuthenticated: Boolean(meshUid && (sessionActive || storedToken)),
+        isHydrated: true,
+      }));
+
+      if (meshUid) {
+        void syncSessionFromServer(meshUid);
+      }
+    } catch (e) {
+      console.error("[MESH-AUTH] Failed to hydrate pioneer session:", e);
+      setPioneer((prev) => ({ ...prev, isHydrated: true }));
+    }
+  }, [syncSessionFromServer]);
 
   const switchFounderRole = useCallback(
     async (params: RoleSwitchParams): Promise<PioneerState> => {

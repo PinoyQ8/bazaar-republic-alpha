@@ -1,34 +1,40 @@
-﻿// Location: app/api/escrow/list/route.ts
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-function extractBsonString(val: any, fallback: string): string {
+function extractBsonString(val: unknown, fallback: string): string {
   if (!val) return fallback;
-  if (typeof val === "string") return val;
-  if (typeof val === "object") {
-    if (typeof val.$oid === "string") return val.$oid;
-    if (typeof val.id === "string") return val.id;
-    if (typeof val._id === "string") return val._id;
-    if (val._id && typeof val._id.$oid === "string") return val._id.$oid;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed && trimmed !== "[object Object]" ? trimmed : fallback;
   }
-  const str = String(val);
-  return str === "[object Object]" ? fallback : str;
+  if (typeof val === "object") {
+    const obj = val as Record<string, any>;
+    if (typeof obj.$oid === "string") return obj.$oid;
+    if (typeof obj.id === "string") return obj.id;
+    if (typeof obj._id === "string") return obj._id;
+    if (obj._id && typeof obj._id.$oid === "string") return obj._id.$oid;
+  }
+  const str = String(val).trim();
+  return str && str !== "[object Object]" ? str : fallback;
 }
 
-function extractBsonDate(val: any): string {
+function extractBsonDate(val: unknown): string {
   if (!val) return new Date().toISOString();
   if (typeof val === "string") return val;
   if (val instanceof Date) return val.toISOString();
-  if (typeof val === "object" && val.$date) {
-    if (typeof val.$date === "string") return val.$date;
-    if (val.$date.$numberLong) return new Date(Number(val.$date.$numberLong)).toISOString();
+  if (typeof val === "object") {
+    const obj = val as Record<string, any>;
+    if (obj.$date) {
+      if (typeof obj.$date === "string") return obj.$date;
+      if (obj.$date.$numberLong) return new Date(Number(obj.$date.$numberLong)).toISOString();
+    }
   }
   return new Date().toISOString();
 }
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   try {
     const db = prisma as any;
 

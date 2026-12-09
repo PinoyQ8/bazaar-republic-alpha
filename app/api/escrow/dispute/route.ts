@@ -1,354 +1,244 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import {
-  BazaarVaultService,
-  BAZAAR_VAULT_CONTRACT_ID,
-} from "@/services/bazaarVaultService";
 
 export const dynamic = "force-dynamic";
 
 const PI_TO_MBZR = 1000;
-const STROOPS_PER_PI = 10_000_000;
+const DEFAULT_BOND_RATE = 0.1; // 10% collateral mBZR bond (within 5-10% spec)
+const MIN_BOND_MBZR = 100;
+const ELDER_QUORUM_SIZE = 5;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
-const DEFAULT_CONSUMER_ADDRESS =
-  "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3";
-const DEFAULT_PROVIDER_ADDRESS =
-  "GA7UMIANNCXSZK5NQ7GCAWL3BP3GOBGVRHLSRYY5WI2KZG4SRFLZSARW";
-const DEFAULT_ADMIN_ADDRESS =
-  process.env.BAZAAR_VAULT_ADMIN_ADDRESS ||
-  process.env.NEXT_PUBLIC_STELLAR_ADMIN_ADDRESS ||
-  DEFAULT_CONSUMER_ADDRESS;
+const FALLBACK_GENESIS_ELDERS = [
+  "genesis_elder_01",
+  "genesis_elder_02",
+  "genesis_elder_03",
+  "genesis_elder_04",
+  "genesis_elder_05",
+];
 
 function isHexObjectId(value: unknown): value is string {
   return typeof value === "string" && OBJECT_ID_REGEX.test(value.trim());
 }
 
-function resolveSignerKeypair(secretKeyOverride?: unknown): Keypair | null {
-  const rawSecret = String(
-    secretKeyOverride ||
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-  )
-    .replace(/["'\r\n]/g, "")
-    .trim();
+async function selectVrfElders(
+  db: any,
+  seed: string,
+  excludedUids: Set<string>
+): Promise<string[]> {
+  let candidateUids: string[] = [];
 
-  if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
-    return null;
-  }
-  return Keypair.fromSecret(rawSecret);
-}
+  if (db?.pioneerNode?.findMany) {
+    const eligibleNodes = await db.pioneerNode
+      .findMany({
+        where: {
+          isFrozen: false,
+          status: "ACTIVE",
+          OR: [
+            { isElderEligible: true },
+            { tier: { in: ["GENESIS", "MESH_GUARDIAN", "BAZAAR_FOUNDER"] } },
+          ],
+        },
+        select: { uid: true },
+        take: 100,
+      })
+      .catch(() => []);
 
-function resolveRuling(
-  ruling: unknown,
-  votesForConsumer: number,
-  votesForMerchant: number
-): "FAVOR_CONSUMER" | "FAVOR_MERCHANT" {
-  const normalized = String(ruling || "")
-    .trim()
-    .toUpperCase();
-
-  if (
-    normalized === "FAVOR_CONSUMER" ||
-    normalized === "REFUND_CONSUMER" ||
-    normalized === "CONSUMER" ||
-    normalized === "REFUND"
-  ) {
-    return "FAVOR_CONSUMER";
+    candidateUids = eligibleNodes
+      .map((node: { uid?: unknown }) =>
+        typeof node?.uid === "string" ? node.uid.trim() : ""
+      )
+      .filter((uid: string) => Boolean(uid) && !excludedUids.has(uid));
   }
 
-  if (
-    normalized === "FAVOR_MERCHANT" ||
-    normalized === "RELEASE_MERCHANT" ||
-    normalized === "MERCHANT" ||
-    normalized === "RELEASE"
-  ) {
-    return "FAVOR_MERCHANT";
+  const uniqueCandidates = Array.from(new Set(candidateUids));
+
+  // Deterministic VRF-seeded ranking using SHA-256(seed:uid)
+  const ranked = uniqueCandidates
+    .map((uid) => ({
+      uid,
+      score: crypto.createHash("sha256").update(`${seed}:${uid}`).digest("hex"),
+    }))
+    .sort((a, b) => a.score.localeCompare(b.score))
+    .map((entry) => entry.uid);
+
+  const selected: string[] = ranked.slice(0, ELDER_QUORUM_SIZE);
+
+  for (const fallbackUid of FALLBACK_GENESIS_ELDERS) {
+    if (selected.length >= ELDER_QUORUM_SIZE) break;
+    if (!excludedUids.has(fallbackUid) && !selected.includes(fallbackUid)) {
+      selected.push(fallbackUid);
+    }
   }
 
-  return votesForMerchant > votesForConsumer
-    ? "FAVOR_MERCHANT"
-    : "FAVOR_CONSUMER";
-}
-
-function toStroopsBigInt(escrow: any, escrowAmountPi: number): bigint {
-  if (escrow?.amountStroops !== undefined && escrow?.amountStroops !== null) {
-    return BigInt(escrow.amountStroops);
-  }
-  const num = Number(escrowAmountPi ?? 0);
-  if (Number.isInteger(num) && num >= STROOPS_PER_PI) {
-    return BigInt(num);
-  }
-  return BigInt(Math.round(num * STROOPS_PER_PI));
+  return selected;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const {
-      disputeId,
-      escrowId,
-      ruling,
-      adminAddress,
-      payoutToAddress,
-      amountStroops: bodyAmountStroops,
-      contractId: bodyContractId,
-      secretKey,
-      nonce,
-      skipOnChain = false,
-      enforceQuorum = false,
-    } = body || {};
+    const rawEscrowId =
+      typeof body?.escrowId === "string" ? body.escrowId.trim() : "";
+    const rawDisputeId =
+      typeof body?.disputeId === "string" ? body.disputeId.trim() : "";
+    const rawInitiatorUid =
+      typeof body?.initiatorUid === "string"
+        ? body.initiatorUid.trim()
+        : typeof body?.consumerUid === "string"
+        ? body.consumerUid.trim()
+        : typeof body?.pioneerUid === "string"
+        ? body.pioneerUid.trim()
+        : "";
+    const rawReason =
+      typeof body?.reason === "string" ? body.reason.trim() : "";
+    const rawEvidenceHash =
+      typeof body?.evidenceHash === "string" ? body.evidenceHash.trim() : "";
+    const rawBondAmount = body?.bondAmount;
 
-    const targetKey = String(disputeId || escrowId || "").trim();
+    const targetKey = rawEscrowId || rawDisputeId;
     if (!targetKey) {
       return NextResponse.json(
-        { success: false, error: "Missing disputeId or escrowId" },
+        { success: false, error: "MISSING_ESCROW_ID" },
         { status: 400 }
       );
     }
 
     const db = prisma as any;
-    const targetIsObjectId = isHexObjectId(targetKey);
-
-    let dispute: any = null;
-    if (db?.disputeRecord) {
-      if (targetIsObjectId) {
-        dispute = await db.disputeRecord
-          .findUnique({ where: { id: targetKey } })
-          .catch(() => null);
-      }
-      if (!dispute) {
-        const disputeOrClauses: any[] = [{ escrowId: targetKey }];
-        if (targetIsObjectId) {
-          disputeOrClauses.push({ id: targetKey }, { escrowLockId: targetKey });
-        }
-        dispute = await db.disputeRecord
-          .findFirst({ where: { OR: disputeOrClauses } })
-          .catch(() => null);
-      }
+    if (!db?.escrowLock || !db?.disputeRecord) {
+      return NextResponse.json(
+        { success: false, error: "PRISMA_ESCROW_MODELS_UNAVAILABLE" },
+        { status: 500 }
+      );
     }
 
-    const resolvedEscrowId = String(
-      escrowId || dispute?.escrowId || targetKey
-    ).trim();
-
+    // 1. Locate EscrowLock safely (24-hex ObjectId vs string escrowId)
     let escrow: any = null;
-    if (db?.escrowLock) {
-      if (targetIsObjectId) {
-        escrow = await db.escrowLock
-          .findUnique({ where: { id: targetKey } })
-          .catch(() => null);
-      }
-      if (!escrow) {
-        const escrowOrClauses: any[] = [{ escrowId: resolvedEscrowId }];
-        if (targetIsObjectId) {
-          escrowOrClauses.push({ id: targetKey });
-        }
-        if (isHexObjectId(dispute?.escrowLockId)) {
-          escrowOrClauses.push({ id: dispute.escrowLockId });
-        }
-        escrow = await db.escrowLock
-          .findFirst({ where: { OR: escrowOrClauses } })
-          .catch(() => null);
-      }
-    }
-
-    const targetContractId = String(
-      bodyContractId || escrow?.vaultContractId || BAZAAR_VAULT_CONTRACT_ID
-    ).trim();
-    const vaultSvc = new BazaarVaultService(targetContractId);
-    const liveVault = await vaultSvc
-      .getVault(resolvedEscrowId)
-      .catch(() => null);
-
-    const votesForConsumer = Number(dispute?.votesForConsumer ?? 0);
-    const votesForMerchant = Number(dispute?.votesForMerchant ?? 0);
-    const finalRuling = resolveRuling(ruling, votesForConsumer, votesForMerchant);
-
-    if (enforceQuorum) {
-      const majorityVotes =
-        finalRuling === "FAVOR_CONSUMER" ? votesForConsumer : votesForMerchant;
-      if (majorityVotes < 3) {
-        return NextResponse.json(
-          {
-            success: false,
-            code: "VOTE_RECORDED_PENDING_QUORUM",
-            error: `3-of-5 Elder quorum not met for ${finalRuling} (received ${majorityVotes} votes; ${3 - majorityVotes} more needed).`,
-          },
-          { status: 202 }
-        );
-      }
-    }
-
-    const consumerAddr =
-      liveVault?.consumer ||
-      escrow?.consumerAddress ||
-      escrow?.consumer ||
-      escrow?.consumerUid ||
-      DEFAULT_CONSUMER_ADDRESS;
-    const providerAddr =
-      liveVault?.provider ||
-      escrow?.providerAddress ||
-      escrow?.provider ||
-      escrow?.providerId ||
-      DEFAULT_PROVIDER_ADDRESS;
-
-    const finalPayoutTo =
-      String(payoutToAddress || "").trim() ||
-      (finalRuling === "FAVOR_CONSUMER" ? consumerAddr : providerAddr);
-    const finalAdmin =
-      String(adminAddress || "").trim() || DEFAULT_ADMIN_ADDRESS;
-
-    const amountStroops =
-      bodyAmountStroops !== undefined && bodyAmountStroops !== null
-        ? BigInt(bodyAmountStroops)
-        : liveVault?.amount !== undefined && liveVault?.amount !== null
-          ? BigInt(liveVault.amount)
-          : toStroopsBigInt(escrow, Number(escrow?.amount ?? 0.01));
-
-    const escrowAmountPi = Number(amountStroops) / STROOPS_PER_PI;
-    const nextNonce = BigInt(
-      nonce ??
-        (dispute?.pqNonce !== undefined && dispute?.pqNonce !== null
-          ? Number(dispute.pqNonce) + 1
-          : 1)
-    );
-
-    const signer = resolveSignerKeypair(secretKey);
-    let settlementMode: "ON_CHAIN_PQ" | "LEDGER_ONLY" = "LEDGER_ONLY";
-    let txHash: string | null = null;
-    let onChainWarning: string | null = null;
-
-    if (!skipOnChain && signer) {
-      try {
-        const vaultTx = await vaultSvc.resolveDisputeWithPq(
-          {
-            contractId: targetContractId,
-            escrowId: resolvedEscrowId,
-            adminAddress: finalAdmin,
-            payoutToAddress: finalPayoutTo,
-            amountStroops,
-            nonce: nextNonce,
-          },
-          signer
-        );
-        settlementMode = "ON_CHAIN_PQ";
-        txHash = vaultTx.hash;
-      } catch (chainErr: any) {
-        onChainWarning = chainErr?.message || String(chainErr);
-        console.warn(
-          "[API_DISPUTE_RESOLVE_PQ_FALLBACK_LEDGER]:",
-          onChainWarning
-        );
-      }
-    } else if (!skipOnChain && !signer) {
-      onChainWarning =
-        "No valid Ed25519 signer secret found; settled in LEDGER_ONLY mode.";
-    }
-
-    const consumerWon = finalRuling === "FAVOR_CONSUMER";
-    const escrowStatus = consumerWon ? "REFUNDED" : "RELEASED";
-    const winningOutcome = consumerWon
-      ? "RESOLVED_CONSUMER"
-      : "RESOLVED_MERCHANT";
-
-    const loserBond = Number(dispute?.bondAmount ?? 5000);
-    const winnerCompensationMbzr = loserBond * 0.75;
-    const elderPoolTotalMbzr = loserBond * 0.25;
-    const majorityElderCount = Math.max(
-      consumerWon ? votesForConsumer : votesForMerchant,
-      1
-    );
-    const rewardPerElderMbzr = elderPoolTotalMbzr / majorityElderCount;
-    const principalMbzr = escrowAmountPi * PI_TO_MBZR;
-    const totalWinnerCreditMbzr = principalMbzr + winnerCompensationMbzr;
-
-    if (db?.disputeRecord && dispute?.id) {
-      await db.disputeRecord
-        .update({
-          where: { id: dispute.id },
-          data: {
-            status: winningOutcome,
-            pqNonce: Number(nextNonce),
-            ...(txHash ? { resolutionTxHash: txHash } : {}),
-            updatedAt: new Date(),
-          },
-        })
+    if (isHexObjectId(targetKey)) {
+      escrow = await db.escrowLock
+        .findUnique({ where: { id: targetKey } })
         .catch(() => null);
     }
-
-    if (db?.escrowLock && escrow?.id) {
-      await db.escrowLock
-        .update({
-          where: { id: escrow.id },
-          data: {
-            status: escrowStatus,
-            ...(txHash ? { txHash } : {}),
-            updatedAt: new Date(),
-          },
-        })
+    if (!escrow) {
+      escrow = await db.escrowLock
+        .findUnique({ where: { escrowId: targetKey } })
         .catch(() => null);
     }
-
-    if (db?.pioneerNode) {
-      const winnerUid = consumerWon
-        ? escrow?.consumerUid || consumerAddr
-        : escrow?.providerId || providerAddr;
-
-      if (winnerUid) {
-        await db.pioneerNode
-          .updateMany({
-            where: { uid: winnerUid },
-            data: { mbzrBalance: { increment: totalWinnerCreditMbzr } },
-          })
-          .catch(() => null);
-      }
-
-      const elders = Array.isArray(dispute?.selectedElders)
-        ? dispute.selectedElders
-        : [];
-      for (let i = 0; i < Math.min(majorityElderCount, elders.length); i++) {
-        await db.pioneerNode
-          .updateMany({
-            where: { uid: elders[i] },
-            data: { mbzrBalance: { increment: rewardPerElderMbzr } },
-          })
+    if (!escrow && rawDisputeId && isHexObjectId(rawDisputeId)) {
+      const existingDispute = await db.disputeRecord
+        .findUnique({ where: { id: rawDisputeId } })
+        .catch(() => null);
+      if (existingDispute?.escrowLockId && isHexObjectId(existingDispute.escrowLockId)) {
+        escrow = await db.escrowLock
+          .findUnique({ where: { id: existingDispute.escrowLockId } })
           .catch(() => null);
       }
     }
+
+    if (!escrow) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "ESCROW_NOT_FOUND",
+          details: `No EscrowLock found matching '${targetKey}'.`,
+        },
+        { status: 404 }
+      );
+    }
+
+    const currentStatus = String(escrow.status || "").toUpperCase();
+    if (currentStatus === "RELEASED" || currentStatus === "REFUNDED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `ESCROW_ALREADY_FINALIZED_${currentStatus}`,
+          escrowId: escrow.escrowId,
+          status: currentStatus,
+        },
+        { status: 409 }
+      );
+    }
+
+    const initiatorUid =
+      rawInitiatorUid || String(escrow.consumerUid || "").trim();
+    if (!initiatorUid) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_INITIATOR_UID" },
+        { status: 400 }
+      );
+    }
+
+    const numericEscrowPi = Number(escrow.amount ?? 0);
+    const parsedBond = Number(rawBondAmount);
+    const bondAmount =
+      Number.isFinite(parsedBond) && parsedBond > 0
+        ? Number(parsedBond.toFixed(2))
+        : Math.max(
+            Number((numericEscrowPi * PI_TO_MBZR * DEFAULT_BOND_RATE).toFixed(2)),
+            MIN_BOND_MBZR
+          );
+
+    const baseReason = rawReason || "Escrow dispute initiated by Pioneer";
+    const reason = rawEvidenceHash
+      ? `${baseReason} [Evidence: ${rawEvidenceHash}]`
+      : baseReason;
+
+    // 2. Select 5 VRF Elders (excluding parties to the escrow)
+    const excludedUids = new Set<string>(
+      [initiatorUid, escrow.consumerUid, escrow.providerId]
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => v.trim())
+    );
+    const vrfSeed = `${escrow.escrowId}:${escrow.id}:${initiatorUid}:${Date.now()}`;
+    const selectedElders = await selectVrfElders(db, vrfSeed, excludedUids);
+
+    // 3. Upsert DisputeRecord with schema-aligned fields only
+    const dispute = await db.disputeRecord.upsert({
+      where: { escrowId: escrow.escrowId },
+      update: {
+        initiatorUid,
+        bondAmount,
+        selectedElders,
+        status: "VOTING",
+        reason,
+      },
+      create: {
+        escrowId: escrow.escrowId,
+        escrowLockId: escrow.id,
+        initiatorUid,
+        bondAmount,
+        selectedElders,
+        votesForConsumer: 0,
+        votesForMerchant: 0,
+        status: "VOTING",
+        reason,
+      },
+    });
+
+    // 4. Mark EscrowLock as DISPUTED (schema-aligned fields only)
+    await db.escrowLock.update({
+      where: { id: escrow.id },
+      data: {
+        status: "DISPUTED",
+      },
+    });
 
     return NextResponse.json(
       {
         success: true,
-        escrowId: resolvedEscrowId,
-        ruling: finalRuling,
-        winningOutcome,
-        escrowStatus,
-        settlementMode,
-        txHash,
-        ...(onChainWarning ? { onChainWarning } : {}),
-        pqAuth: {
-          nonce: nextNonce.toString(),
-          amountStroops: amountStroops.toString(),
-          payoutTo: finalPayoutTo,
-        },
-        settlementLedger: {
-          principalMbzr,
-          totalLoserBondMbzr: loserBond,
-          winnerCompensationMbzr,
-          totalWinnerCreditMbzr,
-          elderPoolTotalMbzr,
-          participatingMajorityElders: majorityElderCount,
-          rewardPerElderMbzr,
-        },
+        escrowId: escrow.escrowId,
+        disputeId: dispute.id,
+        status: "DISPUTED",
+        disputeStatus: dispute.status,
+        initiatorUid: dispute.initiatorUid,
+        selectedElders: dispute.selectedElders,
+        bondAmount: dispute.bondAmount,
+        reason: dispute.reason,
       },
       { status: 200 }
     );
   } catch (err: any) {
-    console.error("[API_DISPUTE_RESOLVE_ERROR]:", err);
+    console.error("[API_ESCROW_DISPUTE_INIT_ERROR]:", err);
     return NextResponse.json(
       { success: false, error: err?.message || "Internal Server Error" },
       { status: 500 }

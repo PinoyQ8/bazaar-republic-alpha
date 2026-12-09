@@ -171,10 +171,12 @@ export async function POST(req: NextRequest) {
           challengeId: updatedPayment.challengeId,
           shortCode: updatedPayment.shortCode,
           status: updatedPayment.status,
+          pioneer: payerUid ? { uid: payerUid } : null,
           payment: {
             orderId: updatedPayment.paymentOrderId ?? null,
             escrowId: updatedPayment.escrowId ?? null,
             amountPi: updatedPayment.paymentAmountPi ?? null,
+            memo: updatedPayment.paymentMemo ?? null,
             paymentId,
             txid,
           },

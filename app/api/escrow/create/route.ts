@@ -13,6 +13,8 @@ export async function POST(req: Request) {
       consumerUid,
       providerId,
       amount,
+      paymentId,
+      txid,
       itemCategory,
       merchantCountry,
       settlementRail,
@@ -101,11 +103,20 @@ export async function POST(req: Request) {
         ? ` [Rail: NATIVE_PI_ONLY (${railDecision.reasons.join(", ")})]`
         : ` [Rail: ${effectiveRail}]`;
 
+    const resolvedPaymentId =
+      typeof paymentId === "string" && paymentId.trim()
+        ? paymentId.trim()
+        : `pay_${crypto.randomBytes(6).toString("hex")}`;
+    const resolvedTxid =
+      typeof txid === "string" && txid.trim()
+        ? txid.trim()
+        : `tx_${crypto.randomBytes(12).toString("hex")}`;
+
     const lock = await db.escrowLock.create({
       data: {
         escrowId,
-        paymentId: `pay_${crypto.randomBytes(6).toString("hex")}`,
-        txid: `tx_${crypto.randomBytes(12).toString("hex")}`,
+        paymentId: resolvedPaymentId,
+        txid: resolvedTxid,
         consumerUid,
         providerId: targetProvider.id,
         amount: parseFloat(Number(amount).toFixed(7)),
@@ -119,6 +130,8 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       escrowId: lock.escrowId,
+      paymentId: lock.paymentId,
+      txid: lock.txid,
       status: lock.status,
       timelockExpiresAt: lock.timelockExpiresAt,
       amount: lock.amount,
