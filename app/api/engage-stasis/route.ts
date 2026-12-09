@@ -1,29 +1,79 @@
-import { db } from '@vercel/postgres';
-import { NextResponse } from 'next/server';
+// Location: app/api/engage-stasis/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 
-export async function POST(request: Request) {
+export const dynamic = "force-dynamic";
+
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { citizen_uid } = body;
+    const body = await request.json().catch(() => ({}));
+    const citizenUid = String(
+      body?.citizen_uid || body?.uid || request.headers.get("x-pioneer-uid") || ""
+    ).trim();
+    const reason = String(body?.reason || "Emergency self-freeze engaged by Pioneer").trim();
 
-    // ADJUDICATOR DEBUG: Verify identity before locking
-    if (!citizen_uid) {
-      return NextResponse.json({ message: "FAULT: Missing Citizen UID" }, { status: 400 });
+    if (!citizenUid) {
+      return NextResponse.json(
+        { success: false, message: "Missing Citizen UID." },
+        { status: 400 }
+      );
     }
 
-    const client = await db.connect();
-    
-    // MATHEMATICAL SEAL: Update the specific Pioneer's vault status
-    await client.sql`
-      UPDATE citizen_registry 
-      SET vault_status = 'STASIS', last_sync = NOW()
-      WHERE citizen_uid = ${citizen_uid};
-    `;
+    const node = await prisma.pioneerNode.findFirst({
+      where: {
+        OR: [
+          { uid: citizenUid },
+          { username: citizenUid },
+          { walletAddress: citizenUid },
+        ],
+      },
+    });
 
-    return NextResponse.json({ message: "IRON SHIELD ACTIVE" }, { status: 200 });
+    if (!node) {
+      return NextResponse.json(
+        { success: false, message: "Pioneer account not found in bzr-db." },
+        { status: 404 }
+      );
+    }
 
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.pioneerNode.update({
+        where: { id: node.id },
+        data: {
+          isFrozen: true,
+          status: "FROZEN",
+          freezeReason: reason,
+          lastActivityTimestamp: now,
+        },
+      }),
+      prisma.auditLog.create({
+        data: {
+          action: "VAULT_STASIS_ENGAGED",
+          nodeId: node.uid,
+          payload: JSON.stringify({
+            citizenUid: node.uid,
+            reason,
+            engagedAt: now.toISOString(),
+          }),
+        },
+      }),
+    ]);
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Account safety lock engaged. Vault write actions are paused.",
+        uid: node.uid,
+        status: "FROZEN",
+      },
+      { status: 200 }
+    );
   } catch (error: any) {
-    console.error("STASIS_CRASH:", error.message);
-    return NextResponse.json({ message: `VAULT ERROR: ${error.message}` }, { status: 500 });
+    console.error("[STASIS_ENGAGE_ERROR]:", error);
+    return NextResponse.json(
+      { success: false, message: error?.message || "Failed to engage account lock." },
+      { status: 500 }
+    );
   }
 }

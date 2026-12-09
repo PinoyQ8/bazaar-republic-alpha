@@ -39,10 +39,12 @@ interface AssessmentResult {
   totalQuestions: number;
   passed: boolean;
   requiredScore: number;
+  persisted?: boolean;
+  tier?: string | null;
 }
 
 export default function AcademyPhase1Page() {
-  const { pioneer, syncSessionFromServer } = useAuth();
+  const { pioneer, login, syncSessionFromServer } = useAuth();
   const [gameState, setGameState] = useState<'INTRO' | 'QUIZ' | 'SUBMITTING' | 'RESULT'>('INTRO');
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIdx, setCurrentIdx] = useState<number>(0);
@@ -50,7 +52,6 @@ export default function AcademyPhase1Page() {
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<AssessmentResult | null>(null);
-  const [passkeySigned, setPasskeySigned] = useState<boolean>(false);
 
   const fetchQuestions = async () => {
     setLoading(true);
@@ -66,7 +67,6 @@ export default function AcademyPhase1Page() {
       setQuestions(data.questions || []);
       setCurrentIdx(0);
       setUserAnswers({});
-      setPasskeySigned(false);
       setGameState('QUIZ');
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not connect to the quiz service.');
@@ -86,9 +86,10 @@ export default function AcademyPhase1Page() {
     setGameState('SUBMITTING');
     setErrorMsg(null);
 
+    const activeUid = (pioneer?.uid || '').trim();
     const payload = {
       phase: 1,
-      userPasskeyId: pioneer?.uid || 'knox-s23',
+      ...(activeUid ? { uid: activeUid } : {}),
       answers: Object.entries(userAnswers).map(([questionId, selectedOptionId]) => ({
         questionId,
         selectedOptionId,
@@ -108,13 +109,16 @@ export default function AcademyPhase1Page() {
         throw new Error((evalData as any).error || 'Could not grade quiz.');
       }
 
-      if (evalData.passed && pioneer?.uid) {
-        await fetch('/api/academy/log', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uid: pioneer.uid, moduleId: 'MODULE_01' }),
-        }).catch(() => null);
-        await syncSessionFromServer(pioneer.uid);
+      if (evalData.passed && activeUid) {
+        if (evalData.tier) {
+          login({
+            uid: activeUid,
+            username: pioneer?.username,
+            status: 'ACTIVE',
+            tier: evalData.tier as any,
+          });
+        }
+        await syncSessionFromServer(activeUid);
       }
 
       setResult(evalData);
@@ -123,13 +127,6 @@ export default function AcademyPhase1Page() {
       setErrorMsg(err?.message || 'Could not submit your answers.');
       setGameState('QUIZ');
     }
-  };
-
-  const handlePasskeySignBadge = async () => {
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
-    setPasskeySigned(true);
-    setLoading(false);
   };
 
   const currentQ = questions[currentIdx];
@@ -362,47 +359,27 @@ export default function AcademyPhase1Page() {
                 </p>
               </div>
 
-              <div className="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5 text-xs">
+              <div className="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2 text-xs">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-slate-300 inline-flex items-center gap-1.5 font-medium truncate">
                     <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>Safety Badge Confirmation</span>
+                    <span>Academy Ledger Sync</span>
                   </span>
                   <span
                     className={`shrink-0 whitespace-nowrap text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md border ${
-                      passkeySigned
+                      result.persisted
                         ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
                         : 'bg-amber-950/60 text-amber-300 border-amber-800/70'
                     }`}
                   >
-                    {passkeySigned ? 'Confirmed' : 'Ready'}
+                    {result.persisted ? 'Recorded in bzr-db' : 'Sign In to Save'}
                   </span>
                 </div>
-
-                {!passkeySigned ? (
-                  <button
-                    type="button"
-                    onClick={handlePasskeySignBadge}
-                    disabled={loading}
-                    className="w-full min-h-[44px] py-2.5 px-3 bg-slate-900 border border-cyan-800/70 hover:border-cyan-600 text-cyan-300 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-                  >
-                    {loading ? (
-                      <>
-                        <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
-                        <span>Confirming Badge...</span>
-                      </>
-                    ) : (
-                      <>
-                        <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                        <span>Confirm Safety Badge</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <div className="text-[11px] font-mono text-emerald-300 bg-emerald-950/40 border border-emerald-800/70 p-2.5 rounded-xl break-all">
-                    Verified: 0x_knox_s23_phase1_certified_ok
-                  </div>
-                )}
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {result.persisted
+                    ? 'Step 1 quiz completion has been saved to your Pioneer Academy log.'
+                    : 'You passed in guest mode. Sign in with Pi on the Academy page to save your progress.'}
+                </p>
               </div>
 
               <Link

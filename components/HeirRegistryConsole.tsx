@@ -133,43 +133,57 @@ export default function HeirRegistryConsole({
   };
 
   return (
-    <div className="w-full min-w-0 overflow-hidden mt-8 border border-purple-900 bg-black p-4 sm:p-6 rounded-lg shadow-[0_0_20px_rgba(88,28,135,0.2)] font-mono text-left">
-      <div className="flex items-center gap-2 mb-4 text-purple-500 border-b border-purple-900 pb-2 min-w-0">
-        <h3 className="text-base sm:text-lg font-bold uppercase tracking-widest truncate">
-          Deadman Registry
-        </h3>
+    <div className="w-full min-w-0 overflow-hidden border border-slate-800 bg-slate-900 p-3.5 sm:p-4 rounded-2xl text-left space-y-3">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5 min-w-0">
+        <div className="min-w-0">
+          <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300 truncate">
+            Heir Allocation Registry
+          </h3>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Designate trusted public wallet addresses (total must equal 100%).
+          </p>
+        </div>
+        <span
+          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+            totalAllocation === 100
+              ? "border-emerald-800/70 bg-emerald-950/60 text-emerald-300"
+              : "border-amber-800/70 bg-amber-950/60 text-amber-300"
+          }`}
+        >
+          {totalAllocation}% / 100%
+        </span>
       </div>
 
       <div
         title={consoleLog}
-        className="mb-4 text-xs text-purple-400 bg-gray-900 p-2 rounded border border-gray-800 truncate"
+        className="text-[11px] font-mono text-slate-300 bg-slate-950 p-2.5 rounded-xl border border-slate-800 break-words"
       >
-        {">_"} {consoleLog}
+        {consoleLog}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-4 min-w-0">
+      <div className="space-y-2 min-w-0">
         <input
           type="text"
-          placeholder="Label (e.g. Reserve 1)"
-          className="min-w-0 bg-gray-950 border border-gray-700 text-white p-2 rounded text-sm focus:border-purple-500 outline-none md:col-span-1"
+          placeholder="Heir Label (e.g. Family Reserve)"
+          className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl text-xs focus:border-cyan-500 outline-none"
           value={labelInput}
           onChange={(e) => setLabelInput(e.target.value)}
         />
         <input
           type="text"
-          placeholder="Pi / Stellar Wallet Address (G...)"
+          placeholder="Pi / Stellar Public Wallet Address (G...)"
           autoComplete="off"
-          className="min-w-0 bg-gray-950 border border-gray-700 text-white p-2 rounded text-sm focus:border-purple-500 outline-none md:col-span-2"
+          className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs focus:border-cyan-500 outline-none"
           value={addressInput}
           onChange={(e) => setAddressInput(e.target.value)}
         />
-        <div className="flex gap-2 min-w-0 md:col-span-1">
+        <div className="flex gap-2 min-w-0">
           <input
             type="number"
-            placeholder="%"
+            placeholder="Share %"
             max="100"
             min="1"
-            className="w-16 shrink-0 bg-gray-950 border border-gray-700 text-white p-2 rounded text-sm focus:border-purple-500 outline-none"
+            className="w-24 shrink-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs tabular-nums focus:border-cyan-500 outline-none"
             value={percentInput}
             onChange={(e) =>
               setPercentInput(e.target.value === "" ? "" : Number(e.target.value))
@@ -178,65 +192,54 @@ export default function HeirRegistryConsole({
           <button
             type="button"
             onClick={addHeir}
-            className="flex-1 min-w-0 bg-purple-900 hover:bg-purple-800 text-white font-bold rounded text-sm py-2"
+            className="flex-1 min-w-0 min-h-[44px] bg-slate-950 hover:border-cyan-600 border border-slate-700 text-cyan-300 font-semibold rounded-xl text-xs px-3 py-2 transition-colors cursor-pointer whitespace-nowrap"
           >
-            ADD
+            Add Heir
           </button>
         </div>
       </div>
 
-      <div className="mb-4 flex flex-col gap-2 min-w-0">
-        {heirs.map((heir, index) => (
-          <div
-            key={index}
-            className="flex justify-between items-center gap-2 min-w-0 overflow-hidden bg-gray-900 border border-purple-900/50 p-2 rounded text-sm text-gray-300"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate">
-                <span className="text-purple-400 font-bold">
-                  [{heir.percent}%]
-                </span>{" "}
-                <span>{heir.label}</span>
-              </div>
-              <span
-                title={heir.address}
-                className="block text-xs text-gray-500 truncate"
-              >
-                {heir.address}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => removeHeir(index)}
-              aria-label={`Remove ${heir.label || `heir ${index + 1}`}`}
-              className="text-red-500 hover:text-red-400 font-bold px-2 py-1 shrink-0"
+      {heirs.length > 0 && (
+        <div className="flex flex-col gap-2 min-w-0">
+          {heirs.map((heir, index) => (
+            <div
+              key={`${heir.address}-${index}`}
+              className="flex justify-between items-center gap-2 min-w-0 overflow-hidden bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-xs text-slate-200"
             >
-              X
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-6 border-t border-purple-900 pt-4 flex flex-col items-center min-w-0">
-        <div className="w-full flex justify-between text-xs mb-1 text-gray-400">
-          <span>Allocation Status:</span>
-          <span
-            className={
-              totalAllocation === 100
-                ? "text-green-500 font-bold"
-                : "text-yellow-500"
-            }
-          >
-            {totalAllocation}% / 100%
-          </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">
+                  <span className="text-cyan-300 font-mono font-semibold tabular-nums">
+                    [{heir.percent}%]
+                  </span>{" "}
+                  <span>{heir.label}</span>
+                </div>
+                <span
+                  title={heir.address}
+                  className="block text-[11px] font-mono text-slate-400 truncate mt-0.5"
+                >
+                  {heir.address}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeHeir(index)}
+                aria-label={`Remove ${heir.label || `heir ${index + 1}`}`}
+                className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-800/70 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 font-mono font-semibold text-xs shrink-0 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
         </div>
+      )}
 
-        <div className="w-full bg-gray-900 h-2 rounded mb-4 overflow-hidden flex">
+      <div className="pt-2 border-t border-slate-800 space-y-3 min-w-0">
+        <div className="w-full bg-slate-950 border border-slate-800 h-2 rounded-full overflow-hidden flex">
           {heirs.map((heir, index) => (
             <div
               key={index}
               style={{ width: `${heir.percent}%` }}
-              className="h-full bg-purple-600 border-r border-black"
+              className="h-full bg-cyan-500 border-r border-slate-950"
             />
           ))}
         </div>
@@ -245,13 +248,13 @@ export default function HeirRegistryConsole({
           type="button"
           onClick={executeRegistrySeal}
           disabled={isProcessing || totalAllocation !== 100}
-          className={`w-full py-3 font-black uppercase tracking-widest rounded transition-all mb-6 ${
+          className={`w-full min-h-[44px] px-4 py-2.5 font-semibold text-xs rounded-xl transition-colors ${
             totalAllocation === 100
-              ? "bg-purple-700 hover:bg-purple-600 text-white border border-purple-400 shadow-[0_0_15px_rgba(147,51,234,0.4)]"
-              : "bg-gray-800 text-gray-600 cursor-not-allowed border border-gray-700"
+              ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer"
+              : "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
           }`}
         >
-          {isProcessing ? "Forging Registry..." : "Seal Heir Registry"}
+          {isProcessing ? "Saving Heir Registry..." : "Save & Seal Heir Registry"}
         </button>
       </div>
 

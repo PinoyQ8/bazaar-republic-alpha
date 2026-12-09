@@ -150,11 +150,15 @@ export async function POST(
       );
     }
 
-    if (proposal.status !== "ACTIVE" && proposal.status !== "PASSED") {
+    if (
+      proposal.status !== "ACTIVE" &&
+      proposal.status !== "GLOBAL_ACTIVE" &&
+      proposal.status !== "PASSED"
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: `INVALID_STATE: Proposal is '${proposal.status}', expected ACTIVE or PASSED.`,
+          error: `INVALID_STATE: Proposal is '${proposal.status}', expected ACTIVE, GLOBAL_ACTIVE, or PASSED.`,
         },
         { status: 409 }
       );
@@ -162,7 +166,7 @@ export async function POST(
 
     const now = new Date();
     if (
-      proposal.status === "ACTIVE" &&
+      (proposal.status === "ACTIVE" || proposal.status === "GLOBAL_ACTIVE") &&
       proposal.expiresAt &&
       now < proposal.expiresAt &&
       !forceCloseForTest

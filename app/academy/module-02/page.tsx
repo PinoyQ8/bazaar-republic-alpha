@@ -548,7 +548,7 @@ export default function Module02Governance() {
             <button
               type="button"
               onClick={() => setShowPiWalletOption((prev) => !prev)}
-              className="w-full min-h-[36px] text-[11px] font-mono text-slate-400 hover:text-cyan-300 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-[11px] font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 transition-colors cursor-pointer"
             >
               {showPiWalletOption
                 ? "Hide Pi Browser Wallet Checkout"

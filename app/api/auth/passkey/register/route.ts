@@ -9,6 +9,62 @@ interface RegisterPasskeyRequestBody {
   transports?: string[];
 }
 
+export async function GET(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const rawUid = (
+      searchParams.get("uid") ||
+      searchParams.get("pioneerUid") ||
+      req.headers.get("x-pioneer-uid") ||
+      ""
+    ).trim();
+
+    if (!rawUid) {
+      return NextResponse.json(
+        { success: false, error: "Missing uid parameter", credentials: [] },
+        { status: 400 }
+      );
+    }
+
+    const node = await prisma.pioneerNode.findFirst({
+      where: {
+        OR: [{ uid: rawUid }, { username: rawUid }, { walletAddress: rawUid }],
+      },
+      select: { uid: true },
+    });
+
+    const targetUid = node?.uid || rawUid;
+    const credentials = await prisma.passkeyCredential.findMany({
+      where: { pioneerUid: targetUid },
+      orderBy: { createdAt: "desc" },
+      select: {
+        credentialId: true,
+        transports: true,
+        counter: true,
+        createdAt: true,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      pioneerUid: targetUid,
+      count: credentials.length,
+      credentials: credentials.map((c) => ({
+        credentialId: c.credentialId,
+        transports: c.transports,
+        counter: c.counter,
+        createdAt: c.createdAt.toISOString(),
+      })),
+    });
+  } catch (error) {
+    console.error("Passkey Lookup Error:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to query passkey credentials", credentials: [] },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json().catch(() => ({}))) as RegisterPasskeyRequestBody;

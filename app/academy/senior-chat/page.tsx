@@ -1,106 +1,85 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React from "react";
 import Link from "next/link";
+import { ArrowLeft, Lock, MessageSquare, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
+import { getLaymanTierMeta } from "@/lib/governance/academyCurriculum";
 
 export default function SeniorChatNode() {
-  const [mounted, setMounted] = useState(false);
-  const [activePioneer, setActivePioneer] = useState<string>("");
-  const [access, setAccess] = useState<string[]>([]);
-  const router = useRouter();
-
-  useEffect(() => {
-    setMounted(true);
-    const user = localStorage.getItem("MESH_GENESIS_USER");
-    const roles = JSON.parse(localStorage.getItem("MESH_ACCESS") || "[]");
-
-    // 🛡️ SECURITY GATE: Check for SECURITY_CIRCLE key
-    if (!user || !roles.includes("SECURITY_CIRCLE")) {
-      console.error("ADJUDICATOR ALERT: UNAUTHORIZED ACCESS DETECTED.");
-      router.push("/");
-    } else {
-      setActivePioneer(user);
-      setAccess(roles);
-    }
-  }, [router]);
-
-  if (!mounted || !activePioneer) return null;
+  const { pioneer, isFounder } = useAuth();
+  const tierLevel = normalizeTierLevel(pioneer?.tier ?? 1);
+  const tierMeta = getLaymanTierMeta(tierLevel);
+  const isAuthorized = Boolean(pioneer?.isAuthenticated) && (isFounder || tierLevel >= 4);
 
   return (
-    <div className="w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono">
-      {/* 🛡️ SECTOR HEADER */}
-      <header className="max-w-5xl mx-auto flex justify-between items-center mb-8 border-b border-slate-900 pb-6">
-        <div>
-          <h2 className="text-[10px] text-blue-500 tracking-[0.4em] uppercase">Private Sector: Alpha</h2>
-          <h1 className="text-2xl font-bold text-white uppercase tracking-tighter">Senior Chat Node</h1>
+    <div className="w-full min-w-0 bg-slate-950 text-slate-100 pb-[calc(7.5rem+env(safe-area-inset-bottom))] space-y-4">
+      <header className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/academy"
+            aria-label="Back to Academy"
+            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold text-slate-50 truncate">
+              Steward &amp; Elder Coordination
+            </h1>
+            <p className="text-[11px] font-mono text-slate-400 truncate">
+              Level 4+ Network Steward &amp; Founding Elder Channel
+            </p>
+          </div>
         </div>
-        <Link href="/academy" className="text-[10px] px-3 py-1.5 border border-slate-800 rounded hover:bg-slate-900 transition-colors text-slate-400">
-          EXIT SECTOR
-        </Link>
+        <span className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-mono font-semibold ${tierMeta.badgeClass}`}>
+          {tierMeta.badgeLabel}
+        </span>
       </header>
 
-      <main className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8">
-        
-        {/* 🛡️ ONLINE ADJUDICATORS */}
-        <aside className="lg:col-span-1 space-y-4">
-          <div className="p-4 rounded-xl border border-slate-900 bg-slate-900/20">
-            <h3 className="text-[10px] text-slate-500 uppercase tracking-widest mb-4">Active Nodes</h3>
-            <ul className="space-y-3">
-              <li className="flex items-center gap-2 text-sm text-cyan-300">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                {activePioneer} (You)
-              </li>
-              {/* Mock active users for Alpha visualization */}
-              <li className="flex items-center gap-2 text-sm text-slate-600">
-                <span className="w-2 h-2 rounded-full bg-slate-700"></span>
-                Mommydors
-              </li>
-              <li className="flex items-center gap-2 text-sm text-slate-600">
-                <span className="w-2 h-2 rounded-full bg-slate-700"></span>
-                ncframos
-              </li>
-            </ul>
+      {!isAuthorized ? (
+        <section className="rounded-2xl border border-amber-800/70 bg-amber-950/30 p-4 space-y-3 text-xs text-amber-200">
+          <div className="flex items-center gap-2 font-semibold text-amber-300">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>Network Steward (Level 4+) Required</span>
           </div>
-        </aside>
-
-        {/* 🛡️ CHAT TERMINAL */}
-        <section className="lg:col-span-3 flex flex-col h-[60vh] rounded-2xl border border-slate-800 bg-slate-900 relative overflow-hidden">
-          <div className="flex-1 p-6 space-y-6 overflow-y-auto">
-            <div className="border-l-2 border-blue-600 pl-4">
-              <p className="text-[10px] text-blue-500 uppercase mb-1">System Message [09:41]</p>
-              <p className="text-sm text-slate-300">Welcome to the Alpha War Room. Secure logic channel initialized.</p>
-            </div>
-            
-            {/* Message Placeholder */}
-            <div className="text-center py-20">
-              <p className="text-xs text-slate-700 uppercase tracking-[0.5em]">Awaiting Peer Signal...</p>
-            </div>
+          <p className="text-slate-300 leading-relaxed">
+            Sign in with Pi and complete Steps 1–3 in Pioneer Academy to unlock Steward &amp; Elder coordination channels.
+          </p>
+          <Link
+            href="/academy"
+            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+          >
+            Go to Pioneer Academy
+          </Link>
+        </section>
+      ) : (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3.5 text-xs">
+          <div className="flex items-center gap-2 text-emerald-300 font-semibold">
+            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>Clearance Verified for @{pioneer?.username || pioneer?.uid}</span>
           </div>
-
-          {/* Input Forge */}
-          <div className="p-4 border-t border-slate-900 bg-slate-900/30">
-            <div className="flex gap-4">
-              <input 
-                disabled
-                placeholder="MESSAGE LOGIC DISABLED IN ALPHA_0.1" 
-                className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-xs text-slate-500 font-mono focus:outline-none"
-              />
-              <button disabled className="px-4 py-2 bg-slate-800 text-slate-500 rounded-lg text-xs font-bold">SEND</button>
-            </div>
+          <p className="text-slate-300 leading-relaxed">
+            Peer-to-peer Steward chat relays are unified with the live Elders Help Chat and Web3 DAO Hub so every constitutional discussion and dispute review stays auditable.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Link
+              href="/academy/elders-chat"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span>Open Live Elders Chat</span>
+            </Link>
+            <Link
+              href="/governance"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center"
+            >
+              <span>Open Web3 DAO Hub</span>
+            </Link>
           </div>
         </section>
-
-      </main>
-
-      {/* 🛡️ MESH LOGS */}
-      <footer className="max-w-5xl mx-auto mt-8">
-        <div className="p-4 bg-slate-950 border border-slate-900 rounded-lg">
-          <p className="text-[9px] text-slate-600 uppercase tracking-widest">
-            Handshake: Verified | Access: {access.join(" + ")} | Node: X570_Alpha
-          </p>
-        </div>
-      </footer>
+      )}
     </div>
   );
 }

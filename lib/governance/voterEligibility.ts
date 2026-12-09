@@ -185,6 +185,7 @@ export function verifyVoterEligibility(
   const hasModule01 = modules.has("MODULE_01") || modules.has("01");
   const hasModule02 = modules.has("MODULE_02") || modules.has("02");
   const hasModule03 = modules.has("MODULE_03") || modules.has("03");
+  const hasModule04 = modules.has("MODULE_04") || modules.has("04");
   const effectiveWeight = computeEquitableVoteWeight(node);
 
   switch (normalizedTier) {
@@ -281,14 +282,19 @@ export function verifyVoterEligibility(
     case "MESH_GUARDIAN":
     case "MESH_VALIDATOR":
     case "SERVICE_PROVIDER":
-      if (!hasModule01 || !hasModule02 || (node.uptimeShield ?? 0) < 90) {
+      if (
+        !hasModule01 ||
+        !hasModule02 ||
+        !hasModule03 ||
+        (node.uptimeShield ?? 0) < 90
+      ) {
         return {
           eligible: false,
           chamber,
           weightMultiplier: 0,
           effectiveWeight: 0,
           reason:
-            "PROVIDER_QUALIFICATION_FAILED: Requires Modules 01–02 and Uptime Shield >= 90% (92% target).",
+            "PROVIDER_QUALIFICATION_FAILED: Requires Steps 1–3 and Uptime Shield >= 90% (92% target).",
         };
       }
       return {
@@ -305,6 +311,7 @@ export function verifyVoterEligibility(
         !hasModule01 ||
         !hasModule02 ||
         !hasModule03 ||
+        !hasModule04 ||
         node.trustScore < 85 ||
         (node.stakedPi ?? 0) < 50
       ) {
@@ -314,7 +321,7 @@ export function verifyVoterEligibility(
           weightMultiplier: 0,
           effectiveWeight: 0,
           reason:
-            "GENESIS_QUALIFICATION_FAILED: Requires Modules 01–03, TrustScore >= 85, and Stake >= 50 Pi.",
+            "GENESIS_QUALIFICATION_FAILED: Requires Steps 1–4, TrustScore >= 85, and Stake >= 50 Pi.",
         };
       }
       return {

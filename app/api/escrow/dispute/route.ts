@@ -1,6 +1,9 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
+import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
+import { bazaarVaultService } from "@/services/bazaarVaultService";
 
 export const dynamic = "force-dynamic";
 
@@ -207,6 +210,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const initiatorRbac = await resolveServerRbacByUid(initiatorUid);
+    if (initiatorRbac?.isFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "FROZEN_ACCOUNT: Frozen or quarantined accounts cannot open disputes.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Attempt on-chain Soroban dispute flag when server signer is available
+    let chainDisputeHash: string | null = null;
+    const rawSecret = (
+      process.env.STELLAR_DEPLOYER_SECRET ||
+      process.env.OPERATOR_STELLAR_SECRET ||
+      process.env.STELLAR_VAULT_SEED ||
+      ""
+    )
+      .replace(/["'\r\n]/g, "")
+      .trim();
+    if (rawSecret && StrKey.isValidEd25519SecretSeed(rawSecret)) {
+      try {
+        const signer = Keypair.fromSecret(rawSecret);
+        const claimantAddr = StrKey.isValidEd25519PublicKey(escrow.consumerUid)
+          ? escrow.consumerUid
+          : signer.publicKey();
+        const chainRes: any = await bazaarVaultService.disputeEscrow(
+          escrow.escrowId,
+          claimantAddr,
+          signer
+        );
+        chainDisputeHash = chainRes?.hash || chainRes?.txHash || null;
+      } catch (chainErr: any) {
+        console.warn("[API_ESCROW_DISPUTE_CHAIN_WARN]:", chainErr?.message || chainErr);
+      }
+    }
+
     const numericEscrowPi = Number(escrow.amount ?? 0);
     const parsedBond = Number(rawBondAmount);
     const bondAmount =
@@ -259,6 +300,7 @@ export async function POST(req: NextRequest) {
       where: { id: escrow.id },
       data: {
         status: "DISPUTED",
+        ...(chainDisputeHash ? { sorobanTxHash: chainDisputeHash } : {}),
       },
     });
 

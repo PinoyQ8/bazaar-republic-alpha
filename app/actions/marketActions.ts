@@ -1,22 +1,21 @@
 // Location: app/actions/marketActions.ts
 "use server";
 
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
 import { MarketListing } from "@/models/MarketListing";
 import { PioneerNode } from "@/models/PioneerNode";
 import { TransactionLedger } from "@/models/TransactionLedger";
-import { PrismaClient } from '@prisma/client';
-import { revalidatePath } from 'next/cache';
+import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
 
 function safeRevalidatePath(p: string) {
   try {
-    safeRevalidatePath(p);
+    revalidatePath(p);
   } catch {
     // Ignore outside Next.js request context (e.g., CLI scripts)
   }
 }
-
-const prisma = new PrismaClient();
 const DEFAULT_VAULT_CONTRACT = process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID || "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY";
 
 /**
@@ -67,57 +66,82 @@ export async function createMarketListing(
   requiredCollateral: number
 ) {
   try {
+    const cleanProvider = String(providerId || "").trim();
+    const cleanTitle = String(title || "").trim();
+    const cleanDesc = String(description || "").trim();
+    if (!cleanProvider || cleanTitle.length < 3 || cleanDesc.length < 6 || !Number.isFinite(pricePi) || pricePi <= 0) {
+      return { success: false, message: "INVALID_LISTING: Provide title, description, and positive Pi price." };
+    }
+
+    const rbac = await resolveServerRbacByUid(cleanProvider);
+    if (!rbac) {
+      return { success: false, message: "UNAUTHORIZED: Active Pioneer account required to create listings." };
+    }
+    if (rbac.isFrozen) {
+      return { success: false, message: "ACCOUNT_PAUSED: Frozen or quarantined accounts cannot publish listings." };
+    }
+    if (rbac.tier < 2 && !rbac.isFounder) {
+      return { success: false, message: "LEVEL_2_REQUIRED: Complete Academy Step 1 (Member level) to publish listings." };
+    }
+
     const isConnected = await connectDB();
     if (!isConnected) return { success: false, message: "NETWORK_OFFLINE: Market Engine offline." };
 
     let node = await PioneerNode.findOne({
-      $or: [{ username: providerId }, { uid: providerId }]
+      $or: [{ username: cleanProvider }, { uid: cleanProvider }, { uid: rbac.uid }]
     });
 
-    if (!node) {
+    if (!node && process.env.NODE_ENV !== "production") {
       node = await PioneerNode.create({
-        username: providerId,
-        uid: providerId,
-        stake_amount: 500,
-        mbzrBalance: 1000,
-        trust_score: 90,
+        username: cleanProvider,
+        uid: rbac.uid,
+        stake_amount: 0,
+        mbzrBalance: 0,
+        trust_score: 60,
         status: 'ACTIVE'
       });
-      console.log(`[MESH-MARKET] 🟢 Auto-registered missing node in Master Index: ${providerId}`);
     }
 
     const newListing = await MarketListing.create({
       listingId: `SVC-${Date.now().toString().slice(-6)}`,
-      providerId,
-      title,
-      description,
+      providerId: rbac.uid,
+      title: cleanTitle,
+      description: cleanDesc,
       serviceCategory,
-      pricePi,
-      requiredCollateral,
+      pricePi: Number(pricePi.toFixed(4)),
+      requiredCollateral: Math.max(0, Number(requiredCollateral) || 0),
       status: 'ACTIVE'
     });
 
     safeRevalidatePath('/dashboard/marketplace');
     return {
       success: true,
-      message: "SERVICE LISTED: Vault Collateral verified.",
+      message: "Listing published to the Bazaar Marketplace.",
       listingId: newListing.listingId
     };
   } catch (error: any) {
-    console.error(`[MESH-MARKET] 🚨 CREATION FRACTURE:`, error.message);
+    console.error(`[MESH-MARKET] CREATION FRACTURE:`, error.message);
     return { success: false, message: `CREATION_FAILED: ${error.message}` };
   }
 }
 
 // ----------------------------------------------------------------------
-// 3. 🛑 DELIST / PAUSE SERVICE
+// 3. DELIST / PAUSE SERVICE
 // ----------------------------------------------------------------------
 export async function toggleListingStatus(listingId: string, providerId: string, newStatus: 'PAUSED' | 'DELISTED') {
   try {
+    const rbac = await resolveServerRbacByUid(providerId);
+    if (!rbac || rbac.isFrozen) {
+      return { success: false, message: "UNAUTHORIZED: Active non-frozen seller account required." };
+    }
+
     const isConnected = await connectDB();
     if (!isConnected) return { success: false, message: "NETWORK_OFFLINE" };
 
-    const listing = await MarketListing.findOne({ listingId, providerId });
+    const listing = await MarketListing.findOne({
+      listingId,
+      ...(rbac.isFounder ? {} : { providerId: { $in: [providerId, rbac.uid] } }),
+    });
     if (!listing) return { success: false, message: "UNAUTHORIZED: Listing not found." };
 
     listing.status = newStatus;
@@ -221,11 +245,20 @@ export async function executeMarketTransaction(
       };
     }
 
-    // 🛡️ 4. MONGOOSE WALLET UPDATES
-    await Promise.all([
-      PioneerNode.updateOne({ uid: buyer.uid }, { $inc: { mbzrBalance: -grossTotalMBZR } }),
-      PioneerNode.updateOne({ uid: merchant.uid }, { $inc: { mbzrBalance: unitPriceYield } })
-    ]);
+    // Check frozen / sanctioned status on Prisma buyer record
+    const buyerRbac = await resolveServerRbacByUid(buyerId);
+    if (buyerRbac?.isFrozen) {
+      return {
+        success: false,
+        message: "ACCOUNT_PAUSED: Frozen or quarantined accounts cannot execute purchases.",
+      };
+    }
+
+    // 4. ESCROW HOLD: Debit buyer balance into 48h protected escrow (merchant credited upon delivery release)
+    await PioneerNode.updateOne(
+      { uid: buyer.uid, mbzrBalance: { $gte: grossTotalMBZR } },
+      { $inc: { mbzrBalance: -grossTotalMBZR } }
+    );
 
     // 📊 5. LOG QUAD-LEDGER TELEMETRY
     const txId = `TX-${Date.now().toString().slice(-8)}`;
@@ -282,20 +315,22 @@ export async function executeMarketTransaction(
       await prisma.escrowLock.upsert({
         where: { escrowId: normalizedEscrowId },
         update: {
-          status: 'PENDING_ONCHAIN',
+          status: 'LOCKED',
           amount: pricePi,
           paymentId: `PAY_${cleanOrderId}`,
+          contractId: DEFAULT_VAULT_CONTRACT,
           updatedAt: new Date(),
         },
         create: {
           escrowId: normalizedEscrowId,
           paymentId: `PAY_${cleanOrderId}`,
           txid: txId,
+          contractId: DEFAULT_VAULT_CONTRACT,
           consumerUid: buyer.uid,
           providerId: providerRecord.id,
           amount: pricePi,
           token: "PI",
-          status: 'PENDING_ONCHAIN',
+          status: 'LOCKED',
           serviceDescription: `Project Bazaar Market Purchase (${txId})`,
           timelockExpiresAt: new Date(Date.now() + 172800 * 1000), // 48-hour timelock
         },

@@ -1,117 +1,288 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import crypto from "crypto";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
+
+function signSessionToken(payload: { uid: string; user: string; tier: string }): string {
+  const secret =
+    process.env.SESSION_SECRET ||
+    process.env.PI_API_KEY ||
+    "bazaar-dev-ephemeral-session-secret";
+  const encoded = Buffer.from(
+    JSON.stringify({ ...payload, iat: Date.now() }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const identifier = (
+      searchParams.get("uid") ||
+      searchParams.get("username") ||
+      ""
+    ).trim();
+
+    if (!identifier) {
+      return NextResponse.json(
+        { success: false, error: "Missing uid or username parameter." },
+        { status: 400 }
+      );
+    }
+
+    const node = await prisma.pioneerNode.findFirst({
+      where: {
+        OR: [
+          { uid: identifier },
+          { username: identifier },
+          { walletAddress: identifier },
+        ],
+      },
+      select: {
+        uid: true,
+        username: true,
+        walletAddress: true,
+        tier: true,
+        assignedChamber: true,
+        status: true,
+        isFrozen: true,
+        trustScore: true,
+        uptimeShield: true,
+        lastHeartbeat: true,
+        lastActivityTimestamp: true,
+        protocol: true,
+        passkeys: {
+          select: {
+            credentialId: true,
+            transports: true,
+            createdAt: true,
+          },
+        },
+        shieldAccount: {
+          select: {
+            status: true,
+            targetAddress: true,
+            recoveryVault: true,
+            masterWeight: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!node) {
+      return NextResponse.json(
+        { success: false, error: "Pioneer vault record not found." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        vault: {
+          uid: node.uid,
+          username: node.username || node.uid,
+          walletAddress: node.walletAddress || null,
+          tier: node.tier,
+          tierLevel: normalizeTierLevel(node.tier),
+          assignedChamber: node.assignedChamber,
+          status: node.status,
+          isFrozen: node.isFrozen,
+          trustScore: node.trustScore,
+          uptimeShield: node.uptimeShield,
+          protocol: node.protocol,
+          lastSyncAt: (
+            node.lastHeartbeat ||
+            node.lastActivityTimestamp ||
+            new Date()
+          ).toISOString(),
+          passkeyCount: node.passkeys.length,
+          passkeys: node.passkeys.map((pk) => ({
+            credentialId: pk.credentialId,
+            transports: pk.transports,
+            createdAt: pk.createdAt.toISOString(),
+          })),
+          shieldStatus: node.shieldAccount?.status || "UNARMED",
+          shieldMasterWeight: node.shieldAccount?.masterWeight ?? 1,
+          hasRecoveryVault: Boolean(node.shieldAccount?.recoveryVault),
+        },
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("[MESH-VAULT GET ERROR]:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to load Pioneer vault state." },
+      { status: 500 }
+    );
+  }
+}
 
 /**
- * 🏛️ MESH PROTOCOL: SECURE VAULT IDENTITY ADJUDICATOR
- * Verifies ephemeral Pi Browser signatures against the Core Network API
+ * MESH PROTOCOL: SECURE VAULT IDENTITY ADJUDICATOR
+ * Verifies Pi Browser access tokens and derives clearance strictly from bzr-db.
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { accessToken, username } = body;
+    const body = await request.json().catch(() => ({}));
+    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const username = typeof body?.username === "string" ? body.username.trim() : "";
+    const requestedUid = typeof body?.uid === "string" ? body.uid.trim() : "";
 
-    // VECTOR 1: Malformed Handshake Mitigation
-    if (!accessToken || !username) {
-      console.warn("[MESH-VAULT REJECTION] Authentication request dropped: Missing signatures.");
-      return NextResponse.json({ success: false, error: "Malformed payload signatures." }, { status: 400 });
+    if (!accessToken || (!username && !requestedUid)) {
+      return NextResponse.json(
+        { success: false, error: "Malformed payload signatures." },
+        { status: 400 }
+      );
     }
 
     let isTokenVerified = false;
-    let finalUsername = username.trim();
+    let verifiedUid = requestedUid;
+    let finalUsername = username;
 
-    // VECTOR 2: Production Environment Routing Loop
-    if (process.env.NODE_ENV === 'production') {
-      const piApiKey = process.env.PI_API_KEY;
-
-      if (!piApiKey) {
-        console.error("[MESH-VAULT CRITICAL] PI_API_KEY environment variable is absent from Vercel platform vault.");
-        return NextResponse.json({ success: false, error: "Gateway configuration stasis fault." }, { status: 500 });
+    if (process.env.NODE_ENV === "production") {
+      if (!process.env.PI_API_KEY) {
+        return NextResponse.json(
+          { success: false, error: "Gateway configuration stasis fault." },
+          { status: 500 }
+        );
       }
 
       try {
-        // Interrogate the official Pi Network API routing layer
         const piNetworkResponse = await fetch("https://api.minepi.com/v2/me", {
           method: "GET",
-          headers: {
-            "Authorization": `Bearer ${accessToken}`
-          }
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
         });
 
         if (piNetworkResponse.ok) {
-          const piUserData = await piNetworkResponse.json();
-          // Force match username to guarantee the client isn't spoofing identities
-          if (piUserData.username === finalUsername) {
+          const piUserData = (await piNetworkResponse.json()) as {
+            uid?: string;
+            username?: string;
+          };
+          const apiUid = String(piUserData?.uid || "").trim();
+          const apiUsername = String(piUserData?.username || "").trim();
+          const matchesUsername = !finalUsername || apiUsername === finalUsername;
+          const matchesUid = !requestedUid || apiUid === requestedUid;
+
+          if (apiUid && matchesUsername && matchesUid) {
             isTokenVerified = true;
-          } else {
-            console.warn(`[MESH-VAULT ALERT] Username mismatch. Client claimed: @${finalUsername}, API returned: @${piUserData.username}`);
+            verifiedUid = apiUid;
+            finalUsername = apiUsername || finalUsername || apiUid;
           }
         }
-      } catch (apiError) {
-        console.error("[MESH-VAULT CORESYNC ERROR] Direct handshake transmission failed:", apiError);
-        return NextResponse.json({ success: false, error: "External ecosystem sync timeout." }, { status: 502 });
+      } catch {
+        return NextResponse.json(
+          { success: false, error: "External ecosystem sync timeout." },
+          { status: 502 }
+        );
       }
     } else {
-      // 🎛️ LOCAL WORKSTATION OFFLINE SIMULATION (X570 Node Mode)
-      console.log(`[MESH-VAULT] Operating in local dev mode. Simulating signature bits for user: @${finalUsername}`);
-      isTokenVerified = accessToken.length >= 20; 
+      isTokenVerified = accessToken.length >= 20;
     }
 
-    // VECTOR 3: Final Security Adjudication
     if (!isTokenVerified) {
-      console.warn(`[MESH-VAULT REJECTION] Cryptographic token rejected for user: @${finalUsername}`);
-      return NextResponse.json({ success: false, error: "Cryptographic validation failed or expired." }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: "Cryptographic validation failed or expired." },
+        { status: 401 }
+      );
     }
 
-    // VECTOR 4: Authority Escalation Matrix
-    let clearanceTier = "PIONEER";
-    if (finalUsername === "PinoyQ8") {
-      clearanceTier = "FOUNDER";
+    const node = await prisma.pioneerNode.findFirst({
+      where: {
+        OR: [
+          ...(verifiedUid ? [{ uid: verifiedUid }] : []),
+          ...(finalUsername ? [{ username: finalUsername }] : []),
+        ],
+      },
+      select: {
+        uid: true,
+        username: true,
+        tier: true,
+        assignedChamber: true,
+        status: true,
+        isFrozen: true,
+        quarantineStatus: true,
+      },
+    });
+
+    if (
+      node &&
+      (node.isFrozen ||
+        node.status === "FROZEN" ||
+        node.status === "SUSPENDED" ||
+        node.quarantineStatus === "QUARANTINED")
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Vault access blocked: account is frozen or quarantined." },
+        { status: 403 }
+      );
     }
 
-    // 🔒 ASSEMBLE ENCRYPTED PRIVACY WRAPPER
-    const sessionPayload = {
-      user: finalUsername,
+    const canonicalUid = node?.uid || verifiedUid || finalUsername;
+    const canonicalUser = node?.username || finalUsername || canonicalUid;
+    const configuredFounderUid = (process.env.FOUNDER_PI_UID || "").trim();
+    const isFounder =
+      Boolean(configuredFounderUid && canonicalUid === configuredFounderUid) ||
+      node?.tier === "BAZAAR_FOUNDER" ||
+      node?.assignedChamber === "FOUNDER";
+    const clearanceTier = isFounder
+      ? "BAZAAR_FOUNDER"
+      : String(node?.tier || "CITIZEN");
+
+    const signedToken = signSessionToken({
+      uid: canonicalUid,
+      user: canonicalUser,
       tier: clearanceTier,
-      timestamp: Date.now(),
-      originNode: "VERCEL_EDGE_ROUTER"
-    };
+    });
 
     const response = NextResponse.json({
       success: true,
-      message: "Vault access granted. Session identity isolated inside HttpOnly perimeter.",
+      message: "Vault session verified against bzr-db.",
+      uid: canonicalUid,
       clearanceTier,
-      user: finalUsername
+      tierLevel: normalizeTierLevel(clearanceTier),
+      user: canonicalUser,
     });
 
-    // 🛡️ DUAL-COOKIE INJECTION (Dynamic Host Scope)
-    
-    // 1. MASTER KEY: Secret, HttpOnly
     response.cookies.set({
-      name: 'mesh_session_token',
-      value: finalUsername, 
+      name: "mesh_session_token",
+      value: signedToken,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 3
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 3,
     });
 
-    // 2. STATE MANIFEST: Public, Visible to Dashboard JS
     response.cookies.set({
-      name: 'mesh_user_state',
-      value: JSON.stringify({ user: finalUsername, tier: clearanceTier }),
-      httpOnly: false, 
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 3
+      name: "mesh_user_state",
+      value: JSON.stringify({
+        uid: canonicalUid,
+        user: canonicalUser,
+        tier: clearanceTier,
+      }),
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 3,
     });
 
-    console.log(`[MESH-VAULT SUCCESS] Identity Verified. @${finalUsername} upgraded to Tier [${clearanceTier}].`);
     return response;
-
   } catch (error) {
-    console.error("[MESH-VAULT MATRIX PANIC] Absolute loop breakdown:", error);
-    return NextResponse.json({ success: false, error: "Vault Isolation Matrix Failure." }, { status: 500 });
+    console.error("[MESH-VAULT MATRIX PANIC]:", error);
+    return NextResponse.json(
+      { success: false, error: "Vault Isolation Matrix Failure." },
+      { status: 500 }
+    );
   }
 }

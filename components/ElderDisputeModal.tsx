@@ -114,9 +114,11 @@ export default function ElderDisputeModal({
   const safeServiceDesc =
     disputeData?.serviceDescription || 'Protocol 28 Verified Vault Settlement';
   const safeClaim =
-    disputeData?.consumerClaim || 'SLA verification failed; non-responsive provider node.';
-  const safeZkHash =
-    disputeData?.zkProofHash || '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8';
+    disputeData?.consumerClaim || 'Dispute opened for 5-Elder review.';
+  const hasZkProof = Boolean(disputeData?.zkProofHash && disputeData.zkProofHash.trim());
+  const safeZkHash = hasZkProof
+    ? disputeData!.zkProofHash!.trim()
+    : 'No ZK proof hash submitted yet';
   const safeVotesConsumer = liveVotesConsumer;
   const safeVotesMerchant = liveVotesMerchant;
   const safeQuorumTotal =
@@ -143,8 +145,10 @@ export default function ElderDisputeModal({
         typeof window !== 'undefined'
           ? (window.localStorage.getItem('mesh_pioneer_uid') || '').trim()
           : '';
-      const resolvedElderUid =
-        (elderUidProp || '').trim() || storedUid || 'genesis_elder_01';
+      const resolvedElderUid = (elderUidProp || '').trim() || storedUid;
+      if (!resolvedElderUid) {
+        throw new Error('Sign in with your Genesis Elder account before casting a dispute vote.');
+      }
 
       const ruling = selectedDecision === 'CONSUMER' ? 'FAVOR_CONSUMER' : 'FAVOR_MERCHANT';
 
@@ -238,7 +242,7 @@ export default function ElderDisputeModal({
             type="button"
             onClick={onClose}
             aria-label="Close dispute modal"
-            className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -304,8 +308,14 @@ export default function ElderDisputeModal({
                 <FileCheck2 size={12} className="shrink-0 text-cyan-400" />
                 <span>Merchant ZK Proof</span>
               </span>
-              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-emerald-300 bg-emerald-950/70 px-1.5 py-0.5 rounded border border-emerald-800/70">
-                Verified On-Chain
+              <span
+                className={`shrink-0 whitespace-nowrap font-mono text-[10px] px-1.5 py-0.5 rounded border ${
+                  hasZkProof
+                    ? 'text-emerald-300 bg-emerald-950/70 border-emerald-800/70'
+                    : 'text-slate-400 bg-slate-950 border-slate-800'
+                }`}
+              >
+                {hasZkProof ? 'Proof Attached' : 'Pending Proof'}
               </span>
             </div>
             <div className="font-mono text-[10px] text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 flex items-center justify-between gap-2 min-w-0">
@@ -355,7 +365,7 @@ export default function ElderDisputeModal({
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('CONSUMER')}
                 aria-pressed={selectedDecision === 'CONSUMER'}
-                className={`min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[44px] min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'CONSUMER'
                     ? 'bg-rose-950/70 border-rose-500 text-rose-200'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
@@ -377,7 +387,7 @@ export default function ElderDisputeModal({
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('MERCHANT')}
                 aria-pressed={selectedDecision === 'MERCHANT'}
-                className={`min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[44px] min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'MERCHANT'
                     ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'

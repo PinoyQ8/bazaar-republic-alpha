@@ -28,7 +28,7 @@ function getConfiguredFounderUid(): string {
 
 function isFounderAnchor(
   uid: string,
-  record?: { tier?: string | null; role?: string | null } | null
+  record?: { tier?: string | null; assignedChamber?: string | null } | null
 ): boolean {
   const configuredFounderUid = getConfiguredFounderUid();
   if (configuredFounderUid && uid === configuredFounderUid) {
@@ -36,8 +36,8 @@ function isFounderAnchor(
   }
 
   const tier = String(record?.tier || "").toUpperCase();
-  const role = String(record?.role || "").toUpperCase();
-  return tier === "BAZAAR_FOUNDER" || role.includes("FOUNDER");
+  const chamber = String(record?.assignedChamber || "").toUpperCase();
+  return tier === "BAZAAR_FOUNDER" || chamber === "FOUNDER";
 }
 
 async function verifyPiBearerToken(accessToken: string): Promise<VerifiedCaller> {
@@ -160,10 +160,9 @@ export async function GET(req: NextRequest) {
     const now = Date.now();
     const inactivityMs = INACTIVITY_DAYS * 24 * 60 * 60 * 1000;
 
-    const roleUpper = String(node?.role || "").toUpperCase();
     let state: SuccessionState = "FOUNDER_ACTIVE";
 
-    if (roleUpper === "FOUNDER_RETIRED") {
+    if (latestEvent?.action === "FOUNDER_RETIRED_DESCENDANTS_ACTIVE") {
       state = "DESCENDANTS_ACTIVE";
     } else if (
       latestEvent?.action === "FOUNDER_SUCCESSION_GRACE_TRIGGERED" &&
@@ -292,7 +291,7 @@ export async function POST(req: NextRequest) {
       id?: string;
       uid?: string;
       tier?: string | null;
-      role?: string | null;
+      assignedChamber?: string | null;
       status?: string | null;
       isFrozen?: boolean | null;
     } | null;
@@ -313,7 +312,6 @@ export async function POST(req: NextRequest) {
         where: { uid: callerUid },
         data: {
           status: "ACTIVE",
-          role: "BAZAAR_FOUNDER",
           lastActivityTimestamp: now,
           lastHeartbeat: now,
         },
@@ -383,7 +381,6 @@ export async function POST(req: NextRequest) {
       await db.pioneerNode.update({
         where: { uid: callerUid },
         data: {
-          role: "FOUNDER_RETIRED",
           lastActivityTimestamp: now,
         },
       });

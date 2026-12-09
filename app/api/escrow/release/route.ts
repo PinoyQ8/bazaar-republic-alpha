@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import { bazaarVaultService } from "@/services/bazaarVaultService";
+import { resolveServerRbacContext } from "@/app/lib/governance/serverRbac";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: "MISSING_ESCROW_ID: escrowId is required." },
         { status: 400 }
+      );
+    }
+
+    const rbacCtx = await resolveServerRbacContext(req, body);
+    if (rbacCtx?.isFrozen) {
+      return NextResponse.json(
+        { success: false, error: "FROZEN_ACCOUNT: Frozen or suspended accounts cannot release escrows." },
+        { status: 403 }
       );
     }
 
@@ -60,15 +69,27 @@ export async function POST(req: NextRequest) {
           ),
         ]);
 
-        if (existing && String(existing.status).toUpperCase() === "RELEASED") {
-          return NextResponse.json({
-            success: true,
-            alreadyReleased: true,
-            escrowId,
-            asset: "PI",
-            txHash: existing.sorobanTxHash || existing.txid || "ALREADY_RELEASED",
-            status: "RELEASED",
-          });
+        if (existing) {
+          const existingStatus = String(existing.status || "").toUpperCase();
+          if (existingStatus === "RELEASED") {
+            return NextResponse.json({
+              success: true,
+              alreadyReleased: true,
+              escrowId,
+              asset: "PI",
+              txHash: existing.sorobanTxHash || existing.txid || "ALREADY_RELEASED",
+              status: "RELEASED",
+            });
+          }
+          if (existingStatus === "DISPUTED" || existingStatus === "REFUNDED") {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `ESCROW_STATE_BLOCKED: Cannot release escrow in status '${existingStatus}'.`,
+              },
+              { status: 409 }
+            );
+          }
         }
       } catch (dbCheckErr: any) {
         console.warn("[RELEASE_DB_PRECHECK_WARN]", dbCheckErr?.message || dbCheckErr);

@@ -7,10 +7,14 @@ import { useRouter } from "next/navigation";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
 import {
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
   Crown,
+  Landmark,
   LogOut,
   Menu,
   RefreshCw,
+  Shield,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -34,6 +38,7 @@ export default function MenuConsole({
   const router = useRouter();
   const { pioneer, logout, isFounder, switchFounderRole } = useAuth();
   const [localPanel, setLocalPanel] = useState<MenuToolPanel>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
@@ -48,7 +53,8 @@ export default function MenuConsole({
   const canRestoreFounder =
     isFounder ||
     String(pioneer?.tier || "").toUpperCase() === "BAZAAR_FOUNDER" ||
-    String(pioneer?.role || "").toUpperCase().includes("FOUNDER") ||
+    String(pioneer?.role || "").toUpperCase() === "BAZAAR_FOUNDER" ||
+    String(pioneer?.role || "").toUpperCase() === "FOUNDER" ||
     Boolean(
       configuredFounderUid &&
         pioneer?.uid &&
@@ -98,138 +104,143 @@ export default function MenuConsole({
   };
 
   return (
-    <section className="space-y-3 font-mono text-slate-100">
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Menu className="h-4 w-4 text-cyan-400" />
-          <h1 className="text-xs font-bold uppercase tracking-wider text-zinc-100">
-            Republic Menu
+    <section className="space-y-3 text-slate-100">
+      <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <Menu className="h-4 w-4 shrink-0 text-cyan-400" />
+          <h1 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-100 truncate">
+            Menu &amp; Services
           </h1>
         </div>
         <span
-          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${tierMeta.badgeClass}`}
+          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
         >
           {tierMeta.shortLabel}
         </span>
       </div>
 
       {/* Session & Role Card */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 space-y-1.5 text-xs">
-        <div className="flex items-center gap-1.5 font-bold text-cyan-300">
-          <User className="h-3.5 w-3.5" />
-          <span>Pioneer Session</span>
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5 text-xs">
+        <div className="flex items-center gap-1.5 font-mono font-semibold text-cyan-300">
+          <User className="h-3.5 w-3.5 shrink-0" />
+          <span>Pioneer Account</span>
         </div>
-        <div className="text-[11px] text-zinc-300">
-          Account: <strong>{pioneer?.username || "Guest / Unsynced"}</strong>
+        <div className="text-xs text-slate-200">
+          Account: <strong className="text-slate-50">{pioneer?.username || "Guest / Unsynced"}</strong>
         </div>
-        <div className="text-[10px] text-zinc-400">
+        <div className="font-mono text-[11px] text-slate-400">
           Status:{" "}
           <span className="text-emerald-300">
             {pioneer?.status || "SYNCING"}
           </span>{" "}
-          â€¢ Role: <span className="text-cyan-300">{pioneer?.role || "NONE"}</span>
+          · Role: <span className="text-cyan-300">{pioneer?.role || "CITIZEN"}</span>
         </div>
         {pioneer?.uid && (
-          <div className="text-[9px] text-zinc-500 truncate">
+          <div className="font-mono text-[10px] text-slate-500 truncate">
             UID: {pioneer.uid}
           </div>
         )}
       </div>
 
-      {/* Quick Sector Links */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 space-y-2 text-xs">
-        <div className="flex items-center gap-1.5 font-bold text-zinc-200">
-          <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" />
-          <span>Sectors & Tools</span>
+      {/* Primary Services & Web3 DAO Hub */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5 text-xs">
+        <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-200">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+          <span>Services &amp; Web3 DAO Hub</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-[11px]">
+        <Link
+          href="/governance"
+          className="min-h-[48px] rounded-xl border border-cyan-800/70 bg-cyan-950/30 px-3 py-2.5 flex items-center justify-between gap-2 hover:border-cyan-600/80 transition-colors"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Landmark className="h-4 w-4 shrink-0 text-cyan-400" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-cyan-200 truncate">
+                Web3 DAO Governance Hub
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                Proposals, 2-stage chamber votes &amp; Elder reviews
+              </div>
+            </div>
+          </div>
+          <ArrowUpRight className="h-4 w-4 shrink-0 text-cyan-400" />
+        </Link>
+
+        <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
           <Link
             href="/dashboard/marketplace"
-            className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-cyan-600/60"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
           >
-            <span>Market</span>
-            <ArrowUpRight className="h-3 w-3 text-zinc-500" />
+            <span className="truncate">Marketplace</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           <Link
             href="/mesh/escrow"
-            className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-cyan-600/60"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
           >
-            <span>Escrow</span>
-            <ArrowUpRight className="h-3 w-3 text-zinc-500" />
+            <span className="truncate">Escrow Vault</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          </Link>
+          <Link
+            href="/dashboard"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-emerald-700/70 text-slate-200 transition-colors"
+          >
+            <span className="truncate">Vault &amp; Stake</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          </Link>
+          <Link
+            href="/academy"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-emerald-700/70 text-slate-200 transition-colors"
+          >
+            <span className="truncate">Academy</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          </Link>
+          <Link
+            href="/council"
+            className="min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
+          >
+            <span className="truncate">Council Hall</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           {canRestoreFounder && (
             <Link
               href="/mesh/guardian"
-              className="rounded-lg border border-cyan-800/70 bg-cyan-950/25 px-2.5 py-2 text-cyan-200 flex items-center justify-between hover:border-cyan-500/70 min-w-0"
+              className="min-h-[44px] rounded-xl border border-cyan-800/70 bg-cyan-950/25 px-3 py-2 text-cyan-200 flex items-center justify-between gap-1 hover:border-cyan-600/70 transition-colors min-w-0"
             >
               <span className="truncate">Guardian Mesh</span>
-              <ArrowUpRight className="h-3 w-3 text-cyan-400 shrink-0" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
             </Link>
           )}
-          <Link
-            href="/dashboard"
-            className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-emerald-600/60"
-          >
-            <span>Staking</span>
-            <ArrowUpRight className="h-3 w-3 text-zinc-500" />
-          </Link>
-          <Link
-            href="/academy"
-            className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-cyan-600/60"
-          >
-            <span>Academy</span>
-            <ArrowUpRight className="h-3 w-3 text-zinc-500" />
-          </Link>
-          <Link
-            href="/governance"
-            className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2 flex items-center justify-between hover:border-indigo-600/60"
-          >
-            <span>Genesis</span>
-            <ArrowUpRight className="h-3 w-3 text-zinc-500" />
-          </Link>
           {isFounder && (
             <Link
               href="/founder"
-              className="rounded-lg border border-amber-700/70 bg-amber-950/30 px-2.5 py-2 text-amber-300 flex items-center justify-between hover:bg-amber-900/40"
+              className="min-h-[44px] rounded-xl border border-amber-700/70 bg-amber-950/30 px-3 py-2 text-amber-300 flex items-center justify-between gap-1 hover:bg-amber-950/50 transition-colors"
             >
-              <span className="flex items-center gap-1">
-                <Crown className="h-3 w-3 text-amber-400" />
-                Founder
+              <span className="flex items-center gap-1 truncate">
+                <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="truncate">Founder</span>
               </span>
-              <ArrowUpRight className="h-3 w-3 text-amber-400" />
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             </Link>
           )}
-          <button
-            type="button"
-            aria-expanded={currentPanel === "tier-role"}
-            onClick={() => toggleToolPanel("tier-role")}
-            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left ${
-              currentPanel === "tier-role"
-                ? "border-amber-500 bg-amber-950/50 text-amber-100"
-                : "border-amber-800/60 bg-amber-950/20 text-amber-200 hover:border-amber-600/60"
-            }`}
-          >
-            <span className="truncate">Account Tier & Role</span>
-            <span className="text-[9px] text-amber-400 shrink-0 ml-1">
-              {currentPanel === "tier-role" ? "OPEN" : "TOOL"}
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-expanded={currentPanel === "deadman"}
-            onClick={() => toggleToolPanel("deadman")}
-            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left ${
-              currentPanel === "deadman"
-                ? "border-purple-500 bg-purple-950/50 text-purple-100"
-                : "border-purple-800/60 bg-purple-950/20 text-purple-200 hover:border-purple-600/60"
-            }`}
-          >
-            <span className="truncate">Deadman & Heirs</span>
-            <span className="text-[9px] text-purple-400 shrink-0 ml-1">
-              {currentPanel === "deadman" ? "OPEN" : "TOOL"}
-            </span>
-          </button>
+          {canRestoreFounder && (
+            <button
+              type="button"
+              aria-expanded={currentPanel === "tier-role"}
+              onClick={() => toggleToolPanel("tier-role")}
+              className={`min-h-[44px] rounded-xl border px-3 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left transition-colors ${
+                currentPanel === "tier-role"
+                  ? "border-amber-500 bg-amber-950/50 text-amber-100"
+                  : "border-amber-800/60 bg-amber-950/20 text-amber-200 hover:border-amber-600/60"
+              }`}
+            >
+              <span className="truncate">Founder Tier Tool</span>
+              <span className="text-[10px] text-amber-400 shrink-0 ml-1">
+                {currentPanel === "tier-role" ? "OPEN" : "TOOL"}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* One-tap Founder Recovery when testing downgraded T1-T4 tiers */}
@@ -239,32 +250,78 @@ export default function MenuConsole({
               type="button"
               disabled={restoring}
               onClick={handleQuickRestoreFounder}
-              className="w-full rounded-lg border border-amber-700/80 bg-amber-950/50 px-3 py-2 text-[11px] font-bold text-amber-200 hover:bg-amber-900/50 flex items-center justify-center gap-1.5 disabled:opacity-50"
+              className="w-full min-h-[44px] rounded-xl border border-amber-700/80 bg-amber-950/50 px-3 py-2 font-mono text-xs font-semibold text-amber-200 hover:bg-amber-900/50 flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {restoring ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
               ) : (
                 <Crown className="h-3.5 w-3.5 text-amber-400" />
               )}
               <span>Restore Founder Clearance</span>
             </button>
             {restoreError && (
-              <p className="text-[10px] text-rose-400">{restoreError}</p>
+              <p className="font-mono text-[11px] text-rose-300">{restoreError}</p>
             )}
           </div>
         )}
       </div>
 
-      {/* Hardware Passkey Enrollment */}
-      <PasskeyEnrollmentCard />
+      {/* Optional Advanced Security Drawer (Collapsed by Default) */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5 text-xs">
+        <button
+          type="button"
+          onClick={() => setAdvancedOpen((prev) => !prev)}
+          aria-expanded={advancedOpen}
+          className="w-full min-h-[44px] flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="h-4 w-4 shrink-0 text-amber-400" />
+            <div className="min-w-0">
+              <div className="font-mono text-xs font-semibold text-slate-100 truncate">
+                Advanced Security (Optional)
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                Passkey sign-in, heirs &amp; inactivity protection
+              </div>
+            </div>
+          </div>
+          {advancedOpen ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          )}
+        </button>
+
+        {advancedOpen && (
+          <div className="space-y-3 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              aria-expanded={currentPanel === "deadman"}
+              onClick={() => toggleToolPanel("deadman")}
+              className={`w-full min-h-[44px] rounded-xl border px-3 py-2 flex items-center justify-between min-w-0 cursor-pointer text-left font-mono text-xs transition-colors ${
+                currentPanel === "deadman"
+                  ? "border-cyan-500 bg-cyan-950/50 text-cyan-100"
+                  : "border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-700/70"
+              }`}
+            >
+              <span className="truncate">Heir &amp; Inactivity Registry</span>
+              <span className="text-[10px] text-cyan-300 shrink-0 ml-1">
+                {currentPanel === "deadman" ? "OPEN" : "CONFIGURE"}
+              </span>
+            </button>
+
+            <PasskeyEnrollmentCard />
+          </div>
+        )}
+      </div>
 
       {/* Log Out Action */}
       <button
         type="button"
         onClick={handleLogout}
-        className="w-full rounded-xl border border-rose-800/80 bg-rose-950/40 px-3 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-900/50 flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full min-h-[44px] rounded-xl border border-rose-800/80 bg-rose-950/40 px-3 py-2.5 font-mono text-xs font-semibold text-rose-200 hover:bg-rose-900/50 flex items-center justify-center gap-2 cursor-pointer transition-colors"
       >
-        <LogOut className="h-3.5 w-3.5" />
+        <LogOut className="h-3.5 w-3.5 shrink-0" />
         <span>Log Out</span>
       </button>
     </section>

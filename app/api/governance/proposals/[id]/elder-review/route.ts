@@ -116,6 +116,45 @@ export async function POST(
       );
     }
 
+    const elderNode = await prisma.pioneerNode.findUnique({
+      where: { uid: elderUid },
+      select: {
+        uid: true,
+        status: true,
+        isFrozen: true,
+        isUnderRemoteRescue: true,
+        quarantineStatus: true,
+      },
+    });
+
+    if (!elderNode) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNAUTHORIZED_ELDER: Elder node not found in bzr-db.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const elderStatus = String(elderNode.status || "").toUpperCase();
+    const elderQuarantine = String(elderNode.quarantineStatus || "").toUpperCase();
+    if (
+      elderNode.isFrozen ||
+      elderNode.isUnderRemoteRescue ||
+      elderStatus !== "ACTIVE" ||
+      ["FROZEN", "SUSPENDED", "REVOKED", "QUARANTINED"].includes(elderQuarantine)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "ELDER_SANCTIONED: Frozen, suspended, or quarantined nodes cannot cast clarification votes.",
+        },
+        { status: 403 }
+      );
+    }
+
     const priorVote = await prisma.auditLog.findFirst({
       where: {
         action: "ELDER_CLARIFICATION_VOTE",

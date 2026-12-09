@@ -167,6 +167,10 @@ export function normalizeTierLevel(raw: unknown): GovernanceTierLevel {
 export function isFounderSubject(subject?: RbacSubject): boolean {
   if (!subject) return false;
   if (subject.isFounder === true) return true;
+  if (typeof subject.tier === "string") {
+    const upperTier = subject.tier.trim().toUpperCase();
+    if (upperTier === "BAZAAR_FOUNDER" || upperTier === "FOUNDER") return true;
+  }
   if (typeof subject.role === "string") {
     const upper = subject.role.trim().toUpperCase();
     return upper === "FOUNDER" || upper === "BAZAAR_FOUNDER";

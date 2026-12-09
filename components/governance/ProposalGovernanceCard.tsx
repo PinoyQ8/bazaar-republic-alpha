@@ -12,6 +12,9 @@ import {
   Play,
   ShieldAlert,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  MinusCircle,
 } from "lucide-react";
 
 export type GovernanceProposalStatus =
@@ -198,7 +201,8 @@ export default function ProposalGovernanceCard({
       setRationale("");
       setFeedback({
         type: "ok",
-        message: data.status || data.finalStatus || "Action sealed on ledger.",
+        message:
+          data.message || data.status || data.finalStatus || "Action sealed on ledger.",
       });
       if (consensusOpen) {
         await loadConsensus();
@@ -302,7 +306,7 @@ export default function ProposalGovernanceCard({
               type="button"
               onClick={() => void handleToggleConsensus()}
               aria-expanded={consensusOpen}
-              className="min-h-[32px] font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+              className="min-h-[44px] font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <BarChart3 className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
               <span>
@@ -441,7 +445,7 @@ export default function ProposalGovernanceCard({
                 value={rationale}
                 onChange={(e) => setRationale(e.target.value)}
                 placeholder="Clarification rationale..."
-                className="w-full min-w-0 min-h-[38px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -458,7 +462,7 @@ export default function ProposalGovernanceCard({
                       }
                     )
                   }
-                  className="min-h-[38px] px-2 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-2 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {busyAction === "elder-clear" ? "Sealing..." : "Clear Ballot"}
                 </button>
@@ -476,7 +480,7 @@ export default function ProposalGovernanceCard({
                       }
                     )
                   }
-                  className="min-h-[38px] px-2 py-1.5 bg-rose-950/70 hover:bg-rose-900/70 text-rose-200 border border-rose-800/70 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-2 py-2 bg-rose-950/70 hover:bg-rose-900/70 text-rose-200 border border-rose-800/70 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {busyAction === "elder-reject"
                     ? "Sealing..."
@@ -515,7 +519,7 @@ export default function ProposalGovernanceCard({
                 value={rationale}
                 onChange={(e) => setRationale(e.target.value)}
                 placeholder="Public rationale (min 15 chars)..."
-                className="w-full min-w-0 min-h-[38px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               {proposal.proposedValue !== null && (
                 <input
@@ -523,7 +527,7 @@ export default function ProposalGovernanceCard({
                   value={modifiedValue}
                   onChange={(e) => setModifiedValue(e.target.value)}
                   placeholder="Adjusted value for 48h re-ballot"
-                  className="w-full min-w-0 min-h-[38px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-2 font-mono text-xs tabular-nums text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                 />
               )}
               <div className="grid grid-cols-3 gap-1.5">
@@ -548,7 +552,7 @@ export default function ProposalGovernanceCard({
                       }
                     )
                   }
-                  className="min-h-[38px] px-1.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold rounded-lg text-[10px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-1.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Approve
                 </button>
@@ -577,7 +581,7 @@ export default function ProposalGovernanceCard({
                       }
                     )
                   }
-                  className="min-h-[38px] px-1.5 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-semibold rounded-lg text-[10px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-1.5 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Modify 48h
                 </button>
@@ -602,7 +606,7 @@ export default function ProposalGovernanceCard({
                       }
                     )
                   }
-                  className="min-h-[38px] px-1.5 py-1.5 bg-rose-950/70 hover:bg-rose-900/70 text-rose-200 border border-rose-800/70 font-mono font-semibold rounded-lg text-[10px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-1.5 py-2 bg-rose-950/70 hover:bg-rose-900/70 text-rose-200 border border-rose-800/70 font-mono font-semibold rounded-lg text-[11px] uppercase disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Soft Veto
                 </button>
@@ -616,6 +620,81 @@ export default function ProposalGovernanceCard({
         </div>
       )}
 
+      {/* Stage 1 (PRIMARY_TIER) & Stage 2 (GLOBAL_OTHER_TIERS) Live Ballot */}
+      {(proposal.status === "ACTIVE" || proposal.status === "GLOBAL_ACTIVE") && (
+        <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <span className="font-mono font-semibold text-cyan-300 uppercase tracking-wide">
+              {proposal.status === "GLOBAL_ACTIVE"
+                ? "Stage 2 Ballot · Cross-Chamber Vote"
+                : `Stage 1 Ballot · ${proposal.assignedChamber} Chamber`}
+            </span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {proposal.status === "GLOBAL_ACTIVE"
+                ? "Open to the other 4 chambers"
+                : "Origin chamber votes first"}
+            </span>
+          </div>
+
+          {currentUid ? (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  runAction("vote-yes", `/api/governance/proposals/${proposal.id}`, {
+                    voterUid: currentUid,
+                    decision: "YES",
+                  })
+                }
+                className="min-h-[44px] px-2 py-2 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 border border-emerald-800/70 rounded-xl font-mono text-[11px] font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <ThumbsUp className="w-3.5 h-3.5 shrink-0" />
+                <span>{busyAction === "vote-yes" ? "Voting..." : "Vote Yes"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  runAction("vote-no", `/api/governance/proposals/${proposal.id}`, {
+                    voterUid: currentUid,
+                    decision: "NO",
+                  })
+                }
+                className="min-h-[44px] px-2 py-2 bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-800/70 rounded-xl font-mono text-[11px] font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <ThumbsDown className="w-3.5 h-3.5 shrink-0" />
+                <span>{busyAction === "vote-no" ? "Voting..." : "Vote No"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  runAction(
+                    "vote-abstain",
+                    `/api/governance/proposals/${proposal.id}`,
+                    {
+                      voterUid: currentUid,
+                      decision: "ABSTAIN",
+                    }
+                  )
+                }
+                className="min-h-[44px] px-2 py-2 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-xl font-mono text-[11px] font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <MinusCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{busyAction === "vote-abstain" ? "Saving..." : "Abstain"}</span>
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              Sign in with your Pioneer account to cast a chamber ballot on this proposal.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* ACTIVE / GLOBAL_ACTIVE / PASSED Post-Passage Vision Audit Trigger */}
       {isTwoStageStatus && (
         <button
@@ -625,12 +704,12 @@ export default function ProposalGovernanceCard({
             runAction(
               "execute",
               `/api/governance/proposals/${proposal.id}/execute`,
-              {
-                forceCloseForTest: true,
-              }
+              process.env.NODE_ENV !== "production"
+                ? { forceCloseForTest: true }
+                : {}
             )
           }
-          className="w-full min-h-[40px] px-3 py-2 bg-slate-900 hover:border-cyan-700/70 text-cyan-300 border border-cyan-800/60 rounded-xl font-mono text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+          className="w-full min-h-[44px] px-3 py-2 bg-slate-900 hover:border-cyan-700/70 text-cyan-300 border border-cyan-800/60 rounded-xl font-mono text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
         >
           {busyAction === "execute" ? (
             <>

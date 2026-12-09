@@ -1,6 +1,7 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
+import { normalizeMbzrBalanceFields } from "@/lib/economics/pioneerBalance";
 
 export const dynamic = "force-dynamic";
 
@@ -226,7 +227,119 @@ async function validateVoterNode(
     }
     return { ok: true };
   }
-  return { ok: true };
+  return {
+    ok: false,
+    error: `Voter node '${voterUid}' not found in bzr-db.`,
+  };
+}
+
+async function resolvePioneerWalletAddress(
+  db: any,
+  uidOrAddress: string
+): Promise<string | null> {
+  const cleaned = String(uidOrAddress || "").trim();
+  if (!cleaned) return null;
+  if (StrKey.isValidEd25519PublicKey(cleaned)) return cleaned;
+
+  const node = await prisma.pioneerNode
+    .findFirst({
+      where: { OR: [{ uid: cleaned }, { username: cleaned }] },
+      select: { walletAddress: true },
+    })
+    .catch(() => null);
+
+  if (node?.walletAddress && StrKey.isValidEd25519PublicKey(node.walletAddress)) {
+    return node.walletAddress;
+  }
+
+  for (const col of ["PioneerNode", "pioneernodes"]) {
+    const res: any = await db
+      .$runCommandRaw({
+        find: col,
+        filter: { uid: cleaned },
+        limit: 1,
+      })
+      .catch(() => null);
+    const doc = res?.cursor?.firstBatch?.[0];
+    const wallet = String(doc?.walletAddress || "").trim();
+    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) {
+      return wallet;
+    }
+  }
+  return null;
+}
+
+async function creditPioneerMbzrWithLedger(
+  db: any,
+  uid: string,
+  deltaMbzr: number,
+  ledgerType: string,
+  memo: string,
+  txHash: string
+): Promise<void> {
+  if (!uid || !Number.isFinite(deltaMbzr) || deltaMbzr <= 0) return;
+
+  const existing = await prisma.pioneerNode
+    .findUnique({ where: { uid }, select: { id: true, mbzrBalance: true } })
+    .catch(() => null);
+
+  if (existing) {
+    const nextFields = normalizeMbzrBalanceFields(
+      Number(existing.mbzrBalance ?? 0) + deltaMbzr
+    );
+    await prisma.pioneerNode
+      .update({
+        where: { uid },
+        data: {
+          mbzrBalance: nextFields.mbzrBalance,
+          mbzrBalanceSubunits: nextFields.mbzrBalanceSubunits,
+          mbzrBalanceFormatted: nextFields.mbzrBalanceFormatted,
+        },
+      })
+      .catch(() => null);
+  } else {
+    for (const col of ["PioneerNode", "pioneernodes"]) {
+      const foundRes: any = await db
+        .$runCommandRaw({ find: col, filter: { uid }, limit: 1 })
+        .catch(() => null);
+      const doc = foundRes?.cursor?.firstBatch?.[0];
+      if (!doc) continue;
+      const nextFields = normalizeMbzrBalanceFields(
+        Number(doc?.mbzrBalance ?? 0) + deltaMbzr
+      );
+      await db
+        .$runCommandRaw({
+          update: col,
+          updates: [
+            {
+              q: { uid },
+              u: {
+                $set: {
+                  mbzrBalance: nextFields.mbzrBalance,
+                  mbzrBalanceSubunits: nextFields.mbzrBalanceSubunits,
+                  mbzrBalanceFormatted: nextFields.mbzrBalanceFormatted,
+                },
+              },
+              multi: true,
+            },
+          ],
+        })
+        .catch(() => null);
+    }
+  }
+
+  await prisma.meshLedger
+    .create({
+      data: {
+        pioneerUid: uid,
+        type: ledgerType,
+        amountMbzr: Number(deltaMbzr.toFixed(7)),
+        status: "COMPLETED",
+        txHash,
+        memo,
+      },
+    })
+    .catch(() => null);
 }
 
 async function resolveProviderUidFromObjectId(
@@ -253,6 +366,17 @@ function assertEscrowInStatus(status: unknown): boolean {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    if (body && typeof body.secretKey === "string" && body.secretKey.trim().length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Use server-managed vault signers.",
+        },
+        { status: 400 }
+      );
+    }
+
     const {
       disputeId,
       escrowId,
@@ -260,7 +384,6 @@ export async function POST(req: NextRequest) {
       elderUid,
       adminAddress,
       payoutToAddress,
-      secretKey,
     } = body || {};
 
     const targetKey = String(disputeId || escrowId || "").trim();
@@ -554,8 +677,7 @@ export async function POST(req: NextRequest) {
 
     try {
       const rawSecret = String(
-        secretKey ||
-          process.env.STELLAR_DEPLOYER_SECRET ||
+        process.env.STELLAR_DEPLOYER_SECRET ||
           process.env.OPERATOR_STELLAR_SECRET ||
           process.env.STELLAR_VAULT_SEED ||
           ""
@@ -573,11 +695,23 @@ export async function POST(req: NextRequest) {
         StrKey.isValidEd25519SecretSeed(rawSecret)
       ) {
         const signer = Keypair.fromSecret(rawSecret);
+        const resolvedWinnerWallet =
+          (typeof payoutToAddress === "string" &&
+          StrKey.isValidEd25519PublicKey(payoutToAddress.trim())
+            ? payoutToAddress.trim()
+            : null) ||
+          (await resolvePioneerWalletAddress(db, winnerUid)) ||
+          signer.publicKey();
+
         const chainRes = await vaultService.resolveDispute(
           {
             escrowId: resolvedEscrowId,
-            adminAddress: adminAddress || signer.publicKey(),
-            payoutToAddress: payoutToAddress || signer.publicKey(),
+            adminAddress:
+              typeof adminAddress === "string" &&
+              StrKey.isValidEd25519PublicKey(adminAddress.trim())
+                ? adminAddress.trim()
+                : signer.publicKey(),
+            payoutToAddress: resolvedWinnerWallet,
           },
           signer
         );
@@ -643,35 +777,25 @@ export async function POST(req: NextRequest) {
         .catch(() => null);
     }
 
-    for (const col of ["PioneerNode", "pioneernodes"]) {
-      await db
-        .$runCommandRaw({
-          update: col,
-          updates: [
-            {
-              q: { uid: winnerUid },
-              u: { $inc: { mbzrBalance: winnerCompensationMbzr } },
-              multi: true,
-            },
-          ],
-        })
-        .catch(() => null);
+    await creditPioneerMbzrWithLedger(
+      db,
+      winnerUid,
+      winnerCompensationMbzr,
+      "SLASH_SETTLEMENT",
+      `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 75% bond compensation`,
+      txHash
+    );
 
-      for (const eUid of majorityElders) {
-        if (conflictedUids.has(eUid)) continue;
-        await db
-          .$runCommandRaw({
-            update: col,
-            updates: [
-              {
-                q: { uid: eUid },
-                u: { $inc: { mbzrBalance: rewardPerElderMbzr } },
-                multi: true,
-              },
-            ],
-          })
-          .catch(() => null);
-      }
+    for (const eUid of majorityElders) {
+      if (conflictedUids.has(eUid)) continue;
+      await creditPioneerMbzrWithLedger(
+        db,
+        eUid,
+        rewardPerElderMbzr,
+        "SLASH_REWARD",
+        `Dispute ${resolvedEscrowId} 5-Elder adjudication reward (25% pool split)`,
+        txHash
+      );
     }
 
     return NextResponse.json(
