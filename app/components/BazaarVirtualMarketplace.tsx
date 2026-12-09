@@ -3,13 +3,13 @@
 /**
  * @file BazaarVirtualMarketplace.tsx
  * @package Bazaar Republic Layer-2 DePIN Infrastructure
- * @version 1.0.3
+ * @version 1.1.0
  * @summary Responsive Marketplace Interface for S23 Ultra (384px) and Desktop.
  * Enforces 7-decimal BigInt precision, 1:1,000 Pi:mBZR peg, Open Standard KYC rail guard,
- * and Sprint 1 RBAC Escrow creation.
+ * real-Pioneer SoloHost QR & Pi Browser SDK checkout, and Sprint 1 RBAC Escrow creation/testing.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   ShoppingBag,
@@ -22,19 +22,32 @@ import {
   Plus,
   Minus,
   Trash2,
-  Lock,
   RefreshCw,
   Search,
   SlidersHorizontal,
   CheckCircle2,
   ShieldAlert,
   Terminal,
+  QrCode,
+  Scale,
+  ExternalLink,
+  Smartphone,
+  Unlock,
 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, type PioneerState } from "@/context/AuthContext";
 import {
   evaluateCheckoutRailGuard,
   type RailEligibilityDecision,
 } from "@/lib/compliance/openStandardGuard";
+import {
+  SoloHostQrModal,
+  type PaymentChallengeInput,
+  type ApprovedChallengeResult,
+} from "@/components/auth/SoloHostQrModal";
+import {
+  safePiAuthenticate,
+  recoverIncompletePaymentOnServer,
+} from "@/app/utils/safePi";
 
 interface CartItem {
   id: string | number;
@@ -48,6 +61,43 @@ interface CartItem {
   category?: string;
   merchantCountry?: string;
 }
+
+type CheckoutMethod = "SOLOHOST_QR" | "PI_BROWSER_SDK";
+
+interface EscrowActionFeedback {
+  type: "RELEASE" | "DISPUTE";
+  success: boolean;
+  message: string;
+  txHash?: string | null;
+  disputeId?: string | null;
+  selectedElders?: string[];
+  bondAmount?: number | null;
+  warning?: string | null;
+}
+
+interface EscrowResultState {
+  success: boolean;
+  escrowId?: string;
+  status?: string;
+  amount?: number;
+  token?: string;
+  storeName?: string;
+  settlementRail?: string;
+  timelockExpiresAt?: string;
+  orderId?: string;
+  paymentId?: string;
+  txid?: string;
+  consumerUid?: string;
+  checkoutMethod?: CheckoutMethod;
+  rbacBlocked?: boolean;
+  error?: string;
+  remedialUrl?: string;
+}
+
+type MarketplacePioneer = PioneerState & {
+  isKycAnchored?: boolean | null;
+  kycCountryCode?: string | null;
+};
 
 const FALLBACK_CATALOG = {
   categories: [
@@ -116,14 +166,37 @@ const FALLBACK_CATALOG = {
   ],
 };
 
+const formatSubunitsToPi = (subunitsStr: string): string => {
+  const subunits = BigInt(subunitsStr);
+  const scale = 10000000n;
+  const integerPart = subunits / scale;
+  const decimalPart = subunits % scale;
+  return `${integerPart}.${decimalPart.toString().padStart(7, "0")}`;
+};
+
+const piToMbzr = (piAmountStr: string): string => {
+  const amount = parseFloat(piAmountStr);
+  return (
+    (amount * 1000).toLocaleString(undefined, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }) + " mBZR"
+  );
+};
+
+const createOrderId = (): string =>
+  `ORD_${Date.now().toString(36).toUpperCase()}_${Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()}`;
+
 export default function BazaarVirtualMarketplace() {
-  const { pioneer } = useAuth() as {
-    pioneer?: {
-      uid?: string;
-      isKycAnchored?: boolean | null;
-      kycCountryCode?: string | null;
-    } | null;
-  };
+  const { pioneer: rawPioneer, isHydrated } = useAuth();
+  const pioneer = rawPioneer as MarketplacePioneer | null | undefined;
+  const authenticatedUid =
+    pioneer?.isAuthenticated && typeof pioneer.uid === "string" && pioneer.uid.trim()
+      ? pioneer.uid.trim()
+      : null;
 
   const [catalog, setCatalog] = useState<any>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>("CAFETERIA");
@@ -132,7 +205,17 @@ export default function BazaarVirtualMarketplace() {
   const [searchQuery, setSearchQuery] = useState("");
   const [strategyFilter, setStrategyFilter] = useState<string>("ALL");
   const [activeTab, setActiveTab] = useState<"catalog" | "cart">("catalog");
-  const [escrowResult, setEscrowResult] = useState<any>(null);
+  const [escrowResult, setEscrowResult] = useState<EscrowResultState | null>(null);
+  const [activePaymentChallenge, setActivePaymentChallenge] =
+    useState<PaymentChallengeInput | null>(null);
+  const [sdkStatus, setSdkStatus] = useState<string | null>(null);
+  const [sdkFeedback, setSdkFeedback] = useState<string | null>(null);
+  const [escrowActionBusy, setEscrowActionBusy] = useState<"RELEASE" | "DISPUTE" | null>(null);
+  const [disputeReason, setDisputeReason] = useState<string>(
+    "Virtual Store test dispute initiated by Pioneer"
+  );
+  const [escrowActionFeedback, setEscrowActionFeedback] =
+    useState<EscrowActionFeedback | null>(null);
 
   useEffect(() => {
     import("./virtual-store-catalog.json")
@@ -144,6 +227,213 @@ export default function BazaarVirtualMarketplace() {
       });
   }, []);
 
+  const totalSubunits = cart.reduce(
+    (sum, item) => sum + BigInt(item.priceSubunits) * BigInt(item.quantity),
+    0n
+  );
+  const totalPiFormatted = formatSubunitsToPi(totalSubunits.toString());
+  const totalMbzrFormatted = piToMbzr(totalPiFormatted);
+
+  const primaryCartItem = cart[0];
+  const railDecision: RailEligibilityDecision = evaluateCheckoutRailGuard({
+    isKycAnchored: pioneer?.isKycAnchored ?? false,
+    kycCountryCode: pioneer?.kycCountryCode ?? null,
+    itemCategory: primaryCartItem?.category || selectedCategory || "GENERAL_MERCHANDISE",
+    merchantCountry: primaryCartItem?.merchantCountry || "KW",
+  });
+  const effectiveRail = railDecision.allowOusdSettlement ? "DUAL_OUSD_PI" : "NATIVE_PI_ONLY";
+
+  const checkoutSnapshotRef = useRef({
+    cart,
+    totalPiFormatted,
+    selectedCategory,
+    effectiveRail,
+    railDecision,
+    authenticatedUid,
+  });
+  checkoutSnapshotRef.current = {
+    cart,
+    totalPiFormatted,
+    selectedCategory,
+    effectiveRail,
+    railDecision,
+    authenticatedUid,
+  };
+
+  const lockEscrowWithPayment = useCallback(
+    async (params: {
+      paymentId: string;
+      txid: string;
+      orderId?: string | null;
+      consumerUid: string;
+      checkoutMethod: CheckoutMethod;
+    }) => {
+      const snap = checkoutSnapshotRef.current;
+      if (snap.cart.length === 0) {
+        setEscrowResult({
+          success: false,
+          error: "Cart is empty; cannot lock escrow.",
+        });
+        return;
+      }
+
+      const cleanConsumerUid = params.consumerUid.trim();
+      if (!cleanConsumerUid) {
+        setEscrowResult({
+          success: false,
+          error: "Real authenticated Pioneer UID is required before locking escrow.",
+        });
+        return;
+      }
+
+      const cleanPaymentId = params.paymentId.trim();
+      const cleanTxid = params.txid.trim();
+      if (!cleanPaymentId || !cleanTxid) {
+        setEscrowResult({
+          success: false,
+          error: "Approved Pi paymentId and txid are required before locking escrow.",
+          consumerUid: cleanConsumerUid,
+        });
+        return;
+      }
+
+      const storeMetadata = snap.cart[0];
+      const numericAmount = parseFloat(snap.totalPiFormatted);
+      const itemSummary = snap.cart.map((i) => `${i.quantity}x ${i.name}`).join(", ");
+      const orderTag = params.orderId ? ` [Order: ${params.orderId}]` : "";
+
+      setIsCreating(true);
+      setEscrowResult(null);
+      setEscrowActionFeedback(null);
+
+      try {
+        const payload = {
+          consumerUid: cleanConsumerUid,
+          providerId: storeMetadata.providerId,
+          amount: numericAmount,
+          paymentId: cleanPaymentId,
+          txid: cleanTxid,
+          orderId: params.orderId || undefined,
+          itemCategory:
+            storeMetadata.category || snap.selectedCategory || "GENERAL_MERCHANDISE",
+          merchantCountry: storeMetadata.merchantCountry || "KW",
+          settlementRail: snap.effectiveRail,
+          kycAnchored: snap.railDecision.isKycAnchored,
+          kycCountryCode: snap.railDecision.normalizedCountryCode,
+          railReasons: snap.railDecision.reasons,
+          serviceDescription: `Purchase of ${itemSummary} at ${storeMetadata.storeName}${orderTag} [PiPay: ${cleanPaymentId} | TX: ${cleanTxid}]`,
+          timelockHours: 48,
+        };
+
+        const response = await fetch("/api/escrow/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.ok && data.success) {
+          setEscrowResult({
+            success: true,
+            escrowId: data.escrowId,
+            status: data.status || "LOCKED",
+            amount: data.amount ?? numericAmount,
+            token: data.token || "PI",
+            storeName: storeMetadata.storeName,
+            settlementRail: data.settlementRail || snap.effectiveRail,
+            timelockExpiresAt: data.timelockExpiresAt
+              ? new Date(data.timelockExpiresAt).toLocaleString()
+              : undefined,
+            orderId: params.orderId || undefined,
+            paymentId: data.paymentId || cleanPaymentId,
+            txid: data.txid || cleanTxid,
+            consumerUid: cleanConsumerUid,
+            checkoutMethod: params.checkoutMethod,
+          });
+          setCart([]);
+          setActiveTab("catalog");
+        } else {
+          setEscrowResult({
+            success: false,
+            rbacBlocked: response.status === 403 || response.status === 423,
+            error: data.error || "Route validation rejected transaction.",
+            remedialUrl: data.remedialUrl || "/academy/module-01",
+            storeName: storeMetadata.storeName,
+            amount: numericAmount,
+            paymentId: cleanPaymentId,
+            txid: cleanTxid,
+            consumerUid: cleanConsumerUid,
+            checkoutMethod: params.checkoutMethod,
+          });
+        }
+      } catch (err: any) {
+        setEscrowResult({
+          success: false,
+          error: err?.message || "Failed to communicate with Next.js database API.",
+          storeName: storeMetadata.storeName,
+          amount: numericAmount,
+          paymentId: cleanPaymentId,
+          txid: cleanTxid,
+          consumerUid: cleanConsumerUid,
+          checkoutMethod: params.checkoutMethod,
+        });
+      } finally {
+        setIsCreating(false);
+        setSdkStatus(null);
+      }
+    },
+    []
+  );
+
+  const handleQrPaymentApproved = useCallback(
+    async (result: ApprovedChallengeResult) => {
+      if (result.purpose !== "PAYMENT") return;
+
+      const snap = checkoutSnapshotRef.current;
+      const paymentId = result.payment?.paymentId?.trim() || "";
+      const txid = result.payment?.txid?.trim() || "";
+      const orderId = result.payment?.orderId || null;
+      const consumerUid = snap.authenticatedUid || result.pioneer?.uid?.trim() || "";
+
+      setActivePaymentChallenge(null);
+
+      if (!consumerUid) {
+        setEscrowResult({
+          success: false,
+          error:
+            "Authenticated Pioneer UID is required before locking escrow. Sign in with a verified Pioneer session.",
+          paymentId: paymentId || undefined,
+          txid: txid || undefined,
+        });
+        return;
+      }
+
+      if (!paymentId || !txid) {
+        setEscrowResult({
+          success: false,
+          error:
+            "SoloHost QR payment approved without paymentId or txid. Cannot lock escrow.",
+          consumerUid,
+        });
+        return;
+      }
+
+      await lockEscrowWithPayment({
+        paymentId,
+        txid,
+        orderId,
+        consumerUid,
+        checkoutMethod: "SOLOHOST_QR",
+      });
+    },
+    [lockEscrowWithPayment]
+  );
+
+  const handleCloseQrModal = useCallback(() => {
+    setActivePaymentChallenge(null);
+  }, []);
+
   if (!catalog) {
     return (
       <div className="flex flex-col items-center justify-center min-h-100 bg-slate-950 text-slate-300 font-mono">
@@ -152,24 +442,6 @@ export default function BazaarVirtualMarketplace() {
       </div>
     );
   }
-
-  const formatSubunitsToPi = (subunitsStr: string): string => {
-    const subunits = BigInt(subunitsStr);
-    const scale = 10000000n;
-    const integerPart = subunits / scale;
-    const decimalPart = subunits % scale;
-    return `${integerPart}.${decimalPart.toString().padStart(7, "0")}`;
-  };
-
-  const piToMbzr = (piAmountStr: string): string => {
-    const amount = parseFloat(piAmountStr);
-    return (
-      (amount * 1000).toLocaleString(undefined, {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }) + " mBZR"
-    );
-  };
 
   const addToCart = (item: any, stall: any) => {
     const differentStoreItem = cart.find((cartItem) => cartItem.providerUid !== stall.providerUid);
@@ -238,91 +510,292 @@ export default function BazaarVirtualMarketplace() {
     setCart(updatedCart);
   };
 
-  const calculateCartTotal = () => {
-    let totalSubunits = 0n;
-    cart.forEach((item) => {
-      const itemSubunits = BigInt(item.priceSubunits) * BigInt(item.quantity);
-      totalSubunits += itemSubunits;
-    });
-    return totalSubunits;
-  };
-
-  const totalSubunits = calculateCartTotal();
-  const totalPiFormatted = formatSubunitsToPi(totalSubunits.toString());
-  const totalMbzrFormatted = piToMbzr(totalPiFormatted);
-
-  const primaryCartItem = cart[0];
-  const railDecision: RailEligibilityDecision = evaluateCheckoutRailGuard({
-    isKycAnchored: pioneer?.isKycAnchored ?? false,
-    kycCountryCode: pioneer?.kycCountryCode ?? null,
-    itemCategory: primaryCartItem?.category || selectedCategory || "GENERAL_MERCHANDISE",
-    merchantCountry: primaryCartItem?.merchantCountry || "KW",
-  });
-  const effectiveRail = railDecision.allowOusdSettlement ? "DUAL_OUSD_PI" : "NATIVE_PI_ONLY";
-
-  const handleLockEscrow = async () => {
-    if (cart.length === 0) return;
-    setIsCreating(true);
-    setEscrowResult(null);
-
-    const storeMetadata = cart[0];
-
-    try {
-      const payload = {
-        consumerUid: pioneer?.uid || "usr_pioneer_1001",
-        providerId: storeMetadata.providerId,
-        amount: parseFloat(totalPiFormatted),
-        itemCategory: storeMetadata.category || selectedCategory || "GENERAL_MERCHANDISE",
-        merchantCountry: storeMetadata.merchantCountry || "KW",
-        settlementRail: effectiveRail,
-        kycAnchored: railDecision.isKycAnchored,
-        kycCountryCode: railDecision.normalizedCountryCode,
-        railReasons: railDecision.reasons,
-        serviceDescription: `Purchase of ${cart.map((i) => `${i.quantity}x ${i.name}`).join(", ")} at ${storeMetadata.storeName}`,
-        timelockHours: 48,
-      };
-
-      const response = await fetch("/api/escrow/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        setEscrowResult({
-          success: true,
-          escrowId: data.escrowId,
-          status: data.status || "LOCKED",
-          amount: data.amount,
-          storeName: storeMetadata.storeName,
-          settlementRail: data.settlementRail || effectiveRail,
-          timelockExpiresAt: new Date(data.timelockExpiresAt).toLocaleString(),
-        });
-        setCart([]);
-        setActiveTab("catalog");
-      } else {
-        setEscrowResult({
-          success: false,
-          rbacBlocked: response.status === 403 || response.status === 423,
-          error: data.error || "Route validation rejected transaction.",
-          remedialUrl: data.remedialUrl || "/academy/module-01",
-          storeName: storeMetadata.storeName,
-          amount: parseFloat(totalPiFormatted),
-        });
-      }
-    } catch (err: any) {
+  const handleOpenQrPayment = () => {
+    if (cart.length === 0 || isSubmitting || Boolean(sdkStatus)) return;
+    if (!authenticatedUid) {
       setEscrowResult({
         success: false,
-        error: err.message || "Failed to communicate with Next.js database API.",
-        storeName: storeMetadata.storeName,
-        amount: parseFloat(totalPiFormatted),
+        error:
+          "Real Pioneer authentication required. Please sign in with a verified Pioneer account before starting checkout.",
       });
-    } finally {
-      setIsCreating(false);
+      return;
+    }
+
+    const numericAmount = parseFloat(totalPiFormatted);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setEscrowResult({
+        success: false,
+        error: "Cart total must be greater than 0 PI.",
+      });
+      return;
+    }
+
+    const storeMetadata = cart[0];
+    const orderId = createOrderId();
+    const totalUnits = cart.reduce((s, i) => s + i.quantity, 0);
+    const memo = `Bazaar ${storeMetadata.storeName} (${totalUnits} item${
+      totalUnits === 1 ? "" : "s"
+    })`.slice(0, 120);
+
+    setEscrowResult(null);
+    setEscrowActionFeedback(null);
+    setSdkFeedback(null);
+
+    setActivePaymentChallenge({
+      amountPi: numericAmount,
+      memo,
+      orderId,
+      metadata: {
+        consumerUid: authenticatedUid,
+        providerId: storeMetadata.providerId,
+        providerUid: storeMetadata.providerUid,
+        storeName: storeMetadata.storeName,
+        settlementRail: effectiveRail,
+        itemCategory: storeMetadata.category || selectedCategory || "GENERAL_MERCHANDISE",
+        merchantCountry: storeMetadata.merchantCountry || "KW",
+        items: cart.map((item) => ({
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          pricePi: item.pricePi,
+        })),
+      },
+    });
+  };
+
+  const handleDirectPiSdkCheckout = async () => {
+    if (cart.length === 0 || isSubmitting || Boolean(sdkStatus)) return;
+    if (!authenticatedUid) {
+      setEscrowResult({
+        success: false,
+        error:
+          "Real Pioneer authentication required. Please sign in with a verified Pioneer account before using Pi Browser SDK checkout.",
+      });
+      return;
+    }
+
+    const numericAmount = parseFloat(totalPiFormatted);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setSdkFeedback("Cart total must be greater than 0 PI.");
+      return;
+    }
+
+    const piSdk = typeof window !== "undefined" ? (window as any).Pi : null;
+    if (!piSdk || typeof piSdk.createPayment !== "function") {
+      setSdkFeedback(
+        "Pi Browser SDK unavailable here. Use 'Pay via SoloHost QR' above or open inside Pi Browser."
+      );
+      return;
+    }
+
+    const storeMetadata = cart[0];
+    const orderId = createOrderId();
+    const totalUnits = cart.reduce((s, i) => s + i.quantity, 0);
+    const memo = `Bazaar ${storeMetadata.storeName} (${totalUnits} item${
+      totalUnits === 1 ? "" : "s"
+    })`.slice(0, 120);
+
+    setEscrowResult(null);
+    setEscrowActionFeedback(null);
+    setSdkFeedback(null);
+    setSdkStatus("AUTHENTICATING");
+
+    let approvedOnce = false;
+    let completedOnce = false;
+
+    try {
+      const authResult = await safePiAuthenticate(
+        ["username", "payments", "wallet_address"],
+        async (incompletePayment) => {
+          setSdkStatus("RECOVERING_INCOMPLETE");
+          await recoverIncompletePaymentOnServer(incompletePayment);
+        }
+      );
+
+      const verifiedConsumerUid = authResult?.user?.uid?.trim() || authenticatedUid;
+      setSdkStatus("OPENING_PI_WALLET");
+
+      piSdk.createPayment(
+        {
+          amount: numericAmount,
+          memo,
+          metadata: {
+            orderId,
+            consumerUid: verifiedConsumerUid,
+            providerId: storeMetadata.providerId,
+            providerUid: storeMetadata.providerUid,
+            storeName: storeMetadata.storeName,
+            settlementRail: effectiveRail,
+            type: "ESCROW_LOCK",
+          },
+        },
+        {
+          onReadyForServerApproval: async (paymentId: string) => {
+            if (approvedOnce) return;
+            approvedOnce = true;
+            setSdkStatus("SERVER_APPROVING");
+            try {
+              const res = await fetch("/api/payments", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "approve", paymentId }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || data?.success === false) {
+                setSdkFeedback(data?.error || "Pi payment approval rejected by server.");
+                setSdkStatus(null);
+                return;
+              }
+              setSdkStatus("AWAITING_WALLET_SIGN");
+            } catch (err: any) {
+              setSdkFeedback(err?.message || "Failed to approve Pi payment on server.");
+              setSdkStatus(null);
+            }
+          },
+          onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+            if (completedOnce) return;
+            completedOnce = true;
+            setSdkStatus("SERVER_COMPLETING");
+            try {
+              const res = await fetch("/api/payments", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "complete",
+                  paymentId,
+                  txid,
+                  pioneerUid: verifiedConsumerUid,
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || data?.success === false) {
+                setSdkFeedback(data?.error || "Pi payment completion failed.");
+                setSdkStatus(null);
+                return;
+              }
+              setSdkStatus("LOCKING_ESCROW");
+              await lockEscrowWithPayment({
+                paymentId,
+                txid,
+                orderId,
+                consumerUid: verifiedConsumerUid,
+                checkoutMethod: "PI_BROWSER_SDK",
+              });
+            } catch (err: any) {
+              setSdkFeedback(err?.message || "Failed to complete Pi payment.");
+              setSdkStatus(null);
+            }
+          },
+          onCancel: () => {
+            setSdkFeedback("Direct Pi Wallet payment cancelled.");
+            setSdkStatus(null);
+          },
+          onError: (err: any) => {
+            setSdkFeedback(err?.message || "Pi Browser SDK payment error.");
+            setSdkStatus(null);
+          },
+        }
+      );
+    } catch (err: any) {
+      setSdkFeedback(err?.message || "Failed to initialize Pi Browser SDK checkout.");
+      setSdkStatus(null);
     }
   };
+
+  const handleReleaseEscrow = async () => {
+    if (!escrowResult?.success || !escrowResult.escrowId || escrowActionBusy) return;
+    setEscrowActionBusy("RELEASE");
+    setEscrowActionFeedback(null);
+
+    try {
+      const res = await fetch("/api/escrow/release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          escrowId: escrowResult.escrowId,
+          ...(pioneer?.publicKey ? { callerAddress: pioneer.publicKey } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        setEscrowActionFeedback({
+          type: "RELEASE",
+          success: false,
+          message: data?.error || `Escrow release failed (HTTP ${res.status}).`,
+        });
+        return;
+      }
+
+      const nextStatus = data.status || "RELEASED";
+      setEscrowResult((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      setEscrowActionFeedback({
+        type: "RELEASE",
+        success: true,
+        message: data.alreadyReleased
+          ? "Escrow was already released."
+          : `Escrow ${escrowResult.escrowId} released (${nextStatus}).`,
+        txHash: data.txHash || null,
+      });
+    } catch (err: any) {
+      setEscrowActionFeedback({
+        type: "RELEASE",
+        success: false,
+        message: err?.message || "Failed to contact /api/escrow/release.",
+      });
+    } finally {
+      setEscrowActionBusy(null);
+    }
+  };
+
+  const handleRaiseTestDispute = async () => {
+    if (!escrowResult?.success || !escrowResult.escrowId || escrowActionBusy) return;
+    setEscrowActionBusy("DISPUTE");
+    setEscrowActionFeedback(null);
+
+    try {
+      const res = await fetch("/api/escrow/dispute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          escrowId: escrowResult.escrowId,
+          initiatorUid: authenticatedUid || escrowResult.consumerUid,
+          reason:
+            disputeReason.trim() || "Virtual Store test dispute initiated by Pioneer",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        setEscrowActionFeedback({
+          type: "DISPUTE",
+          success: false,
+          message: data?.error || `Test dispute failed (HTTP ${res.status}).`,
+        });
+        return;
+      }
+
+      const nextStatus = data.status || "DISPUTED";
+      setEscrowResult((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      setEscrowActionFeedback({
+        type: "DISPUTE",
+        success: true,
+        message: `Dispute initiated (VOTING) → Escrow ${nextStatus}.`,
+        disputeId: data.disputeId || null,
+        selectedElders: Array.isArray(data.selectedElders) ? data.selectedElders : [],
+        bondAmount: typeof data.bondAmount === "number" ? data.bondAmount : null,
+      });
+    } catch (err: any) {
+      setEscrowActionFeedback({
+        type: "DISPUTE",
+        success: false,
+        message: err?.message || "Failed to contact /api/escrow/dispute.",
+      });
+    } finally {
+      setEscrowActionBusy(null);
+    }
+  };
+
+  const isEscrowTerminal =
+    escrowResult?.status === "RELEASED" || escrowResult?.status === "REFUNDED";
 
   const activeCategory = catalog.categories.find((c: any) => c.id === selectedCategory);
 
@@ -354,30 +827,274 @@ export default function BazaarVirtualMarketplace() {
           </div>
         </div>
 
-        <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl self-start md:self-auto">
-          <button
-            onClick={() => setActiveTab("catalog")}
-            className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition ${
-              activeTab === "catalog"
-                ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
-                : "text-slate-500 hover:text-slate-300"
-            }`}
-          >
-            Storefronts
-          </button>
-          <button
-            onClick={() => setActiveTab("cart")}
-            className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition flex items-center gap-1.5 ${
-              activeTab === "cart"
-                ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
-                : "text-slate-500 hover:text-slate-300"
-            }`}
-          >
-            <ShoppingCart size={11} />
-            Cart ({cart.reduce((sum, i) => sum + i.quantity, 0)})
-          </button>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {authenticatedUid ? (
+            <span
+              className="px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-[10px] font-bold"
+              title={authenticatedUid}
+            >
+              {pioneer?.username ? `@${pioneer.username}` : authenticatedUid.slice(0, 12)}
+            </span>
+          ) : (
+            <Link
+              href="/log-in"
+              className="px-2.5 py-1 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-700/70 text-amber-300 text-[10px] font-bold uppercase tracking-wider transition"
+            >
+              {isHydrated ? "Sign In Required" : "Hydrating Session..."}
+            </Link>
+          )}
+
+          <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl">
+            <button
+              onClick={() => setActiveTab("catalog")}
+              className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition ${
+                activeTab === "catalog"
+                  ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
+                  : "text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              Storefronts
+            </button>
+            <button
+              onClick={() => setActiveTab("cart")}
+              className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition flex items-center gap-1.5 ${
+                activeTab === "cart"
+                  ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
+                  : "text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              <ShoppingCart size={11} />
+              Cart ({cart.reduce((sum, i) => sum + i.quantity, 0)})
+            </button>
+          </div>
         </div>
       </div>
+
+      {escrowResult && (
+        <div className="px-4 pt-4 bg-slate-950">
+          <div
+            className={`p-3.5 rounded-xl border ${
+              escrowResult.success
+                ? "bg-emerald-950/20 border-emerald-800 text-emerald-300"
+                : "bg-amber-950/20 border-amber-800 text-amber-300"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                {escrowResult.success ? (
+                  <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                ) : (
+                  <ShieldAlert size={14} className="text-amber-400 shrink-0" />
+                )}
+                <span className="font-bold text-[11px] uppercase tracking-wider">
+                  {escrowResult.success
+                    ? "Escrow Contract Verified & Locked!"
+                    : escrowResult.rbacBlocked
+                    ? "Cryptographic Access Gate Intercept"
+                    : "Escrow Submission Error"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEscrowResult(null);
+                  setEscrowActionFeedback(null);
+                }}
+                className="text-[10px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded border border-slate-800"
+              >
+                Dismiss
+              </button>
+            </div>
+
+            <div className="space-y-1 text-[10px] font-mono leading-relaxed">
+              {escrowResult.success ? (
+                <>
+                  <p>
+                    • <strong>Escrow Target:</strong> {escrowResult.storeName} (
+                    {escrowResult.amount} {escrowResult.token || "PI"} Locked)
+                  </p>
+                  <p>
+                    • <strong>Escrow ID:</strong>{" "}
+                    <span className="text-slate-100 font-bold select-all">
+                      {escrowResult.escrowId}
+                    </span>
+                  </p>
+                  <p>
+                    • <strong>State:</strong>{" "}
+                    <span className="bg-slate-950 px-1.5 py-0.5 rounded text-indigo-300 font-bold">
+                      {escrowResult.status}
+                    </span>{" "}
+                    • <strong>Rail:</strong>{" "}
+                    <span className="bg-slate-950 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
+                      {escrowResult.settlementRail}
+                    </span>
+                  </p>
+                  {escrowResult.consumerUid && (
+                    <p>
+                      • <strong>Pioneer UID:</strong>{" "}
+                      <span className="text-slate-200">{escrowResult.consumerUid}</span>
+                      {escrowResult.checkoutMethod && (
+                        <span className="text-slate-400">
+                          {" "}
+                          ({escrowResult.checkoutMethod === "SOLOHOST_QR" ? "SoloHost QR" : "Pi Browser SDK"})
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {escrowResult.orderId && (
+                    <p>
+                      • <strong>Order ID:</strong>{" "}
+                      <span className="text-slate-200">{escrowResult.orderId}</span>
+                    </p>
+                  )}
+                  {escrowResult.paymentId && (
+                    <p className="break-all">
+                      • <strong>Pi Payment ID:</strong>{" "}
+                      <span className="text-cyan-300 select-all">{escrowResult.paymentId}</span>
+                    </p>
+                  )}
+                  {escrowResult.txid && (
+                    <p className="break-all">
+                      • <strong>Pi TXID:</strong>{" "}
+                      <span className="text-cyan-300 select-all">{escrowResult.txid}</span>
+                    </p>
+                  )}
+                  {escrowResult.timelockExpiresAt && (
+                    <p>
+                      • <strong>Timelock Window:</strong> {escrowResult.timelockExpiresAt}
+                    </p>
+                  )}
+
+                  {/* Inspect / Release / Test Dispute Controls */}
+                  <div className="mt-3 pt-2.5 border-t border-emerald-900/60 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href="/mesh/escrow"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition"
+                      >
+                        <ExternalLink size={11} />
+                        <span>Inspect in Escrow Ledger</span>
+                      </Link>
+                      <Link
+                        href="/vault"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-300 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition"
+                      >
+                        <ShieldCheck size={11} />
+                        <span>Treasury Vault</span>
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
+                        onClick={handleReleaseEscrow}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-600/60 text-emerald-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
+                      >
+                        {escrowActionBusy === "RELEASE" ? (
+                          <RefreshCw size={11} className="animate-spin" />
+                        ) : (
+                          <Unlock size={11} />
+                        )}
+                        <span>
+                          {escrowActionBusy === "RELEASE" ? "Releasing..." : "Release Escrow"}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={disputeReason}
+                        onChange={(e) => setDisputeReason(e.target.value)}
+                        disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
+                        placeholder="Test dispute reason..."
+                        className="flex-1 min-w-44 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-200 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                      />
+                      <button
+                        type="button"
+                        disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
+                        onClick={handleRaiseTestDispute}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-600/60 text-amber-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
+                      >
+                        {escrowActionBusy === "DISPUTE" ? (
+                          <RefreshCw size={11} className="animate-spin" />
+                        ) : (
+                          <Scale size={11} />
+                        )}
+                        <span>
+                          {escrowActionBusy === "DISPUTE"
+                            ? "Initiating Dispute..."
+                            : "Raise Test Dispute"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {escrowActionFeedback && (
+                      <div
+                        className={`p-2 rounded-lg border text-[10px] space-y-0.5 ${
+                          escrowActionFeedback.success
+                            ? "bg-slate-950/80 border-emerald-700/70 text-emerald-300"
+                            : "bg-rose-950/40 border-rose-800/70 text-rose-300"
+                        }`}
+                      >
+                        <p className="font-bold">{escrowActionFeedback.message}</p>
+                        {escrowActionFeedback.disputeId && (
+                          <p className="text-amber-300 break-all">
+                            Dispute ID: {escrowActionFeedback.disputeId}
+                            {escrowActionFeedback.bondAmount !== null &&
+                            escrowActionFeedback.bondAmount !== undefined
+                              ? ` • Bond: ${escrowActionFeedback.bondAmount} mBZR`
+                              : ""}
+                          </p>
+                        )}
+                        {escrowActionFeedback.selectedElders &&
+                          escrowActionFeedback.selectedElders.length > 0 && (
+                            <p className="text-slate-400 break-all">
+                              VRF Elders ({escrowActionFeedback.selectedElders.length}):{" "}
+                              {escrowActionFeedback.selectedElders.join(", ")}
+                            </p>
+                          )}
+                        {escrowActionFeedback.txHash && (
+                          <p className="text-cyan-300 break-all">
+                            TX Hash: {escrowActionFeedback.txHash}
+                          </p>
+                        )}
+                        {escrowActionFeedback.warning && (
+                          <p className="text-amber-300">
+                            Note: {escrowActionFeedback.warning}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-amber-200">{escrowResult.error}</p>
+                  {escrowResult.paymentId && (
+                    <p className="text-slate-400 break-all">
+                      Pi Payment ID: {escrowResult.paymentId}
+                      {escrowResult.txid ? ` • TXID: ${escrowResult.txid}` : ""}
+                    </p>
+                  )}
+                  {escrowResult.rbacBlocked && escrowResult.remedialUrl && (
+                    <div className="mt-2 pt-2 border-t border-amber-900/50 flex flex-col gap-2">
+                      <p className="text-[9px] text-zinc-400">
+                        Clearance required: You must complete Module 01 in the MESH Academy before locking contracts.
+                      </p>
+                      <Link
+                        href={escrowResult.remedialUrl}
+                        className="py-1.5 px-2.5 bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 rounded-lg text-[10px] font-bold text-amber-300 uppercase tracking-widest flex items-center justify-center gap-1.5"
+                      >
+                        <Terminal size={12} />
+                        <span>Begin Academy Module 01</span>
+                      </Link>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === "catalog" ? (
         <div className="flex-1 grid grid-cols-1 md:grid-cols-4 min-h-112.5">
@@ -431,76 +1148,6 @@ export default function BazaarVirtualMarketplace() {
                 </select>
               </div>
             </div>
-
-            {escrowResult && (
-              <div
-                className={`p-3 rounded-xl border ${
-                  escrowResult.success
-                    ? "bg-emerald-950/20 border-emerald-800 text-emerald-300"
-                    : "bg-amber-950/20 border-amber-800 text-amber-300"
-                }`}
-              >
-                <div className="flex items-center gap-2 mb-1.5">
-                  {escrowResult.success ? (
-                    <CheckCircle2 size={14} className="text-emerald-400" />
-                  ) : (
-                    <ShieldAlert size={14} className="text-amber-400" />
-                  )}
-                  <span className="font-bold text-[11px] uppercase tracking-wider">
-                    {escrowResult.success
-                      ? "Escrow Contract Verified & Locked!"
-                      : escrowResult.rbacBlocked
-                      ? "Cryptographic Access Gate Intercept"
-                      : "Escrow Submission Error"}
-                  </span>
-                </div>
-                <div className="space-y-1 text-[10px] font-mono leading-relaxed">
-                  {escrowResult.success ? (
-                    <>
-                      <p>
-                        • <strong>Escrow Target:</strong> {escrowResult.storeName} ({escrowResult.amount} PI Locked)
-                      </p>
-                      <p>
-                        • <strong>Rail:</strong>{" "}
-                        <span className="bg-slate-950 px-1 rounded text-emerald-400 font-bold">
-                          {escrowResult.settlementRail}
-                        </span>
-                      </p>
-                      <p>
-                        • <strong>State:</strong>{" "}
-                        <span className="bg-slate-950 px-1 rounded text-indigo-400 font-bold">
-                          {escrowResult.status}
-                        </span>
-                      </p>
-                      <p>
-                        • <strong>Escrow ID:</strong> <span className="text-slate-100">{escrowResult.escrowId}</span>
-                      </p>
-                      <p>
-                        • <strong>Timelock Window:</strong> {escrowResult.timelockExpiresAt}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-amber-200">❌ {escrowResult.error}</p>
-                      {escrowResult.rbacBlocked && (
-                        <div className="mt-2 pt-2 border-t border-amber-900/50 flex flex-col gap-2">
-                          <p className="text-[9px] text-zinc-400">
-                            Clearance required: You must complete Module 01 in the MESH Academy before locking contracts.
-                          </p>
-                          <Link
-                            href={escrowResult.remedialUrl}
-                            className="py-1.5 px-2.5 bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 rounded-lg text-[10px] font-bold text-amber-300 uppercase tracking-widest flex items-center justify-center gap-1.5"
-                          >
-                            <Terminal size={12} />
-                            <span>Begin Academy Module 01</span>
-                          </Link>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
 
             {filteredStalls.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-8 bg-slate-900/30 border border-slate-900 rounded-xl text-slate-500">
@@ -694,12 +1341,42 @@ export default function BazaarVirtualMarketplace() {
                       </span>
                     </div>
                     <div className="flex justify-between">
+                      <span className="text-slate-500">Pioneer UID:</span>
+                      <span
+                        className={`font-bold truncate max-w-36 ${
+                          authenticatedUid ? "text-emerald-400" : "text-amber-400"
+                        }`}
+                        title={authenticatedUid || "Sign in required"}
+                      >
+                        {authenticatedUid
+                          ? pioneer?.username
+                            ? `@${pioneer.username}`
+                            : authenticatedUid
+                          : "UNAUTHENTICATED"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-slate-500">Precision Subunits:</span>
                       <span className="text-slate-400 font-bold truncate max-w-30">
                         {totalSubunits.toString()}n
                       </span>
                     </div>
                   </div>
+
+                  {!authenticatedUid && (
+                    <div className="p-2.5 bg-amber-950/30 border border-amber-800/60 text-[10px] leading-relaxed text-amber-200 rounded-lg space-y-1.5">
+                      <p>
+                        A real authenticated Pioneer session is required before locking escrow.
+                      </p>
+                      <Link
+                        href="/log-in"
+                        className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 underline font-bold"
+                      >
+                        <span>Sign in with Pioneer Account</span>
+                        <ExternalLink size={10} />
+                      </Link>
+                    </div>
+                  )}
 
                   <div className="p-2.5 bg-purple-950/20 border border-purple-900/50 text-[10px] leading-relaxed text-purple-300 rounded-lg flex gap-1.5">
                     <ShieldCheck size={14} className="text-purple-400 shrink-0 mt-0.5" />
@@ -714,8 +1391,9 @@ export default function BazaarVirtualMarketplace() {
 
                 <div className="space-y-2">
                   <button
-                    onClick={handleLockEscrow}
-                    disabled={isSubmitting}
+                    type="button"
+                    onClick={handleOpenQrPayment}
+                    disabled={!authenticatedUid || isSubmitting || Boolean(sdkStatus)}
                     className="w-full py-3 bg-linear-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 font-bold rounded-xl text-white uppercase tracking-wider flex items-center justify-center gap-1.5 transition shadow-lg disabled:opacity-50"
                   >
                     {isSubmitting ? (
@@ -725,13 +1403,39 @@ export default function BazaarVirtualMarketplace() {
                       </>
                     ) : (
                       <>
-                        <Lock size={12} />
-                        <span>Deposit & Lock Escrow</span>
+                        <QrCode size={13} />
+                        <span>Pay via SoloHost QR & Lock</span>
                       </>
                     )}
                   </button>
 
                   <button
+                    type="button"
+                    onClick={handleDirectPiSdkCheckout}
+                    disabled={!authenticatedUid || isSubmitting || Boolean(sdkStatus)}
+                    className="w-full py-2.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 font-bold rounded-xl text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+                  >
+                    {sdkStatus ? (
+                      <>
+                        <RefreshCw size={12} className="animate-spin text-amber-300" />
+                        <span>{sdkStatus.replace(/_/g, " ")}...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Smartphone size={12} />
+                        <span>Direct Pi Browser SDK Checkout</span>
+                      </>
+                    )}
+                  </button>
+
+                  {sdkFeedback && (
+                    <div className="p-2 rounded-lg bg-slate-950 border border-amber-900/60 text-amber-300 text-[10px] leading-snug">
+                      {sdkFeedback}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
                     onClick={() => {
                       if (confirm("Are you sure you want to clear your cart?")) setCart([]);
                     }}
@@ -749,6 +1453,15 @@ export default function BazaarVirtualMarketplace() {
       <div className="p-3 bg-slate-950 border-t border-slate-900 text-center text-slate-600 text-[10px] font-mono">
         © BAZAAR REPUBLIC • IN CODE WE TRUST • STAGE-ONE SANDBOX TESTNET
       </div>
+
+      <SoloHostQrModal
+        open={Boolean(activePaymentChallenge)}
+        purpose="PAYMENT"
+        nodeId={authenticatedUid || undefined}
+        payment={activePaymentChallenge || undefined}
+        onClose={handleCloseQrModal}
+        onApproved={handleQrPaymentApproved}
+      />
     </div>
   );
 }

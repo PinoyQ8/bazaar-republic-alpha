@@ -93,6 +93,7 @@ enum LedgerTxType {
 enum QrChallengePurpose {
   LOGIN
   ESCROW_ACTION
+  PAYMENT
 }
 
 enum QrChallengeStatus {
@@ -556,6 +557,7 @@ model QrAuthChallenge {
   paymentMemo         String?
   paymentOrderId      String?
   paymentMetadata     String?
+  paymentId           String?
 
   // Settlement / result metadata
   txHash       String?

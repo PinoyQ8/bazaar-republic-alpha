@@ -37,6 +37,11 @@ export interface EscrowVaultItem {
   timelockRemainingSeconds?: number;
   serviceDescription: string;
   createdAt: string;
+  disputeId?: string;
+  disputeStatus?: string;
+  selectedElders?: string[];
+  votesForConsumer?: number;
+  votesForMerchant?: number;
   bondAmount?: number;
   consumerClaim?: string;
   zkProofHash?: string;
@@ -66,6 +71,16 @@ export default function MeshEscrowPage() {
 
   // Live Ledger State
   const [vaults, setVaults] = useState<EscrowVaultItem[]>([]);
+
+  // Sync selectedDisputeVault with refreshed vaults
+  useEffect(() => {
+    if (!selectedDisputeVault) return;
+    const targetKey = (selectedDisputeVault.escrowId || selectedDisputeVault.id || "").trim();
+    const updated = vaults.find((v) => ((v.escrowId || v.id || "").trim() === targetKey));
+    if (updated) {
+      setSelectedDisputeVault(updated);
+    }
+  }, [vaults, selectedDisputeVault]);
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -748,10 +763,11 @@ export default function MeshEscrowPage() {
         {/* 5-ELDER DISPUTE MODAL */}
         {selectedDisputeVault && (
           <ElderDisputeModal
+            elderUid={pioneer?.uid}
             isOpen={isDisputeModalOpen}
             onClose={() => setIsDisputeModalOpen(false)}
             disputeData={{
-              id: selectedDisputeVault.id,
+              id: selectedDisputeVault.disputeId || selectedDisputeVault.id,
               escrowId: selectedDisputeVault.escrowId || selectedDisputeVault.id,
               consumerUid: selectedDisputeVault.consumer,
               providerName: selectedDisputeVault.provider,
@@ -765,8 +781,8 @@ export default function MeshEscrowPage() {
               zkProofHash:
                 selectedDisputeVault.zkProofHash ||
                 '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
-              votesForConsumer: 1,
-              votesForMerchant: 1,
+              votesForConsumer: Number(selectedDisputeVault.votesForConsumer ?? 0),
+              votesForMerchant: Number(selectedDisputeVault.votesForMerchant ?? 0),
               quorumTotal: 5,
             }}
             onVoteSuccess={() => fetchEscrows({ clearVaultCache: true })}

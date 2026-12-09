@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
             alreadyReleased: true,
             escrowId,
             asset: "PI",
-            txHash: existing.releaseTxHash || existing.txid || "ALREADY_RELEASED",
+            txHash: existing.sorobanTxHash || existing.txid || "ALREADY_RELEASED",
             status: "RELEASED",
           });
         }
@@ -89,9 +89,7 @@ export async function POST(req: NextRequest) {
           where: { escrowId },
           data: {
             status: "RELEASED",
-            releaseTxHash: txHash,
-            releasedAt: new Date(),
-            updatedAt: new Date(),
+            sorobanTxHash: txHash,
           },
         })
         .catch((e: any) => console.warn("[RELEASE_DB_UPDATE_WARN]", e?.message));

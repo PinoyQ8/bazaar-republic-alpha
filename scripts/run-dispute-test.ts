@@ -84,6 +84,7 @@ async function runDisputeWorkflow() {
       escrowLock: {
         connect: { id: escrow.id }
       },
+      escrowId: escrow.escrowId,
       initiatorUid: consumerUid,
       bondAmount: bondAmount,
       reason: "Node latency exceeds 450ms SLA; ZK relayer failed peer discovery.",
@@ -91,7 +92,7 @@ async function runDisputeWorkflow() {
     }
   });
 
-  console.log("✅ Dispute ready. ID:", dispute.id);
+  console.log("âœ… Dispute ready. ID:", dispute.id);
   console.log("4. Triggering /api/escrow/dispute/resolve...");
 
   const res = await fetch("http://localhost:3000/api/escrow/dispute/resolve", {

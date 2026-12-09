@@ -154,19 +154,26 @@ function ScanBridgeContent() {
     let completedOnce = false;
 
     try {
-      await safePiAuthenticate(['username', 'payments', 'wallet_address'], async (incompletePayment: any) => {
-        if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
-          await fetch('/api/payments', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'complete',
-              paymentId: incompletePayment.identifier,
-              txid: incompletePayment.transaction.txid,
-            }),
-          }).catch(() => {});
+      const authResult = await safePiAuthenticate(
+        ['username', 'payments', 'wallet_address'],
+        async (incompletePayment: any) => {
+          if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
+            await fetch('/api/payments', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'complete',
+                paymentId: incompletePayment.identifier,
+                txid: incompletePayment.transaction.txid,
+                pioneerUid: incompletePayment?.user_uid || pioneer?.uid || null,
+              }),
+            }).catch(() => {});
+          }
         }
-      });
+      );
+
+      const resolvedPioneerUid =
+        authResult?.user?.uid?.trim() || pioneer?.uid?.trim() || null;
 
       setStatusMsg(`Opening Pi Wallet for ${spec.amountPi} Pi...`);
 
@@ -209,6 +216,7 @@ function ScanBridgeContent() {
                 paymentId,
                 txid,
                 escrowId: spec.escrowId ?? null,
+                pioneerUid: resolvedPioneerUid,
               }),
             });
             const data = await res.json().catch(() => ({}));
@@ -248,7 +256,7 @@ function ScanBridgeContent() {
       setErrorMsg(err?.message || 'Failed to initiate Pi Wallet payment.');
       setSigningIn(false);
     }
-  }, []);
+  }, [pioneer?.uid]);
   const handlePiSignIn = async () => {
     setErrorMsg('');
     setSigningIn(true);

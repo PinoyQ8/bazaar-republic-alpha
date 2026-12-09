@@ -1,7 +1,5 @@
-// app/api/passport/route.ts
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { clearScreenDown } from "readline";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -79,4 +77,4 @@ export async function GET(req: Request) {
       { status: 500 }
     );
   }
-}clearScreenDown
+}
