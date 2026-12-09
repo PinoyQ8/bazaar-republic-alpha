@@ -34,7 +34,7 @@ export default function RootLayout({
           <ClientHydrationGuard>
             <div className="w-full max-w-lg min-h-dvh flex flex-col relative bg-slate-950 overflow-x-hidden sm:border-x sm:border-slate-800/80">
               <TestnetNoticeBanner />
-              <main className="flex-1 w-full min-w-0 px-3 sm:px-4 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+              <main className="flex-1 w-full min-w-0 px-3 sm:px-4 pt-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
                 {children}
                 <footer className="mt-8 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
                   <span className="min-w-0 truncate">BAZAAR REPUBLIC ALPHA</span>

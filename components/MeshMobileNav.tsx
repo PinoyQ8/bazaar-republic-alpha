@@ -61,7 +61,7 @@ export default function MeshMobileNav() {
       >
         <div
           ref={sheetRef}
-          className="w-full max-w-lg rounded-t-2xl border-t sm:border border-slate-800 bg-slate-950 px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto overscroll-contain"
+          className="w-full max-w-lg rounded-t-2xl border-t sm:border border-slate-800 bg-slate-950 px-4 pt-4 pb-[max(3.25rem,calc(1.25rem+env(safe-area-inset-bottom)))] max-h-[85dvh] overflow-y-auto overscroll-contain"
         >
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
             <h2
@@ -114,7 +114,7 @@ export default function MeshMobileNav() {
 
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950 pb-[max(env(safe-area-inset-bottom),0.5rem)]"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950 pb-[max(2.75rem,env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto px-2 pt-1.5 pb-1">
           <Link
