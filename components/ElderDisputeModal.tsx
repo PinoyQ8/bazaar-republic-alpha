@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   Scale,
@@ -55,18 +55,30 @@ export default function ElderDisputeModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [signedTxHash, setSignedTxHash] = useState<string>('');
   const [settledPerElder, setSettledPerElder] = useState<number | null>(null);
+  const [liveVotesConsumer, setLiveVotesConsumer] = useState<number>(
+    Number(disputeData?.votesForConsumer ?? 0) || 0
+  );
+  const [liveVotesMerchant, setLiveVotesMerchant] = useState<number>(
+    Number(disputeData?.votesForMerchant ?? 0) || 0
+  );
+  const inFlightRef = useRef<boolean>(false);
 
   const disputeKey = disputeData?.id || disputeData?.escrowId || 'ESC_DISP_901';
 
   useEffect(() => {
+    if (!isOpen) return;
+    inFlightRef.current = false;
     setSelectedDecision(null);
+    setIsSigning(false);
     setVoteSubmitted(false);
     setIsPendingQuorum(false);
     setStatusMessage('');
     setSubmitError(null);
     setSignedTxHash('');
     setSettledPerElder(null);
-  }, [disputeKey]);
+    setLiveVotesConsumer(Number(disputeData?.votesForConsumer ?? 0) || 0);
+    setLiveVotesMerchant(Number(disputeData?.votesForMerchant ?? 0) || 0);
+  }, [disputeKey, isOpen, disputeData?.votesForConsumer, disputeData?.votesForMerchant]);
 
   if (!isOpen) return null;
 
@@ -79,8 +91,8 @@ export default function ElderDisputeModal({
   const safeServiceDesc = disputeData?.serviceDescription || 'Protocol 28 Verified Vault Settlement';
   const safeClaim = disputeData?.consumerClaim || 'SLA verification failed; non-responsive provider node.';
   const safeZkHash = disputeData?.zkProofHash || '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8';
-  const safeVotesConsumer = Number(disputeData?.votesForConsumer ?? 0) || 0;
-  const safeVotesMerchant = Number(disputeData?.votesForMerchant ?? 0) || 0;
+  const safeVotesConsumer = liveVotesConsumer;
+  const safeVotesMerchant = liveVotesMerchant;
   const safeQuorumTotal = Number(disputeData?.quorumTotal ?? 5) > 0 ? Number(disputeData?.quorumTotal) : 5;
 
   const projectedMajorityCount =
@@ -94,16 +106,18 @@ export default function ElderDisputeModal({
   const estYieldPerElder = elderPool25Pct / Math.max(1, projectedMajorityCount);
 
   const handleExecuteVote = async () => {
-    if (!selectedDecision) return;
+    if (!selectedDecision || isSigning || voteSubmitted || inFlightRef.current) return;
+    inFlightRef.current = true;
     setIsSigning(true);
     setSubmitError(null);
 
     try {
+      const storedUid =
+        typeof window !== 'undefined'
+          ? (window.localStorage.getItem('mesh_pioneer_uid') || '').trim()
+          : '';
       const resolvedElderUid =
-        elderUidProp ||
-        (typeof window !== 'undefined'
-          ? window.localStorage.getItem('mesh_pioneer_uid') || 'genesis_elder_01'
-          : 'genesis_elder_01');
+        (elderUidProp || '').trim() || storedUid || 'genesis_elder_01';
 
       const ruling = selectedDecision === 'CONSUMER' ? 'FAVOR_CONSUMER' : 'FAVOR_MERCHANT';
 
@@ -120,7 +134,14 @@ export default function ElderDisputeModal({
 
       const payload = await res.json().catch(() => ({}));
 
-      if (res.status === 202 || payload?.pendingQuorum) {
+      if (typeof payload?.votesForConsumer === 'number') {
+        setLiveVotesConsumer(payload.votesForConsumer);
+      }
+      if (typeof payload?.votesForMerchant === 'number') {
+        setLiveVotesMerchant(payload.votesForMerchant);
+      }
+
+      if ((res.status === 202 || payload?.pendingQuorum === true) && payload?.success !== false) {
         setIsPendingQuorum(true);
         setVoteSubmitted(true);
         setStatusMessage(
@@ -148,6 +169,7 @@ export default function ElderDisputeModal({
       setSubmitError(err?.message || 'Dispute settlement failed.');
       console.error('[ELDER_VOTE_ERROR]:', err);
     } finally {
+      inFlightRef.current = false;
       setIsSigning(false);
     }
   };
@@ -260,8 +282,9 @@ export default function ElderDisputeModal({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={isSigning}
                 onClick={() => setSelectedDecision('CONSUMER')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'CONSUMER'
                     ? 'bg-rose-950 border-rose-500 text-rose-300 ring-2 ring-rose-500/50'
                     : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
@@ -274,8 +297,9 @@ export default function ElderDisputeModal({
 
               <button
                 type="button"
+                disabled={isSigning}
                 onClick={() => setSelectedDecision('MERCHANT')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'MERCHANT'
                     ? 'bg-emerald-950 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/50'
                     : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'

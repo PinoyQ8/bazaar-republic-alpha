@@ -374,10 +374,11 @@ model VoteRecord {
   id        String        @id @default(auto()) @map("_id") @db.ObjectId
   disputeId String        @db.ObjectId
   voterUid  String
-  decision  String // "REFUND_CONSUMER" | "RELEASE_MERCHANT"
+  decision  String // "FAVOR_CONSUMER" | "FAVOR_MERCHANT" | "REFUND_CONSUMER" | "RELEASE_MERCHANT"
   createdAt DateTime      @default(now())
   dispute   DisputeRecord @relation(fields: [disputeId], references: [id], onDelete: Cascade)
 
+  @@unique([disputeId, voterUid])
   @@index([disputeId])
   @@map("dispute_vote_records")
 }
@@ -595,4 +596,112 @@ model BridgeReceipt {
   errorLog      String?
   createdAt     DateTime  @default(now())
   completedAt   DateTime?
+}
+
+// =============================================================
+// L2 LIQUIDITY POOL, EPOCH REWARDS & STAKING LEDGER
+// =============================================================
+
+model LiquidityPoolConfig {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  poolId String @unique(map: "idx_pool_config_poolId_unique") @default("GENESIS_LP_1000_PI")
+  status String @default("ACTIVE") // "ACTIVE" | "PAUSED" | "CAP_REACHED"
+
+  // Precision & 1:1,000 Peg Constants
+  stroopsPerPi     String @default("10000000")
+  stroopsPerMbzr   String @default("10000")
+  subunitsPerMbzr  String @default("10000000")
+  pegRatioMbzrPerPi Int   @default(1000)
+
+  // Caps & Limits (BigInt stroop / subunit decimal strings)
+  globalCapPiStroops          String @default("10000000000")
+  globalCapMbzrSubunits       String @default("10000000000000")
+  minStakePiStroops           String @default("10000000")
+  maxStakePerPioneerPiStroops String @default("250000000")
+
+  // Live Pool Balances & Reserves (BigInt decimal strings)
+  totalStakedPiStroops     String @default("0")
+  totalUnbondingPiStroops  String @default("0")
+  activeMbzrIssuedSubunits String @default("0")
+  polReservePiStroops      String @default("0")
+  polReserveMbzrSubunits   String @default("0")
+
+  // Fee Split (70% Staker/Node, 30% POL), Melt Tariff & Cooldown
+  swapFeeBps               Int   @default(30)
+  stakerNodeShareBps       Int   @default(7000)
+  polTreasuryShareBps      Int   @default(3000)
+  meltExitTariffBps        Int   @default(50)
+  unbondingCooldownSeconds Int   @default(604800)
+  minUptimeShieldPct       Float @default(85)
+
+  // Soroban Vault & Epoch Tracking
+  vaultContractId    String
+  currentEpochNumber Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model EpochRewardLedger {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  epochNumber Int    @unique(map: "idx_epoch_ledger_epochNumber_unique")
+  poolId      String @default("GENESIS_LP_1000_PI")
+  status      String @default("OPEN") // "OPEN" | "SETTLED"
+
+  // Real Fee Inflows (mBZR 10^7 subunit strings)
+  swapFeesCollectedMbzrSubunits        String @default("0")
+  marketplaceFeesCollectedMbzrSubunits String @default("0")
+  meltTariffsCollectedMbzrSubunits     String @default("0")
+  slashedPenaltiesMbzrSubunits         String @default("0")
+  grossFeePoolMbzrSubunits             String @default("0")
+
+  // 70 / 30 Distribution & Remainder Carryover
+  stakerPool70MbzrSubunits  String @default("0")
+  polTreasury30MbzrSubunits String @default("0")
+  dustRemainderMbzrSubunits String @default("0")
+
+  // Weight Snapshot
+  totalPoolEffectiveWeight String    @default("0")
+  activeStakerCount        Int       @default(0)
+  openedAt                 DateTime  @default(now())
+  settledAt                DateTime?
+
+  @@index([poolId, status], map: "idx_epoch_ledger_pool_status")
+}
+
+model StakePosition {
+  id             String @id @default(auto()) @map("_id") @db.ObjectId
+  stakeId        String @unique(map: "idx_stake_position_stakeId_unique")
+  poolId         String @default("GENESIS_LP_1000_PI")
+  pioneerUid     String
+  stellarAddress String
+
+  // Principal & Pegged L2 Equivalent (BigInt decimal strings)
+  principalPiStroops     String
+  equivalentMbzrSubunits String
+
+  // Lock Tier & Reward Weighting
+  lockTierDays          Int    @default(30)
+  lockMultiplierBps     Int    @default(10000)
+  uptimeShieldPct       Float  @default(100)
+  activityMultiplierBps Int    @default(10000)
+  effectiveWeightUnits  String @default("0")
+
+  // Real-Fee Reward Tracking (BigInt mBZR subunit strings)
+  accruedMbzrSubunits String @default("0")
+  claimedMbzrSubunits String @default("0")
+  lastClaimedEpoch    Int    @default(0)
+
+  // Lifecycle & On-Chain Tx Proofs
+  status            String    @default("ACTIVE") // "ACTIVE" | "UNBONDING" | "WITHDRAWN" | "SLASHED"
+  lockTxHash        String
+  releaseTxHash     String?
+  stakedAt          DateTime  @default(now())
+  unlocksAt         DateTime
+  unbondRequestedAt DateTime?
+  unbondCompletesAt DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@index([pioneerUid, status], map: "idx_stake_position_pioneer_status")
+  @@index([poolId, status], map: "idx_stake_position_pool_status")
+  @@index([unlocksAt, status], map: "idx_stake_position_unlocksAt_status")
 }

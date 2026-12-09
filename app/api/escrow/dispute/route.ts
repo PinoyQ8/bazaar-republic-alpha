@@ -35,17 +35,56 @@ async function selectVrfElders(
         where: {
           isFrozen: false,
           status: "ACTIVE",
+          NOT: {
+            OR: [
+              { tier: "BAZAAR_FOUNDER" },
+              { assignedChamber: "FOUNDER" },
+              { isUnderRemoteRescue: true },
+              {
+                quarantineStatus: {
+                  in: ["QUARANTINED", "REVOKED", "FROZEN", "SUSPENDED"],
+                },
+              },
+            ],
+          },
           OR: [
             { isElderEligible: true },
-            { tier: { in: ["GENESIS", "MESH_GUARDIAN", "BAZAAR_FOUNDER"] } },
+            { tier: "GENESIS" },
+            { assignedChamber: "GENESIS" },
           ],
         },
-        select: { uid: true },
+        select: {
+          uid: true,
+          tier: true,
+          assignedChamber: true,
+          isElderEligible: true,
+          isFrozen: true,
+          isUnderRemoteRescue: true,
+          status: true,
+          quarantineStatus: true,
+        },
         take: 100,
       })
       .catch(() => []);
 
     candidateUids = eligibleNodes
+      .filter((node: any) => {
+        const tier = String(node?.tier || "").trim().toUpperCase();
+        const chamber = String(node?.assignedChamber || "").trim().toUpperCase();
+        const status = String(node?.status || "").trim().toUpperCase();
+        const qStatus = String(node?.quarantineStatus || "NONE").trim().toUpperCase();
+        if (tier === "BAZAAR_FOUNDER" || chamber === "FOUNDER") return false;
+        if (node?.isFrozen === true || node?.isUnderRemoteRescue === true) return false;
+        if (status !== "ACTIVE") return false;
+        if (["QUARANTINED", "REVOKED", "FROZEN", "SUSPENDED"].includes(qStatus)) {
+          return false;
+        }
+        return (
+          node?.isElderEligible === true ||
+          tier === "GENESIS" ||
+          chamber === "GENESIS"
+        );
+      })
       .map((node: { uid?: unknown }) =>
         typeof node?.uid === "string" ? node.uid.trim() : ""
       )
