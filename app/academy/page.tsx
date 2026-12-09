@@ -46,6 +46,8 @@ interface AcademyRemoteProgress {
   trustScore?: number;
   stakedPi?: number;
   uptimeShield?: number;
+  mbzrBalance?: number;
+  dormancyPiBalance?: number;
   completedModules: AcademyModuleKey[];
 }
 
@@ -121,6 +123,14 @@ export default function AcademyPage() {
           uptimeShield:
             typeof pData?.uptimeShield === 'number'
               ? pData.uptimeShield
+              : undefined,
+          mbzrBalance:
+            typeof pData?.mbzrBalance === 'number'
+              ? pData.mbzrBalance
+              : undefined,
+          dormancyPiBalance:
+            typeof pData?.dormancyPiBalance === 'number'
+              ? pData.dormancyPiBalance
               : undefined,
           completedModules: canonicalCompleted,
         });
@@ -433,6 +443,33 @@ export default function AcademyPage() {
             </span>
           </div>
         </div>
+
+        {activeUid && (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono text-slate-400 truncate">
+                mBZR BALANCE
+              </span>
+              <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums shrink-0 whitespace-nowrap">
+                {Number(progressRemote?.mbzrBalance ?? 0).toLocaleString(undefined, {
+                  maximumFractionDigits: 2,
+                })}{' '}
+                mBZR
+              </span>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono text-slate-400 truncate">
+                RETURNED TEST-PI
+              </span>
+              <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums shrink-0 whitespace-nowrap">
+                {Number(progressRemote?.dormancyPiBalance ?? 0).toLocaleString(undefined, {
+                  maximumFractionDigits: 4,
+                })}{' '}
+                π
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Progress Bar */}
         <div className="space-y-1.5">

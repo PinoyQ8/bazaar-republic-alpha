@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { computeBoostedTrustScore } from "@/lib/mesh/trustBooster";
+import { normalizeMbzrBalanceFields } from "@/lib/economics/pioneerBalance";
 import { revalidatePath } from "next/cache";
 import {
   getModuleStorageAliases,
@@ -177,6 +178,10 @@ export async function commitModuleSignature(
       .substring(0, 4)
       .toUpperCase()}-${serverTimestamp}`;
 
+    const nextMbzr = normalizeMbzrBalanceFields(
+      Number(node.mbzrBalance ?? 0) + MODULE_YIELD
+    );
+
     const [, updatedNode] = await prisma.$transaction([
       db.academyLog.create({
         data: {
@@ -190,7 +195,9 @@ export async function commitModuleSignature(
         data: {
           status: "ACTIVE",
           trustScore: newTrustScore,
-          mbzrBalance: { increment: MODULE_YIELD },
+          mbzrBalance: nextMbzr.mbzrBalance,
+          mbzrBalanceSubunits: nextMbzr.mbzrBalanceSubunits,
+          mbzrBalanceFormatted: nextMbzr.mbzrBalanceFormatted,
           ...(tierEval.upgraded && tierEval.nextTier
             ? { tier: tierEval.nextTier as any }
             : {}),

@@ -79,7 +79,7 @@ export const ACADEMY_PHASES: readonly AcademyPhaseDefinition[] = [
     title: "Community Rules & Swaps",
     subtitle: "How group voting & mBZR swaps work",
     taskSummary:
-      "Review how the 5 community groups vote fairly and how 1 Pi equals 1,000 mBZR, then confirm completion.",
+      "Review the 5 community voting groups, then complete a 1 Test-Pi → 1,000 mBZR → 1 Test-Pi round-trip swap to unlock Builder access.",
     unlocksTierLevel: 3,
     unlocksTierKey: "ACADEMY_CORE",
     unlocksTierLabel: "Builder",
@@ -87,8 +87,8 @@ export const ACADEMY_PHASES: readonly AcademyPhaseDefinition[] = [
       "Unlocks Builder access, Pi staking pools, and community proposals.",
     lockRequirement: "Complete Step 1 (Security & Sign-In) to unlock.",
     primaryRoute: "/academy/module-02",
-    practiceRoute: "/governance",
-    practiceLabel: "Community Votes",
+    practiceRoute: "/mesh/swap",
+    practiceLabel: "mBZR Swap Desk",
   },
   {
     phaseNumber: 3,

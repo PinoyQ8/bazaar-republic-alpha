@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
 import {
   Repeat,
   ArrowUpDown,
@@ -65,24 +66,40 @@ interface SwapApiResponse {
     epochNumber: number;
     addedMbzrSubunits: string;
   };
+  pioneerBalances?: {
+    uid: string;
+    mbzrBalance: number;
+    mbzrBalanceSubunits: string;
+    mbzrBalanceFormatted: string;
+    dormancyPiBalance: number;
+    mintedPiTotal: number;
+    stakedPi: number;
+  };
 }
 
 export default function MeshSwapPage() {
+  const { pioneer, isHydrated } = useAuth();
+  const activeUid = useMemo(() => {
+    if (!isHydrated || !pioneer?.isAuthenticated || !pioneer?.uid) return null;
+    return String(pioneer.uid).trim();
+  }, [isHydrated, pioneer?.isAuthenticated, pioneer?.uid]);
+
   // Network Environment State
   const [network, setNetwork] = useState<'TESTNET' | 'MAINNET'>('TESTNET');
 
   // Dynamic Token Symbols & Styling
   const isTestnet = network === 'TESTNET';
-  const piSymbol = isTestnet ? 'TEST_PI' : 'PI';
-  const mbzrSymbol = isTestnet ? 'TEST_mBZR' : 'mBZR';
+  const piSymbol = isTestnet ? 'Test-Pi' : 'Pi';
+  const mbzrSymbol = 'mBZR';
 
   // Live Pool Telemetry from GET /api/staking/pool
   const [poolSnapshot, setPoolSnapshot] = useState<PoolSnapshot | null>(null);
   const [isLoadingPool, setIsLoadingPool] = useState<boolean>(true);
 
-  // Swap State
-  const [payAmount, setPayAmount] = useState<string>('10');
+  // Swap State (default 1 Test-Pi = 1,000 mBZR exact peg mode on Testnet)
+  const [payAmount, setPayAmount] = useState<string>('1');
   const [swapDirection, setSwapDirection] = useState<SwapDirection>('PI_TO_MBZR');
+  const [exactPegMode, setExactPegMode] = useState<boolean>(true);
   const [slippageBps, setSlippageBps] = useState<bigint>(50n); // 0.50% default tolerance
   const [showSettings, setShowSettings] = useState<boolean>(false);
 
@@ -93,14 +110,52 @@ export default function MeshSwapPage() {
   const [lastTxHash, setLastTxHash] = useState<string>('');
   const [lastEpochRecorded, setLastEpochRecorded] = useState<number | null>(null);
 
-  // User Balances in 7-decimal BigInt stroops / mBZR subunits
+  // Live Pioneer Balances synced from bzr-db (/api/passport)
+  const [isLoadingBalances, setIsLoadingBalances] = useState<boolean>(false);
   const [userBalances, setUserBalances] = useState<{
     piStroops: bigint;
     mbzrSubunits: bigint;
   }>({
-    piStroops: 1_425_000_000n,      // 142.5000000 Pi
-    mbzrSubunits: 250_000_000_000n, // 25,000.0000000 mBZR
+    piStroops: 0n,
+    mbzrSubunits: 0n,
   });
+
+  const fetchPioneerBalances = useCallback(async () => {
+    if (!activeUid) {
+      setUserBalances({ piStroops: 0n, mbzrSubunits: 0n });
+      return;
+    }
+
+    setIsLoadingBalances(true);
+    try {
+      const res = await fetch(
+        `/api/passport?uid=${encodeURIComponent(activeUid)}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const node = data?.pioneer;
+      if (!node) return;
+
+      const mbzrSubunits =
+        typeof node.mbzrBalanceSubunits === 'string' &&
+        /^\d+$/.test(node.mbzrBalanceSubunits)
+          ? BigInt(node.mbzrBalanceSubunits)
+          : parseDecimalTo7Decimals(Number(node.mbzrBalance ?? 0).toFixed(7));
+      const piStroops = parseDecimalTo7Decimals(
+        Number(node.dormancyPiBalance ?? 0).toFixed(7)
+      );
+
+      setUserBalances({
+        piStroops: piStroops < 0n ? 0n : piStroops,
+        mbzrSubunits: mbzrSubunits < 0n ? 0n : mbzrSubunits,
+      });
+    } catch (err) {
+      console.error('[MeshSwapPage] Failed to load Pioneer balances:', err);
+    } finally {
+      setIsLoadingBalances(false);
+    }
+  }, [activeUid]);
 
   const fetchPoolSnapshot = useCallback(async () => {
     setIsLoadingPool(true);
@@ -120,6 +175,10 @@ export default function MeshSwapPage() {
   useEffect(() => {
     fetchPoolSnapshot();
   }, [fetchPoolSnapshot]);
+
+  useEffect(() => {
+    void fetchPioneerBalances();
+  }, [fetchPioneerBalances]);
 
   // Dynamic Font Sizer to prevent mobile UI overlaps
   const getFontSizeClass = (valStr: string) => {
@@ -147,12 +206,20 @@ export default function MeshSwapPage() {
   const grossInputUnits = parsedInput.units;
   const activeBalanceUnits =
     swapDirection === 'PI_TO_MBZR' ? userBalances.piStroops : userBalances.mbzrSubunits;
-  const exceedsBalance = grossInputUnits > activeBalanceUnits;
+  // Never allow mBZR -> Pi swaps to overdraw the Pioneer's live bzr-db mBZR balance
+  const exceedsBalance =
+    swapDirection === 'MBZR_TO_PI' && grossInputUnits > userBalances.mbzrSubunits;
 
   // Exact BigInt swap & 70/30 fee split calculation from liquidityPoolMath.ts
+  const effectiveRebateBps = exactPegMode ? BPS_DENOMINATOR : 0n;
   const swapQuote = useMemo(() => {
-    return computeSwapAndFeeSplit(grossInputUnits, swapDirection, 0n, SWAP_FEE_BPS);
-  }, [grossInputUnits, swapDirection]);
+    return computeSwapAndFeeSplit(
+      grossInputUnits,
+      swapDirection,
+      effectiveRebateBps,
+      SWAP_FEE_BPS
+    );
+  }, [grossInputUnits, swapDirection, effectiveRebateBps]);
 
   // L1 Melt Exit preview when converting mBZR -> Pi (0.50% L1 exit tariff)
   const meltPreview = useMemo(() => {
@@ -173,14 +240,19 @@ export default function MeshSwapPage() {
   // Handle Token Direction Switch
   const handleSwitchDirection = () => {
     setSwapDirection((prev) => (prev === 'PI_TO_MBZR' ? 'MBZR_TO_PI' : 'PI_TO_MBZR'));
-    setPayAmount(swapDirection === 'PI_TO_MBZR' ? '1000' : '10');
+    setPayAmount(swapDirection === 'PI_TO_MBZR' ? '1000' : '1');
     setErrorMsg(null);
     setTxSuccess(false);
   };
 
-  // Execute Swap via POST /api/swap (persists 0.30% fee into EpochRewardLedger)
+  // Execute Swap via POST /api/swap (persists balance updates cleanly in bzr-db)
   const handleExecuteSwap = async () => {
     if (isSwapping || parsedInput.invalid || grossInputUnits <= 0n) return;
+
+    if (!activeUid) {
+      setErrorMsg('Please sign in with Pi first to persist your swap balances.');
+      return;
+    }
 
     if (isPoolPaused) {
       setErrorMsg('Liquidity pool is currently PAUSED.');
@@ -194,7 +266,7 @@ export default function MeshSwapPage() {
 
     if (exceedsBalance) {
       setErrorMsg(
-        `Insufficient ${swapDirection === 'PI_TO_MBZR' ? piSymbol : mbzrSymbol} balance.`
+        `Insufficient ${mbzrSymbol} balance. Available: ${format7Decimals(userBalances.mbzrSubunits)} ${mbzrSymbol}.`
       );
       return;
     }
@@ -210,7 +282,9 @@ export default function MeshSwapPage() {
         body: JSON.stringify({
           direction: swapDirection,
           amountUnits: grossInputUnits.toString(),
-          pioneerUid: `mesh_swap_${network.toLowerCase()}`,
+          pioneerUid: activeUid,
+          exactPeg: exactPegMode,
+          ...(exactPegMode ? { rebateBps: BPS_DENOMINATOR.toString() } : {}),
         }),
       });
 
@@ -219,26 +293,25 @@ export default function MeshSwapPage() {
         throw new Error(data.error || 'Swap execution failed.');
       }
 
-      const netOut = BigInt(data.netOutputUnits || swapQuote.netOutputUnits.toString());
-
-      if (swapDirection === 'PI_TO_MBZR') {
-        setUserBalances((prev) => ({
-          piStroops: prev.piStroops >= grossInputUnits ? prev.piStroops - grossInputUnits : 0n,
-          mbzrSubunits: prev.mbzrSubunits + netOut,
-        }));
+      if (data.pioneerBalances) {
+        setUserBalances({
+          piStroops: parseDecimalTo7Decimals(
+            Number(data.pioneerBalances.dormancyPiBalance ?? 0).toFixed(7)
+          ),
+          mbzrSubunits: BigInt(data.pioneerBalances.mbzrBalanceSubunits || '0'),
+        });
       } else {
-        setUserBalances((prev) => ({
-          mbzrSubunits:
-            prev.mbzrSubunits >= grossInputUnits ? prev.mbzrSubunits - grossInputUnits : 0n,
-          piStroops: prev.piStroops + netOut,
-        }));
+        await fetchPioneerBalances();
       }
 
       setLastTxHash(data.swapTxHash || '');
-      setLastEpochRecorded(data.feeAccrual?.epochNumber ?? poolSnapshot?.currentEpochNumber ?? 1);
+      setLastEpochRecorded(
+        data.feeAccrual?.recorded
+          ? data.feeAccrual.epochNumber
+          : null
+      );
       setTxSuccess(true);
-      setPayAmount('0');
-      await fetchPoolSnapshot();
+      await Promise.all([fetchPoolSnapshot(), fetchPioneerBalances()]);
     } catch (err: unknown) {
       console.error(err);
       setErrorMsg(err instanceof Error ? err.message : 'Swap execution failed.');
@@ -250,7 +323,7 @@ export default function MeshSwapPage() {
   const slippagePctDisplay = (Number(slippageBps) / 100).toFixed(2);
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 p-3 sm:p-6 font-sans pb-28 overflow-x-hidden">
+    <div className="min-h-screen bg-neutral-950 text-neutral-100 p-3 sm:p-6 font-sans pb-[calc(7.5rem+env(safe-area-inset-bottom))] overflow-x-hidden">
       <div className="max-w-md mx-auto space-y-4 w-full">
         {/* TOP NAVIGATION / HEADER */}
         <div className="flex items-center justify-between pt-2">
@@ -383,12 +456,12 @@ export default function MeshSwapPage() {
 
         {/* SWAP CARD CONTAINER */}
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3 relative">
-          <div className="flex justify-between items-center px-1">
+          <div className="flex justify-between items-center px-1 gap-2">
             <h1 className="text-base font-bold text-white flex items-center gap-2">
-              <Repeat size={18} className="text-cyan-400" /> MESH Peg Swap
+              <Repeat size={18} className="text-cyan-400" /> mBZR Swap Desk
             </h1>
             <span
-              className={`text-[10px] font-mono border px-2 py-0.5 rounded font-bold flex items-center gap-1 ${
+              className={`text-[10px] font-mono border px-2 py-0.5 rounded font-bold flex items-center gap-1 shrink-0 whitespace-nowrap ${
                 isTestnet
                   ? 'bg-amber-950 text-amber-400 border-amber-800/80'
                   : 'bg-emerald-950 text-emerald-400 border-emerald-800/80'
@@ -398,16 +471,74 @@ export default function MeshSwapPage() {
             </span>
           </div>
 
+          {/* RATE MODE + QUICK 1:1,000 PRESET */}
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+            <div className="inline-flex items-center p-0.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setExactPegMode(true)}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  exactPegMode
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/80 font-bold'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                Exact 1:1,000
+              </button>
+              <button
+                type="button"
+                onClick={() => setExactPegMode(false)}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  !exactPegMode
+                    ? 'bg-cyan-950 text-cyan-300 border border-cyan-800/80 font-bold'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                Pool (0.30% Fee)
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setPayAmount(swapDirection === 'PI_TO_MBZR' ? '1' : '1000')
+              }
+              className="px-2.5 py-1 rounded-lg border border-neutral-800 bg-neutral-950 text-cyan-300 hover:border-cyan-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              Use {swapDirection === 'PI_TO_MBZR' ? `1 ${piSymbol}` : '1,000 mBZR'}
+            </button>
+          </div>
+
+          {!activeUid && isHydrated && (
+            <div className="bg-amber-950/50 border border-amber-800/70 p-2.5 rounded-xl text-[11px] font-mono text-amber-200 flex items-center justify-between gap-2">
+              <span>Sign in with Pi to sync balances and run live swaps.</span>
+              <Link
+                href="/scan"
+                className="shrink-0 whitespace-nowrap underline font-semibold text-amber-300"
+              >
+                Sign In
+              </Link>
+            </div>
+          )}
+
           {/* INPUT 1: YOU PAY */}
           <div className="bg-neutral-950 border border-neutral-800/80 p-3.5 rounded-2xl space-y-2">
             <div className="flex justify-between text-xs font-mono text-neutral-400">
-              <span>You Pay</span>
+              <span>You Convert</span>
               <button
                 type="button"
-                onClick={() => setPayAmount(format7Decimals(activeBalanceUnits))}
-                className={`hover:underline ${exceedsBalance ? 'text-rose-400 font-bold' : ''}`}
+                onClick={() => {
+                  if (swapDirection === 'MBZR_TO_PI' || activeBalanceUnits > 0n) {
+                    setPayAmount(format7Decimals(activeBalanceUnits));
+                  }
+                }}
+                className={`hover:underline cursor-pointer ${exceedsBalance ? 'text-rose-400 font-bold' : ''}`}
               >
-                Balance: {format7Decimals(activeBalanceUnits)}
+                {isLoadingBalances
+                  ? 'Syncing...'
+                  : swapDirection === 'PI_TO_MBZR'
+                  ? `Returned Pi: ${format7Decimals(activeBalanceUnits)}`
+                  : `Available: ${format7Decimals(activeBalanceUnits)}`}
               </button>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -539,28 +670,33 @@ export default function MeshSwapPage() {
               </div>
             )}
 
-            {/* 0.30% PROTOCOL FEE SPLIT BREAKDOWN */}
+            {/* PROTOCOL FEE BREAKDOWN */}
             <div className="pt-1.5 border-t border-neutral-800/80 space-y-1">
               <div className="flex justify-between items-center text-cyan-400 font-bold">
                 <span className="flex items-center gap-1">
-                  <ShieldCheck size={12} /> Protocol Swap Fee (0.30%)
+                  <ShieldCheck size={12} />{' '}
+                  {exactPegMode ? 'Fixed Peg Fee (0.00%)' : 'Protocol Swap Fee (0.30%)'}
                 </span>
                 <span>
                   {format7Decimals(swapQuote.feeMbzrSubunits)} {mbzrSymbol}
                 </span>
               </div>
-              <div className="flex justify-between text-[10px] text-neutral-500 pl-3">
-                <span>├ 70% Staker / Node Yield</span>
-                <span className="text-emerald-400">
-                  +{format7Decimals(swapQuote.stakerShareMbzrSubunits)} {mbzrSymbol}
-                </span>
-              </div>
-              <div className="flex justify-between text-[10px] text-neutral-500 pl-3">
-                <span>└ 30% Treasury POL Buffer</span>
-                <span className="text-indigo-400">
-                  +{format7Decimals(swapQuote.polShareMbzrSubunits)} {mbzrSymbol}
-                </span>
-              </div>
+              {!exactPegMode && (
+                <>
+                  <div className="flex justify-between text-[10px] text-neutral-500 pl-3">
+                    <span>├ 70% Staker / Node Yield</span>
+                    <span className="text-emerald-400">
+                      +{format7Decimals(swapQuote.stakerShareMbzrSubunits)} {mbzrSymbol}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[10px] text-neutral-500 pl-3">
+                    <span>└ 30% Treasury POL Buffer</span>
+                    <span className="text-indigo-400">
+                      +{format7Decimals(swapQuote.polShareMbzrSubunits)} {mbzrSymbol}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -582,35 +718,41 @@ export default function MeshSwapPage() {
             onClick={handleExecuteSwap}
             disabled={
               isSwapping ||
+              !activeUid ||
               parsedInput.invalid ||
               grossInputUnits <= 0n ||
               exceedsBalance ||
               isPoolPaused ||
               (swapDirection === 'PI_TO_MBZR' && !isCollateralHealthy)
             }
-            className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 ${
+            className={`w-full min-h-[44px] py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 ${
               isSwapping
                 ? 'bg-cyan-950 border border-cyan-800 text-cyan-400 cursor-wait'
-                : parsedInput.invalid ||
+                : !activeUid ||
+                    parsedInput.invalid ||
                     grossInputUnits <= 0n ||
                     exceedsBalance ||
                     isPoolPaused ||
                     (swapDirection === 'PI_TO_MBZR' && !isCollateralHealthy)
                   ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                  : 'bg-linear-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white shadow-cyan-950/50'
+                  : 'bg-linear-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white shadow-cyan-950/50 cursor-pointer'
             }`}
           >
             {isSwapping ? (
               <>
                 <RefreshCw size={16} className="animate-spin text-cyan-400" />
-                Settling Epoch Fee & Swap...
+                Saving Swap to Balance...
               </>
+            ) : !activeUid ? (
+              <span>Sign In to Swap</span>
             ) : exceedsBalance ? (
-              <span>Insufficient Balance</span>
+              <span>Insufficient mBZR Balance</span>
             ) : (
               <>
                 <Lock size={16} />
-                Execute L2 Swap ({network})
+                {swapDirection === 'PI_TO_MBZR'
+                  ? `Convert ${piSymbol} → ${mbzrSymbol}`
+                  : `Swap ${mbzrSymbol} → ${piSymbol}`}
               </>
             )}
           </button>

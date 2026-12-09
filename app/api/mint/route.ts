@@ -2,9 +2,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import {
+  findPioneerNodeByIdentifier,
+  isPioneerNodeSanctioned,
+  LIFETIME_MINT_CAP_PI,
+  normalizeMbzrBalanceFields,
+  PI_TO_MBZR_PEG,
+  toPioneerBalanceSnapshot,
+} from "@/lib/economics/pioneerBalance";
 
-const PI_TO_MBZR_RATIO = 1000;
-const LIFETIME_CAP = 1000;
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,7 +22,7 @@ export async function POST(req: NextRequest) {
     const targetUid = String(uid || pioneerUid || senderWallet || "").trim();
     const numericAmount = Number(amount ?? piAmount ?? lockedPiAmount);
 
-    if (!targetUid || Number.isNaN(numericAmount) || numericAmount <= 0) {
+    if (!targetUid || !Number.isFinite(numericAmount) || numericAmount <= 0) {
       return NextResponse.json(
         {
           success: false,
@@ -25,9 +32,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const node = await prisma.pioneerNode.findUnique({
-      where: { uid: targetUid },
-    });
+    const cleanPiAmount = Number(numericAmount.toFixed(7));
+    const node = await findPioneerNodeByIdentifier(targetUid);
 
     if (!node) {
       return NextResponse.json(
@@ -36,7 +42,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (node.isFrozen || node.status === "FROZEN" || node.quarantineStatus === "QUARANTINED") {
+    if (isPioneerNodeSanctioned(node)) {
       return NextResponse.json(
         {
           success: false,
@@ -46,10 +52,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const currentMintedTotal = node.mintedPiTotal || 0;
+    const currentMintedTotal = Number(node.mintedPiTotal || 0);
 
-    if (currentMintedTotal + numericAmount > LIFETIME_CAP) {
-      const remainingQuota = Math.max(0, LIFETIME_CAP - currentMintedTotal);
+    if (currentMintedTotal + cleanPiAmount > LIFETIME_MINT_CAP_PI) {
+      const remainingQuota = Math.max(0, LIFETIME_MINT_CAP_PI - currentMintedTotal);
       return NextResponse.json(
         {
           success: false,
@@ -60,64 +66,104 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const mbzrOutput = numericAmount * PI_TO_MBZR_RATIO;
+    const mbzrOutput = Number((cleanPiAmount * PI_TO_MBZR_PEG).toFixed(7));
     const nowMs = Date.now();
     const uniqueSuffix = `${nowMs}_${randomUUID().slice(0, 8)}`;
-    const txHash = `mint_${targetUid}_${uniqueSuffix}`;
+    const canonicalUid = String(node.uid);
+    const txHash = `mint_${canonicalUid}_${uniqueSuffix}`;
 
     const providedSig =
       typeof l1TxSignature === "string" && l1TxSignature.trim().length > 0
         ? l1TxSignature.trim()
-        : `l1_mint_${targetUid}`;
+        : `l1_mint_${canonicalUid}`;
     const uniqueTxSignature = `${providedSig}_${uniqueSuffix}`;
 
     const result = await prisma.$transaction(async (tx: any) => {
+      const freshNode = await tx.pioneerNode.findUnique({
+        where: { id: node.id },
+      });
+
+      if (!freshNode) {
+        throw new Error("NODE_NOT_FOUND");
+      }
+
+      const freshMinted = Number(freshNode.mintedPiTotal || 0);
+      if (freshMinted + cleanPiAmount > LIFETIME_MINT_CAP_PI) {
+        throw new Error("CAP_EXCEEDED");
+      }
+
+      const nextMbzr = normalizeMbzrBalanceFields(
+        Number(freshNode.mbzrBalance ?? 0) + mbzrOutput
+      );
+
       const updatedNode = await tx.pioneerNode.update({
-        where: { uid: targetUid },
+        where: { id: node.id },
         data: {
-          mintedPiTotal: { increment: numericAmount },
-          mbzrBalance: { increment: mbzrOutput },
-          lastActivityTimestamp: new Date(),
+          mintedPiTotal: Number((freshMinted + cleanPiAmount).toFixed(7)),
+          mbzrBalance: nextMbzr.mbzrBalance,
+          mbzrBalanceSubunits: nextMbzr.mbzrBalanceSubunits,
+          mbzrBalanceFormatted: nextMbzr.mbzrBalanceFormatted,
+          lastActivityTimestamp: new Date(nowMs),
         },
       });
 
       const ledgerEntry = await tx.meshLedger.create({
         data: {
+          walletId: canonicalUid,
           txHash,
           txSignature: uniqueTxSignature,
           fromUid: "MINT_TREASURY_VAULT",
-          toUid: targetUid,
-          amount: numericAmount,
-          piAmount: numericAmount,
+          toUid: canonicalUid,
+          amount: cleanPiAmount,
+          piAmount: cleanPiAmount,
           mbzrAmount: mbzrOutput,
           txType: "GENESIS_MINT",
-          description: `Demand-gated mint: ${numericAmount} Pi -> ${mbzrOutput} mBZR`,
+          description: `Fixed 1:1,000 peg conversion: ${cleanPiAmount} Test-Pi -> ${mbzrOutput} mBZR`,
           status: "CONFIRMED",
-          timestamp: new Date(),
+          timestamp: new Date(nowMs),
         },
       });
 
       return { updatedNode, ledgerEntry };
     });
 
+    const pioneerBalances = toPioneerBalanceSnapshot(result.updatedNode);
+
     return NextResponse.json({
       success: true,
       message: "mBZR successfully minted to pioneer node balance.",
       txHash,
       txSignature: uniqueTxSignature,
+      pioneerBalances,
       telemetry: {
-        pioneerUid: targetUid,
-        mintedPi: numericAmount,
+        pioneerUid: canonicalUid,
+        pegRatio: PI_TO_MBZR_PEG,
+        mintedPi: cleanPiAmount,
         newlyMintedMbzr: mbzrOutput,
-        newMintedTotal: result.updatedNode.mintedPiTotal,
-        newMbzrBalance: result.updatedNode.mbzrBalance,
-        remainingQuota: LIFETIME_CAP - result.updatedNode.mintedPiTotal,
+        newMintedTotal: pioneerBalances.mintedPiTotal,
+        newMbzrBalance: pioneerBalances.mbzrBalance,
+        newMbzrBalanceSubunits: pioneerBalances.mbzrBalanceSubunits,
+        newMbzrBalanceFormatted: pioneerBalances.mbzrBalanceFormatted,
+        dormancyPiBalance: pioneerBalances.dormancyPiBalance,
+        stakedPi: pioneerBalances.stakedPi,
+        remainingQuota: Number(
+          Math.max(0, LIFETIME_MINT_CAP_PI - pioneerBalances.mintedPiTotal).toFixed(7)
+        ),
       },
     });
   } catch (error: any) {
+    if (error?.message === "CAP_EXCEEDED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CAP_EXCEEDED: Exceeds 1,000 Pi lifetime cap.",
+        },
+        { status: 422 }
+      );
+    }
     console.error("[API/MINT ERROR]:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to execute minting pipeline." },
+      { success: false, error: error?.message || "Failed to execute minting pipeline." },
       { status: 500 }
     );
   }
