@@ -199,17 +199,18 @@ export default function PiPaymentForge({
   return (
     <div className="w-full space-y-3 font-mono">
       <button
+        type="button"
         onClick={handleStake}
         disabled={processing}
-        className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg flex items-center justify-center gap-2"
+        className="w-full min-h-[44px] py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap cursor-pointer"
       >
         {processing ? (
-          <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+          <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none text-slate-950" />
         ) : (
-          <Coins className="w-4 h-4 text-slate-950" />
+          <Coins className="w-4 h-4 shrink-0 text-slate-950" />
         )}
         <span>
-          {processing ? "Connecting Native Modal..." : `Execute ${amount} Test-Pi Stake`}
+          {processing ? "Opening Pi Wallet..." : `Stake ${amount} Test-Pi`}
         </span>
       </button>
 

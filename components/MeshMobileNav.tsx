@@ -7,10 +7,10 @@ import { usePathname } from 'next/navigation';
 import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield } from 'lucide-react';
 
 const DRAWER_LINKS = [
-  { href: '/dashboard', label: 'Node Dashboard', description: 'Telemetry, staking & clearance', accent: 'text-amber-300' },
-  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Pi settlement locks & disputes', accent: 'text-cyan-300' },
-  { href: '/academy', label: 'Academy Grid', description: 'Training & verification modules', accent: 'text-emerald-300' },
-  { href: '/council', label: 'Council Governance', description: 'Proposals & Elder quorum', accent: 'text-cyan-300' },
+  { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
+  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & disputes', accent: 'text-cyan-300' },
+  { href: '/academy', label: 'Pioneer Academy', description: '4-step guide & level upgrades', accent: 'text-emerald-300' },
+  { href: '/council', label: 'Community Votes', description: 'Proposals & group decisions', accent: 'text-cyan-300' },
 ] as const;
 
 export default function MeshMobileNav() {

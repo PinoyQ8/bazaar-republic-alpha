@@ -28,7 +28,7 @@ export default function SeniorChatNode() {
   if (!mounted || !activePioneer) return null;
 
   return (
-    <div className="min-h-screen bg-slate-950 p-4 md:p-8 font-mono">
+    <div className="w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono">
       {/* 🛡️ SECTOR HEADER */}
       <header className="max-w-5xl mx-auto flex justify-between items-center mb-8 border-b border-slate-900 pb-6">
         <div>
@@ -47,8 +47,8 @@ export default function SeniorChatNode() {
           <div className="p-4 rounded-xl border border-slate-900 bg-slate-900/20">
             <h3 className="text-[10px] text-slate-500 uppercase tracking-widest mb-4">Active Nodes</h3>
             <ul className="space-y-3">
-              <li className="flex items-center gap-2 text-sm text-blue-400">
-                <span className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]"></span>
+              <li className="flex items-center gap-2 text-sm text-cyan-300">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                 {activePioneer} (You)
               </li>
               {/* Mock active users for Alpha visualization */}
@@ -65,7 +65,7 @@ export default function SeniorChatNode() {
         </aside>
 
         {/* 🛡️ CHAT TERMINAL */}
-        <section className="lg:col-span-3 flex flex-col h-[60vh] rounded-xl border border-blue-900/30 bg-slate-950 shadow-2xl relative overflow-hidden">
+        <section className="lg:col-span-3 flex flex-col h-[60vh] rounded-2xl border border-slate-800 bg-slate-900 relative overflow-hidden">
           <div className="flex-1 p-6 space-y-6 overflow-y-auto">
             <div className="border-l-2 border-blue-600 pl-4">
               <p className="text-[10px] text-blue-500 uppercase mb-1">System Message [09:41]</p>

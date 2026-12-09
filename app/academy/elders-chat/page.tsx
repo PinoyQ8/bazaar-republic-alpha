@@ -50,54 +50,54 @@ export default function EldersChatSector() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-950 animate-in fade-in duration-700">
-      <div className="flex flex-col flex-1 w-full max-w-sm mx-auto h-screen relative shadow-2xl shadow-emerald-900/10">
-        
-        {/* 🧭 Sticky Header */}
-        <div className="absolute top-0 left-0 right-0 z-10 flex items-center gap-3 px-4 py-4 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md">
-          <Link 
-            href="/academy" 
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-amber-500 hover:border-amber-500/50 transition-all"
+    <div className="flex flex-col w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+      <div className="flex flex-col flex-1 w-full rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800 bg-slate-950">
+          <Link
+            href="/academy"
+            aria-label="Back to Academy"
+            className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-slate-700 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </Link>
-          <div>
-            <h1 className="font-mono text-lg font-bold text-slate-100 uppercase tracking-tighter leading-none">
-              Elders Chat
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-slate-100 truncate">
+              Elders Help Chat
             </h1>
-            <div className="flex items-center gap-1 mt-1">
-              <span className={`w-1.5 h-1.5 rounded-full ${error ? 'bg-red-500' : 'bg-emerald-500 animate-pulse'}`}></span>
-              <p className={`text-[9px] font-mono tracking-widest uppercase ${error ? 'text-red-500' : 'text-emerald-500'}`}>
-                {error ? 'Link Severed' : 'Encrypted Mesh Link'}
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${error ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+              <p className={`text-[11px] font-mono truncate ${error ? 'text-rose-400' : 'text-emerald-400'}`}>
+                {error ? 'Connection paused' : 'Encrypted channel ready'}
               </p>
             </div>
           </div>
         </div>
 
-        {/* 💬 The Terminal Readout */}
-        <div className="flex-1 overflow-y-auto px-4 pt-24 pb-24 space-y-4 custom-scrollbar">
+        {/* Message List */}
+        <div className="flex-1 min-h-[280px] max-h-[52dvh] overflow-y-auto px-3.5 py-4 space-y-3">
           {messages.map((msg: Message) => (
-            <div 
-              key={msg.id} 
+            <div
+              key={msg.id}
               className={`flex flex-col ${msg.role === 'system' ? "items-center" : msg.role === 'user' ? "items-end" : "items-start"}`}
             >
               {msg.role === 'system' ? (
-                <div className="bg-slate-900/80 border border-slate-700 rounded px-3 py-1 my-4">
-                  <p className="text-[10px] font-mono text-slate-400 text-center tracking-widest whitespace-pre-wrap">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 my-2">
+                  <p className="text-[11px] font-mono text-slate-400 text-center whitespace-pre-wrap">
                     {msg.content}
                   </p>
                 </div>
               ) : (
                 <div className={`max-w-[85%] flex flex-col ${msg.role === 'user' ? "items-end" : "items-start"}`}>
-                  <span className="text-[9px] font-mono text-slate-500 mb-1 px-1 uppercase tracking-widest">
-                    {msg.role === 'user' ? (pioneer?.username || "PIONEER") : "ADJUDICATOR"} // {formatTime(msg.createdAt)}
+                  <span className="text-[10px] font-mono text-slate-500 mb-1 px-1">
+                    {msg.role === 'user' ? (pioneer?.username || "Pioneer") : "Elder Guide"} · {formatTime(msg.createdAt)}
                   </span>
-                  <div className={`px-4 py-2 rounded-xl text-sm font-sans ${
-                    msg.role === 'user' 
-                      ? "bg-blue-600 text-white rounded-tr-none shadow-[0_0_10px_rgba(37,99,235,0.2)]" 
-                      : "bg-slate-800 border border-slate-700 text-slate-200 rounded-tl-none"
+                  <div className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm ${
+                    msg.role === 'user'
+                      ? "bg-emerald-600 text-slate-950 font-medium rounded-tr-none"
+                      : "bg-slate-950 border border-slate-800 text-slate-200 rounded-tl-none"
                   }`}>
                     {msg.content}
                   </div>
@@ -106,44 +106,40 @@ export default function EldersChatSector() {
             </div>
           ))}
 
-          {/* 🛡️ REJECTION TRAP */}
           {error && (
-            <div className="flex flex-col items-center">
-              <div className="bg-red-950/80 border border-red-800 rounded px-4 py-3 my-2 w-full shadow-[0_0_15px_rgba(153,27,27,0.4)]">
-                <span className="text-[10px] font-mono text-red-500 font-bold tracking-widest uppercase mb-1 block">
-                  [ MESH PROTOCOL VIOLATION ]
-                </span>
-                <p className="text-xs font-mono text-red-300 leading-tight">
-                  {parseErrorMessage(error)}
-                </p>
-              </div>
+            <div className="bg-rose-950/60 border border-rose-800/70 rounded-xl px-3.5 py-2.5 w-full">
+              <span className="text-[11px] font-mono text-rose-300 font-semibold block mb-0.5">
+                Message Blocked
+              </span>
+              <p className="text-xs text-rose-200 break-words">
+                {parseErrorMessage(error)}
+              </p>
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {/* ⌨️ Sticky Input Console */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 bg-slate-950/90 border-t border-slate-800 backdrop-blur-md">
+        {/* Input Form */}
+        <div className="p-3 bg-slate-950 border-t border-slate-800">
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
             <input
               type="text"
               value={input}
               onChange={handleInputChange}
-              placeholder="Transmit logic..."
+              placeholder="Ask a question..."
               disabled={isLoading || !!error}
-              className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-sans disabled:opacity-50"
+              className="flex-1 min-w-0 min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-600 disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading || !!error}
-              className="w-12 h-12 flex items-center justify-center bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-all disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shadow-[0_0_10px_rgba(37,99,235,0.2)] shrink-0"
+              aria-label="Send message"
+              className="min-h-[44px] min-w-[44px] px-3 flex items-center justify-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition-colors disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shrink-0 whitespace-nowrap cursor-pointer"
             >
               {isLoading ? (
-                <span className="w-4 h-4 border-2 border-slate-400 border-t-white rounded-full animate-spin"></span>
+                <span className="w-4 h-4 border-2 border-slate-700 border-t-slate-950 rounded-full animate-spin motion-reduce:animate-none" />
               ) : (
-                <svg className="w-5 h-5 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
+                <span className="text-xs font-semibold">Send</span>
               )}
             </button>
           </form>

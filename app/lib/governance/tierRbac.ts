@@ -52,44 +52,62 @@ export const GOVERNANCE_TIER_META: Record<
     level: GovernanceTierLevel;
     shortLabel: string;
     label: string;
+    laymanLabel: string;
+    laymanShortLabel: string;
     badgeClass: string;
     summary: string;
+    laymanSummary: string;
   }
 > = {
   1: {
     level: 1,
     shortLabel: "T1 • Citizen",
     label: "Tier 1 • Citizen",
-    badgeClass: "border-zinc-700 bg-zinc-900 text-zinc-300",
+    laymanLabel: "Getting Started",
+    laymanShortLabel: "Lvl 1 · Getting Started",
+    badgeClass: "border-slate-700 bg-slate-900 text-slate-300",
     summary: "Read-only infra & pool metrics; market browsing open (inventory locked)",
+    laymanSummary: "Browse the marketplace, read guides, and start Step 1.",
   },
   2: {
     level: 2,
     shortLabel: "T2 • Merchant",
     label: "Tier 2 • Merchant",
+    laymanLabel: "Member",
+    laymanShortLabel: "Lvl 2 · Member",
     badgeClass: "border-cyan-800/70 bg-cyan-950/60 text-cyan-300",
     summary: "Unlocks inventory & commerce scope; vault & node controls remain locked",
+    laymanSummary: "List items for sale and use protected escrow trades.",
   },
   3: {
     level: 3,
     shortLabel: "T3 • Core/LP",
     label: "Tier 3 • Academy Core",
+    laymanLabel: "Builder",
+    laymanShortLabel: "Lvl 3 · Builder",
     badgeClass: "border-indigo-800/70 bg-indigo-950/60 text-indigo-300",
     summary: "Unlocks Pi liquidity locking, reward claims, unbonding & fee-split proposals",
+    laymanSummary: "Stake Pi in reward pools, claim rewards, and submit proposals.",
   },
   4: {
     level: 4,
     shortLabel: "T4 • Guardian",
     label: "Tier 4 • Guardian / Validator",
+    laymanLabel: "Network Steward",
+    laymanShortLabel: "Lvl 4 · Network Steward",
     badgeClass: "border-emerald-800/70 bg-emerald-950/60 text-emerald-300",
     summary: "Unlocks Validator telemetry, manual heartbeat pulse & SoloHost/TTL controls",
+    laymanSummary: "Monitor node health, check uptime, and run steward tools.",
   },
   5: {
     level: 5,
     shortLabel: "T5 • Genesis",
     label: "Tier 5 • Genesis / Elder",
+    laymanLabel: "Founding Elder",
+    laymanShortLabel: "Lvl 5 · Founding Elder",
     badgeClass: "border-amber-800/70 bg-amber-950/60 text-amber-300",
     summary: "Full protocol clearance: epoch settlement, Elder disputes & core upgrades",
+    laymanSummary: "Full community stewardship, dispute review, and reward settlement.",
   },
 };
 
