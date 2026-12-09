@@ -122,7 +122,7 @@ async function filterEligibleVrfElders(
       const nStatus = String(node?.status || "").toUpperCase();
       if (
         uid &&
-        (node?.isFrozen === true ||
+        ((node?.isFrozen === true || nStatus === "FROZEN" || nStatus === "SUSPENDED" || qStatus === "FROZEN" || qStatus === "SUSPENDED") ||
           qStatus === "QUARANTINED" ||
           nStatus === "REVOKED" ||
           nStatus === "QUARANTINED")
@@ -133,6 +133,11 @@ async function filterEligibleVrfElders(
   }
 
   return uniqueCandidates.filter((u) => !ineligible.has(u));
+}
+
+function assertEscrowInStatus(status: unknown): boolean {
+  const normalized = String(status || "").trim().toUpperCase();
+  return !normalized || normalized === "DISPUTED" || normalized === "LOCKED";
 }
 
 export async function POST(req: NextRequest) {
