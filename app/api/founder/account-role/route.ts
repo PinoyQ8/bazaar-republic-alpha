@@ -11,12 +11,14 @@ interface PiMeResponse {
 
 const VALID_TIERS = new Set([
   "OBSERVER",
+  "GENESIS",
   "CITIZEN",
+  "PIONEER",
   "NOVICE",
   "ACADEMY_CORE",
   "MESH_GUARDIAN",
-  "GENESIS_100",
   "BAZAAR_FOUNDER",
+  "STANDARD",
 ]);
 
 const VALID_CHAMBERS = new Set([
@@ -44,7 +46,7 @@ function defaultChamberForTier(tier: string): string {
   switch (tier) {
     case "BAZAAR_FOUNDER":
       return "FOUNDER";
-    case "GENESIS_100":
+    case "GENESIS":
       return "GENESIS";
     case "ACADEMY_CORE":
       return "MERCHANT";
@@ -160,9 +162,11 @@ export async function POST(req: Request) {
     )
       .trim()
       .toUpperCase();
-    const requestedTier = String(body?.targetTier ?? body?.tier ?? "")
+    const rawRequestedTier = String(body?.targetTier ?? body?.tier ?? "")
       .trim()
       .toUpperCase();
+    const requestedTier =
+      rawRequestedTier === "GENESIS_100" ? "GENESIS" : rawRequestedTier;
 
     const isFounderTarget =
       requestedRole === "BAZAAR_FOUNDER" ||
@@ -207,7 +211,9 @@ export async function POST(req: Request) {
 
     const now = new Date();
     const isElderFlag =
-      resolvedTier === "GENESIS_100" && resolvedChamber === "GENESIS";
+      !isFounderTarget &&
+      resolvedTier === "GENESIS" &&
+      resolvedChamber === "GENESIS";
 
     const updated = await prisma.pioneerNode.upsert({
       where: { uid: targetUid },
