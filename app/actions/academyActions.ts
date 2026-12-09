@@ -66,22 +66,6 @@ export async function commitModuleSignature(
       moduleId.trim().toUpperCase().replace(/[\s-]+/g, "_");
     const moduleAliases = getModuleStorageAliases(canonicalModuleKey);
 
-    const quorumCount = await prisma.pioneerNode.count({
-      where: {
-        status: "ACTIVE",
-        stakedPi: { gte: 10 },
-      },
-    });
-
-    const isDevBypass = process.env.NODE_ENV === "development";
-    if (quorumCount < 10 && !isDevBypass) {
-      return {
-        success: false,
-        message: "NETWORK_UNSTABLE: 10-Node Staking Quorum Not Met.",
-        timestamp: serverTimestamp,
-      };
-    }
-
     const node = await prisma.pioneerNode.findFirst({
       where: {
         OR: [
@@ -140,11 +124,35 @@ export async function commitModuleSignature(
       const completedModules = normalizeCompletedModuleList(
         (existingLogs || []).map((row: any) => row?.moduleKey)
       );
+      const tierEval = resolveUpgradedTierForProgress({
+        currentTier: node.tier,
+        completedModules,
+        trustScore: Number(node.trustScore ?? 0),
+        stakedPi: Number(node.stakedPi ?? 0),
+        isGenesisCohort:
+          String(node.tier || "").toUpperCase().includes("GENESIS") ||
+          String(node.assignedChamber || "").toUpperCase() === "GENESIS",
+      });
+
+      let resolvedTier = String(node.tier || "CITIZEN");
+      if (tierEval.upgraded && tierEval.nextTier) {
+        const syncedNode = await prisma.pioneerNode.update({
+          where: { id: node.id },
+          data: {
+            status: "ACTIVE",
+            tier: tierEval.nextTier as any,
+            lastActivityTimestamp: new Date(serverTimestamp),
+          },
+        });
+        resolvedTier = String(syncedNode.tier || tierEval.nextTier);
+        revalidateAcademyPaths();
+      }
+
       return {
         success: false,
         message: "MODULE_ALREADY_SIGNED_AND_CLAIMED",
         moduleKey: canonicalModuleKey,
-        newTier: String(node.tier || "CITIZEN"),
+        newTier: resolvedTier,
         completedModules,
         timestamp: serverTimestamp,
       };
@@ -183,8 +191,17 @@ export async function commitModuleSignature(
     );
 
     const [, updatedNode] = await prisma.$transaction([
-      db.academyLog.create({
-        data: {
+      db.academyLog.upsert({
+        where: {
+          pioneerUid_moduleKey: {
+            pioneerUid: canonicalUid,
+            moduleKey: canonicalModuleKey,
+          },
+        },
+        update: {
+          status: "COMPLETED",
+        },
+        create: {
           pioneerUid: canonicalUid,
           moduleKey: canonicalModuleKey,
           status: "COMPLETED",
