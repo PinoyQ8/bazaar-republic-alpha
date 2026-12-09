@@ -6,6 +6,11 @@ import {
   type PioneerSortingInput,
   type SortingHatResult,
 } from "@/lib/governance/sortingHat";
+import {
+  normalizeCompletedModuleList,
+  TOTAL_ACADEMY_PHASES,
+  type AcademyModuleKey,
+} from "@/lib/governance/academyCurriculum";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +18,8 @@ interface EvaluatedPioneer extends SortingHatResult {
   username: string;
   trustScore: number;
   completedModules: number;
+  completedModuleKeys: AcademyModuleKey[];
+  totalPhases: number;
   stakedPi: number;
   uptimeShield: number;
   storedTier: string;
@@ -22,22 +29,41 @@ interface EvaluatedPioneer extends SortingHatResult {
 async function evaluateSinglePioneer(uid: string): Promise<EvaluatedPioneer> {
   const db = prisma as any;
 
-  const node = db?.pioneerNode?.findUnique
+  const node = db?.pioneerNode?.findFirst
+    ? await db.pioneerNode
+        .findFirst({
+          where: {
+            OR: [{ uid }, { username: uid }, { walletAddress: uid }],
+          },
+        })
+        .catch(() => null)
+    : db?.pioneerNode?.findUnique
     ? await db.pioneerNode.findUnique({ where: { uid } }).catch(() => null)
     : null;
+
+  const candidateIds = Array.from(
+    new Set(
+      [uid, node?.uid, node?.username, node?.walletAddress].filter(
+        (v): v is string => typeof v === "string" && v.trim().length > 0
+      )
+    )
+  );
 
   const completedLogs: any[] = db?.academyLog?.findMany
     ? await db.academyLog
         .findMany({
           where: {
-            pioneerUid: uid,
+            pioneerUid: { in: candidateIds },
             status: "COMPLETED",
           },
         })
         .catch(() => [])
     : [];
 
-  const completedModules = completedLogs.length;
+  const completedModuleKeys = normalizeCompletedModuleList(
+    completedLogs.map((row: any) => row?.moduleKey)
+  );
+  const completedModules = completedModuleKeys.length;
 
   if (!node) {
     const hat = evaluatePioneerSortingHat({
@@ -57,6 +83,8 @@ async function evaluateSinglePioneer(uid: string): Promise<EvaluatedPioneer> {
       username: uid,
       trustScore: 0,
       completedModules,
+      completedModuleKeys,
+      totalPhases: TOTAL_ACADEMY_PHASES,
       stakedPi: 0,
       uptimeShield: 0,
       storedTier: "CITIZEN",
@@ -75,7 +103,7 @@ async function evaluateSinglePioneer(uid: string): Promise<EvaluatedPioneer> {
     String(node.assignedChamber || "").toUpperCase() === "GENESIS";
 
   const input: PioneerSortingInput = {
-    uid,
+    uid: String(node.uid || uid),
     isAuthenticated: true,
     isFrozen: Boolean(node.isFrozen),
     completedModules,
@@ -90,9 +118,11 @@ async function evaluateSinglePioneer(uid: string): Promise<EvaluatedPioneer> {
 
   return {
     ...hat,
-    username: String(node.username || uid),
+    username: String(node.username || node.uid || uid),
     trustScore,
     completedModules,
+    completedModuleKeys,
+    totalPhases: TOTAL_ACADEMY_PHASES,
     stakedPi,
     uptimeShield,
     storedTier: String(node.tier || "CITIZEN"),

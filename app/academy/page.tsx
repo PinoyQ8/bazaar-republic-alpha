@@ -8,113 +8,76 @@ import {
   evaluatePioneerSortingHat,
   type SortingHatResult,
 } from '@/lib/governance/sortingHat';
+import { normalizeTierLevel } from '@/app/lib/governance/tierRbac';
+import {
+  ACADEMY_PHASES,
+  getAcademyStepStatuses,
+  getLaymanChamberLabel,
+  getLaymanGateGuidance,
+  getLaymanRoleLabel,
+  getLaymanSortingStatusLabel,
+  getLaymanStepStatusLabel,
+  getLaymanTierMeta,
+  normalizeCompletedModuleList,
+  TOTAL_ACADEMY_PHASES,
+  type AcademyModuleKey,
+} from '@/lib/governance/academyCurriculum';
 import {
   Loader2,
   AlertTriangle,
-  ShieldCheck,
+  CheckCircle2,
   Lock,
-  Unlock,
   ArrowLeft,
-  ChevronRight,
-  Sparkles,
-  Zap,
-  GraduationCap,
   ArrowRight,
-  Award,
-  HeartHandshake,
+  GraduationCap,
   RefreshCw,
+  Wrench,
+  Sparkles,
+  HeartHandshake,
+  ShieldCheck,
 } from 'lucide-react';
 
-interface AcademyPhase {
-  phaseNumber: number;
-  code: string;
-  title: string;
-  subtitle: string;
-  summary: string;
-  primaryRoute: string;
-  secondaryRoute?: string;
-  secondaryLabel?: string;
-  tierUnlocked: string;
+interface AcademyRemoteProgress {
+  tier?: string | null;
+  tierLevel?: number;
+  assignedChamber?: string | null;
+  status?: string | null;
+  isFrozen?: boolean;
+  trustScore?: number;
+  stakedPi?: number;
+  uptimeShield?: number;
+  completedModules: AcademyModuleKey[];
 }
 
-const PHASES: AcademyPhase[] = [
-  {
-    phaseNumber: 1,
-    code: 'MESH-101',
-    title: 'Genesis Identity & Passkeys',
-    subtitle: 'Hardware Enclave & Republic Mandate',
-    summary:
-      'Review the Republic Mandate & mutual-aid ethos, anchor your Pioneer identity, and bind passkey credentials.',
-    primaryRoute: '/academy/module-01',
-    secondaryRoute: '/mesh/harness',
-    secondaryLabel: 'Passkey Harness',
-    tierUnlocked: 'NOVICE',
-  },
-  {
-    phaseNumber: 2,
-    code: 'MESH-201',
-    title: 'DAO Architecture & $mBZR AMM',
-    subtitle: '5-Tier Governance & Genesis 100 Stewardship',
-    summary:
-      'Learn 5-tier chamber routing, quorum rules, Genesis 100 curriculum oversight, and 1:1,000 mBZR mechanics.',
-    primaryRoute: '/academy/module-02',
-    secondaryRoute: '/governance',
-    secondaryLabel: 'DAO Council',
-    tierUnlocked: 'ACADEMY_CORE',
-  },
-  {
-    phaseNumber: 3,
-    code: 'MESH-301',
-    title: 'Alpha Track & Merchant Escrow',
-    subtitle: '48-Hour Timelocks & Dispute Adjudication',
-    summary:
-      'Practice timelocked merchant escrows, rail guard checks, and 5-Elder VRF dispute resolution rules.',
-    primaryRoute: '/alpha-track',
-    secondaryRoute: '/mesh/escrow',
-    secondaryLabel: 'Escrow Vaults',
-    tierUnlocked: 'ACADEMY_CORE',
-  },
-  {
-    phaseNumber: 4,
-    code: 'MESH-401',
-    title: 'DePIN Operations & 70/30 Matrix',
-    subtitle: 'Uptime Shield, TTL Keepers & Epoch Splits',
-    summary:
-      'Monitor node health, TTL preservation, staking pools, and epoch fee distributions.',
-    primaryRoute: '/mesh/node',
-    secondaryRoute: '/dashboard',
-    secondaryLabel: 'Vault & Staking',
-    tierUnlocked: 'MESH_GUARDIAN',
-  },
-];
-
-function normalizeModuleSlug(val: string): string {
-  return String(val || '').trim().toUpperCase().replace(/_/g, '-');
+interface SortingEvaluationWithStats extends SortingHatResult {
+  username?: string;
+  trustScore?: number;
+  completedModules?: number;
+  completedModuleKeys?: AcademyModuleKey[];
+  totalPhases?: number;
+  stakedPi?: number;
+  uptimeShield?: number;
+  storedTier?: string;
+  storedChamber?: string;
 }
 
 export default function AcademyPage() {
-  const { pioneer, login, isHydrated } = useAuth();
+  const { pioneer, login, syncSessionFromServer, isHydrated } = useAuth();
   const [isUpgrading, setIsUpgrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activePhaseNum, setActivePhaseNum] = useState<number>(1);
-  const [completedModules, setCompletedModules] = useState<string[]>([]);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [selectedPhaseNum, setSelectedPhaseNum] = useState<1 | 2 | 3 | 4>(1);
+  const [hasUserPickedStep, setHasUserPickedStep] = useState(false);
+  const [progressRemote, setProgressRemote] =
+    useState<AcademyRemoteProgress | null>(null);
+  const [sortingRemote, setSortingRemote] =
+    useState<SortingEvaluationWithStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [sortingRemote, setSortingRemote] = useState<SortingHatResult | null>(null);
 
   const activeUid = useMemo(() => {
     if (!isHydrated || !pioneer?.isAuthenticated || !pioneer?.uid) return null;
     return String(pioneer.uid).trim();
   }, [isHydrated, pioneer?.isAuthenticated, pioneer?.uid]);
-
-  const nodeStatusUpper = (pioneer?.status || '').toUpperCase();
-  const isQuarantined =
-    nodeStatusUpper === 'FROZEN' ||
-    nodeStatusUpper === 'SUSPENDED' ||
-    Boolean((pioneer as any)?.isFrozen);
-  const isActivated =
-    Boolean(activeUid) &&
-    !isQuarantined &&
-    (nodeStatusUpper === 'ACTIVE' || Boolean(pioneer?.tier));
 
   const syncAcademyAndSorting = useCallback(async () => {
     if (!isHydrated) return;
@@ -122,7 +85,7 @@ export default function AcademyPage() {
     setError(null);
 
     if (!activeUid) {
-      setCompletedModules([]);
+      setProgressRemote(null);
       setSortingRemote(null);
       setIsLoading(false);
       return;
@@ -138,47 +101,92 @@ export default function AcademyPage() {
         }),
       ]);
 
-      let mods: string[] = [];
+      let canonicalCompleted: AcademyModuleKey[] = [];
+
       if (progressRes.ok) {
         const pData = await progressRes.json();
-        if (Array.isArray(pData.completedModules)) {
-          mods = pData.completedModules.map(normalizeModuleSlug).filter(Boolean);
-          setCompletedModules(mods);
-        }
+        canonicalCompleted = normalizeCompletedModuleList(
+          pData?.canonicalPhases ?? pData?.completedModules
+        );
+        setProgressRemote({
+          tier: pData?.tier ?? null,
+          tierLevel: pData?.tierLevel,
+          assignedChamber: pData?.assignedChamber ?? null,
+          status: pData?.status ?? null,
+          isFrozen: Boolean(pData?.isFrozen),
+          trustScore:
+            typeof pData?.trustScore === 'number' ? pData.trustScore : undefined,
+          stakedPi:
+            typeof pData?.stakedPi === 'number' ? pData.stakedPi : undefined,
+          uptimeShield:
+            typeof pData?.uptimeShield === 'number'
+              ? pData.uptimeShield
+              : undefined,
+          completedModules: canonicalCompleted,
+        });
       }
 
       if (sortingRes.ok) {
         const sData = await sortingRes.json();
         if (sData?.evaluation) {
-          setSortingRemote(sData.evaluation);
+          setSortingRemote(sData.evaluation as SortingEvaluationWithStats);
         }
-      } else {
-        setSortingRemote(
-          evaluatePioneerSortingHat({
-            uid: activeUid,
-            isAuthenticated: true,
-            isFrozen: isQuarantined,
-            completedModules: mods.length,
-            trustScore: Number(pioneer?.trustScore ?? 0),
-            stakedPi: Number((pioneer as any)?.stakedPi ?? 0),
-            uptimeShield: Number((pioneer as any)?.uptimeShield ?? 0),
-            hasActiveTelemetry: mods.length > 0 || isActivated,
-            isGenesisCohort: String(pioneer?.tier || '')
-              .toUpperCase()
-              .includes('GENESIS'),
-          })
-        );
       }
     } catch (err) {
       console.error('Failed to sync Academy & Sorting state:', err);
+      setError('Could not load your latest Academy progress. Tap Refresh to try again.');
     } finally {
       setIsLoading(false);
     }
-  }, [activeUid, isActivated, isHydrated, isQuarantined, pioneer?.tier, pioneer?.trustScore]);
+  }, [activeUid, isHydrated]);
 
   useEffect(() => {
     syncAcademyAndSorting();
   }, [syncAcademyAndSorting]);
+
+  // Combine real backend completed module keys across /api/academy/progress and /api/sorting-hat
+  const completedModules = useMemo<AcademyModuleKey[]>(() => {
+    return normalizeCompletedModuleList([
+      ...(progressRemote?.completedModules ?? []),
+      ...(sortingRemote?.completedModuleKeys ?? []),
+    ]);
+  }, [progressRemote?.completedModules, sortingRemote?.completedModuleKeys]);
+
+  const { statuses, currentPhaseNumber, completedCount, allCompleted } = useMemo(
+    () => getAcademyStepStatuses(completedModules),
+    [completedModules]
+  );
+
+  // Auto-focus the active step on load or after progress updates unless user tapped a specific step
+  useEffect(() => {
+    if (!hasUserPickedStep) {
+      setSelectedPhaseNum(currentPhaseNumber);
+    }
+  }, [currentPhaseNumber, hasUserPickedStep]);
+
+  const nodeStatusUpper = String(
+    progressRemote?.status || pioneer?.status || ''
+  ).toUpperCase();
+  const isQuarantined =
+    Boolean(progressRemote?.isFrozen) ||
+    sortingRemote?.sortingStatus === 'QUARANTINED' ||
+    nodeStatusUpper === 'FROZEN' ||
+    nodeStatusUpper === 'SUSPENDED' ||
+    nodeStatusUpper === 'QUARANTINED';
+
+  const trustScore = Math.round(
+    Number(
+      sortingRemote?.trustScore ??
+        progressRemote?.trustScore ??
+        (activeUid ? pioneer?.trustScore ?? 0 : 0)
+    )
+  );
+  const stakedPi = Number(
+    sortingRemote?.stakedPi ?? progressRemote?.stakedPi ?? 0
+  );
+  const uptimeShield = Math.round(
+    Number(sortingRemote?.uptimeShield ?? progressRemote?.uptimeShield ?? 0)
+  );
 
   const sortingState: SortingHatResult = useMemo(() => {
     if (sortingRemote) return sortingRemote;
@@ -186,46 +194,106 @@ export default function AcademyPage() {
       uid: activeUid || 'guest_observer',
       isAuthenticated: Boolean(activeUid),
       isFrozen: isQuarantined,
-      completedModules: completedModules.length,
-      trustScore: activeUid ? Number(pioneer?.trustScore ?? 0) : 0,
-      stakedPi: activeUid ? Number((pioneer as any)?.stakedPi ?? 0) : 0,
-      uptimeShield: activeUid ? Number((pioneer as any)?.uptimeShield ?? 0) : 0,
-      hasActiveTelemetry: Boolean(activeUid) && (completedModules.length > 0 || isActivated),
-      isGenesisCohort: String(pioneer?.tier || '')
+      completedModules: completedCount,
+      trustScore,
+      stakedPi,
+      uptimeShield,
+      hasActiveTelemetry: Boolean(activeUid) && completedCount > 0,
+      isGenesisCohort: String(progressRemote?.tier || pioneer?.tier || '')
         .toUpperCase()
         .includes('GENESIS'),
     });
   }, [
     activeUid,
-    completedModules.length,
-    isActivated,
+    completedCount,
     isQuarantined,
     pioneer?.tier,
-    pioneer?.trustScore,
+    progressRemote?.tier,
     sortingRemote,
+    stakedPi,
+    trustScore,
+    uptimeShield,
   ]);
 
-  const handleGenesisUpgrade = async () => {
+  // Synchronized tier level: highest of persisted DB tier and Sorting Hat evaluation
+  const effectiveTierLevel = useMemo(() => {
+    if (!activeUid) return 1 as const;
+    const storedLevel = normalizeTierLevel(
+      progressRemote?.tier || sortingRemote?.storedTier || pioneer?.tier || 1
+    );
+    const evaluatedLevel =
+      sortingState.tierLevel > 0 ? normalizeTierLevel(sortingState.tierLevel) : 1;
+    return (Math.max(storedLevel, evaluatedLevel) as 1 | 2 | 3 | 4 | 5);
+  }, [
+    activeUid,
+    pioneer?.tier,
+    progressRemote?.tier,
+    sortingRemote?.storedTier,
+    sortingState.tierLevel,
+  ]);
+
+  const tierMeta = getLaymanTierMeta(effectiveTierLevel);
+  const roleLabel = getLaymanRoleLabel(sortingState.assignedRole);
+  const chamberLabel = getLaymanChamberLabel(
+    progressRemote?.assignedChamber || sortingRemote?.storedChamber || pioneer?.role
+  );
+  const sortingBadgeLabel = activeUid
+    ? getLaymanSortingStatusLabel(sortingState.sortingStatus)
+    : 'Guest Mode';
+
+  const guidance = useMemo(
+    () =>
+      getLaymanGateGuidance({
+        sortingStatus: sortingState.sortingStatus,
+        completedCount,
+        trustScore,
+        stakedPi,
+        uptimeShield,
+        isAuthenticated: Boolean(activeUid),
+      }),
+    [
+      activeUid,
+      completedCount,
+      sortingState.sortingStatus,
+      stakedPi,
+      trustScore,
+      uptimeShield,
+    ]
+  );
+
+  const activePhase = useMemo(
+    () =>
+      ACADEMY_PHASES.find((phase) => phase.phaseNumber === selectedPhaseNum) ??
+      ACADEMY_PHASES[0],
+    [selectedPhaseNum]
+  );
+  const activeStepStatus = statuses[activePhase.moduleKey];
+  const progressPct = Math.round((completedCount / TOTAL_ACADEMY_PHASES) * 100);
+
+  const handleStep1QuickUpgrade = async () => {
     if (!activeUid) {
-      setError('Sign in first to anchor node progress.');
+      setError('Sign in with Pi first to save your progress.');
       return;
     }
 
     setIsUpgrading(true);
     setError(null);
+    setStatusNotice(null);
 
     try {
       const res = await fetch('/api/academy/genesis-upgrade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid: activeUid }),
+        body: JSON.stringify({ uid: activeUid, moduleId: 'MODULE_01' }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Ledger synchronization failed.');
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || 'Could not save Step 1 completion.');
+      }
 
-      const nextStatus = data.status || data.node?.status || pioneer?.status || 'ACTIVE';
-      const nextTier = data.tier || data.node?.tier || pioneer?.tier || 'CITIZEN';
+      const nextStatus = data.status || pioneer?.status || 'ACTIVE';
+      const nextTier = data.tier || pioneer?.tier || 'NOVICE';
 
       login({
         uid: activeUid,
@@ -234,305 +302,473 @@ export default function AcademyPage() {
         tier: nextTier,
       });
 
-      await syncAcademyAndSorting();
-      setActivePhaseNum(2);
+      await Promise.all([syncSessionFromServer(activeUid), syncAcademyAndSorting()]);
+      setHasUserPickedStep(false);
+      setSelectedPhaseNum(2);
+      setStatusNotice(
+        `Step 1 cleared! Your level is now ${getLaymanTierMeta(nextTier).badgeLabel}.`
+      );
     } catch (err: any) {
       console.error('[MESH-ACADEMY] Upgrade Fault:', err);
-      setError(err.message || 'Critical fault during upgrade sequence.');
+      setError(err?.message || 'Could not complete Step 1 right now.');
     } finally {
       setIsUpgrading(false);
     }
   };
 
-  const statusBadgeStyle =
+  const statusBadgeClass =
     sortingState.sortingStatus === 'QUARANTINED'
       ? 'border-rose-800/70 bg-rose-950/60 text-rose-300'
-      : sortingState.sortingStatus === 'UNSORTED'
+      : !activeUid || sortingState.sortingStatus === 'UNSORTED'
       ? 'border-amber-800/70 bg-amber-950/60 text-amber-300'
       : 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300';
 
+  const activeStepBadgeClass =
+    activeStepStatus === 'COMPLETED'
+      ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
+      : activeStepStatus === 'CURRENT'
+      ? 'border-cyan-800/70 bg-cyan-950/60 text-cyan-300'
+      : 'border-slate-800 bg-slate-950 text-slate-400';
+
   return (
-    <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4">
-      {/* Header */}
+    <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+      {/* Page Title Bar */}
       <header className="border-b border-slate-800 pb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href="/dashboard"
-            aria-label="Return to Staking & Vault"
-            title="Return to Staking & Vault"
-            className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
+            aria-label="Back to Dashboard"
+            title="Back to Dashboard"
+            className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="min-w-0">
-            <h1 className="font-mono text-emerald-300 font-semibold tracking-wider uppercase text-xs sm:text-sm flex items-center gap-1.5 truncate">
-              <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="truncate">MESH ACADEMY</span>
+            <h1 className="text-sm sm:text-base font-semibold text-slate-50 flex items-center gap-1.5 truncate">
+              <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">Pioneer Academy</span>
             </h1>
-            <p className="font-mono text-[10px] text-slate-400 uppercase tracking-wider truncate mt-0.5">
-              Open Curriculum · Genesis 100 Stewards
+            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+              4 steps to unlock member, builder &amp; steward tools
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={syncAcademyAndSorting}
-            disabled={isLoading}
-            aria-label="Sync Progress & Sorting Hat"
-            title="Sync Progress & Sorting Hat"
-            className="shrink-0 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-slate-100 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${
-                isLoading ? 'animate-spin motion-reduce:animate-none' : ''
-              }`}
-            />
-          </button>
-          <span
-            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-1 rounded-md border ${
-              isActivated
-                ? 'border-emerald-800/70 bg-emerald-950/50 text-emerald-300'
-                : 'border-amber-800/70 bg-amber-950/50 text-amber-300'
+        <button
+          type="button"
+          onClick={syncAcademyAndSorting}
+          disabled={isLoading}
+          aria-label="Refresh Academy Progress"
+          title="Refresh Academy Progress"
+          className="shrink-0 whitespace-nowrap min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 disabled:opacity-50 transition-colors duration-150 cursor-pointer text-xs font-mono"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 shrink-0 ${
+              isLoading ? 'animate-spin motion-reduce:animate-none' : ''
             }`}
-          >
-            {activeUid ? pioneer?.tier || 'CITIZEN' : 'GUEST'}
-          </span>
-        </div>
+          />
+          <span className="hidden sm:inline">Refresh</span>
+        </button>
       </header>
 
-      {/* Sorting Hat & Activity Gate Card */}
-      <section className="p-3.5 sm:p-4 rounded-2xl border border-slate-800 bg-slate-900 flex flex-col gap-2.5">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-slate-300 font-semibold flex items-center gap-1.5 min-w-0">
-            <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">Sorting Hat &amp; Role</span>
-          </span>
-          <span
-            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${statusBadgeStyle}`}
-          >
-            {sortingState.sortingStatus}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-slate-50 min-w-0 truncate">
-            {sortingState.tierLabel}
-          </span>
-          <span className="font-mono text-[11px] font-semibold text-cyan-300 shrink-0">
-            {sortingState.assignedRole}
-          </span>
-        </div>
-
-        <p className="text-xs text-slate-300 leading-relaxed">
-          {sortingState.gateReason}
-        </p>
-
-        <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-[11px] text-slate-400 leading-snug">
-          <strong className="text-slate-200 font-medium">Next Step:</strong>{' '}
-          {sortingState.nextStep}
-        </div>
-
-        <div className="pt-2 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 font-mono text-[11px] text-slate-400">
-          <span>Modules Cleared</span>
-          {activeUid ? (
-            <span className="text-slate-100 font-semibold tabular-nums">
-              {isLoading ? 'Syncing…' : `${completedModules.length} / ${PHASES.length} Phases`}
+      {/* 1. Top Status & Progress Header */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-400">
+              Your Current Level
             </span>
-          ) : (
-            <Link
-              href="/scan"
-              className="shrink-0 whitespace-nowrap text-emerald-300 hover:text-emerald-200 underline font-semibold transition-colors duration-150"
-            >
-              Sign In to Track
-            </Link>
-          )}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${tierMeta.badgeClass}`}
+              >
+                {activeUid ? tierMeta.badgeLabel : 'Lvl 1 · Getting Started'}
+              </span>
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${statusBadgeClass}`}
+              >
+                {sortingBadgeLabel}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-300 truncate">
+              Role: <span className="text-slate-100 font-medium">{roleLabel}</span>
+              <span className="text-slate-600"> · </span>
+              <span className="text-cyan-300">{chamberLabel}</span>
+            </p>
+          </div>
+        </div>
+
+        {/* Key Pioneer Stats (tabular-nums) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <span className="block text-[10px] font-mono text-slate-400 truncate">
+              STEPS DONE
+            </span>
+            <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
+              {isLoading && activeUid ? '…' : `${completedCount} / ${TOTAL_ACADEMY_PHASES}`}
+            </span>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <span className="block text-[10px] font-mono text-slate-400 truncate">
+              TRUST SCORE
+            </span>
+            <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
+              {trustScore}
+            </span>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <span className="block text-[10px] font-mono text-slate-400 truncate">
+              NODE UPTIME
+            </span>
+            <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
+              {uptimeShield}%
+            </span>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
+            <span className="block text-[10px] font-mono text-slate-400 truncate">
+              STAKED PI
+            </span>
+            <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
+              {stakedPi} π
+            </span>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-slate-200 truncate">
+              {completedCount} of {TOTAL_ACADEMY_PHASES} Steps Cleared
+            </span>
+            {activeUid ? (
+              <span className="font-mono text-[11px] font-semibold text-emerald-300 tabular-nums shrink-0 whitespace-nowrap">
+                {progressPct}%
+              </span>
+            ) : (
+              <Link
+                href="/scan"
+                className="shrink-0 whitespace-nowrap text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline"
+              >
+                Sign In to Save
+              </Link>
+            )}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Academy steps cleared"
+            aria-valuenow={completedCount}
+            aria-valuemin={0}
+            aria-valuemax={TOTAL_ACADEMY_PHASES}
+            className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden"
+          >
+            <div
+              className="h-full bg-emerald-500 transition-all duration-200 motion-reduce:transition-none"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed pt-0.5">
+            {guidance.nextAction}
+          </p>
         </div>
       </section>
 
-      {/* Pipeline Grid */}
-      <section className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2.5">
-        <div className="flex flex-wrap justify-between items-center gap-2 font-mono text-[11px] text-slate-300 font-semibold uppercase tracking-wider">
-          <span>Curriculum Pipeline</span>
-          <span
-            className={`shrink-0 whitespace-nowrap text-[10px] ${
-              isQuarantined ? 'text-rose-300' : 'text-emerald-300'
-            }`}
-          >
-            {isQuarantined
-              ? 'Node Restricted'
-              : isActivated
-              ? 'Node Active'
-              : 'Open Study Mode'}
+      {/* Feedback Banners */}
+      {statusNotice && (
+        <div className="p-3 rounded-2xl border border-emerald-800/70 bg-emerald-950/40 text-xs text-emerald-200 flex items-start gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{statusNotice}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-3 rounded-2xl border border-rose-800/70 bg-rose-950/40 text-xs text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
+      )}
+
+      {/* 2. 4-Phase Stepper + Active Step Card */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 truncate">
+            4-Step Progress Path
+          </h2>
+          <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-slate-400 tabular-nums">
+            Step {activePhase.phaseNumber} of {TOTAL_ACADEMY_PHASES}
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
-          {PHASES.map((p) => {
-            const isCurrent = activePhaseNum === p.phaseNumber;
+        {/* 4-Phase Stepper Buttons */}
+        <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Academy Steps">
+          {ACADEMY_PHASES.map((phase) => {
+            const stepStatus = statuses[phase.moduleKey];
+            const isSelected = activePhase.phaseNumber === phase.phaseNumber;
+            const isDone = stepStatus === 'COMPLETED';
+            const isCurrent = stepStatus === 'CURRENT';
+
             return (
               <button
-                key={p.phaseNumber}
+                key={phase.moduleKey}
                 type="button"
-                onClick={() => setActivePhaseNum(p.phaseNumber)}
-                aria-pressed={isCurrent}
-                className={`min-h-[44px] min-w-0 py-1.5 px-1 rounded-xl text-center border font-mono transition-colors duration-150 cursor-pointer ${
-                  isCurrent
-                    ? 'bg-emerald-950/70 border-emerald-700/80 text-emerald-200 font-semibold'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => {
+                  setHasUserPickedStep(true);
+                  setSelectedPhaseNum(phase.phaseNumber);
+                }}
+                className={`min-h-[48px] min-w-0 rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
+                  isSelected
+                    ? 'border-emerald-600 bg-emerald-950/60 text-emerald-200 font-semibold'
+                    : isDone
+                    ? 'border-emerald-900/70 bg-slate-950 text-emerald-300 hover:border-emerald-700'
+                    : isCurrent
+                    ? 'border-cyan-800/70 bg-slate-950 text-cyan-200 hover:border-cyan-600'
+                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
                 }`}
               >
-                <span className="block text-[10px]">P{p.phaseNumber}</span>
-                <span className="block text-[9px] truncate">{p.code}</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono shrink-0 whitespace-nowrap">
+                  {isDone ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  ) : stepStatus === 'LOCKED' ? (
+                    <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                  ) : (
+                    <Sparkles className="w-3 h-3 text-cyan-300 shrink-0" />
+                  )}
+                  <span>S{phase.phaseNumber}</span>
+                </span>
+                <span className="text-[10px] truncate max-w-full">
+                  {isDone ? 'Done' : isCurrent ? 'Next' : 'Locked'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Highlighted Active Step Card */}
+        <article className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono font-semibold text-emerald-300 uppercase tracking-wider">
+                {activePhase.shortStepLabel} of {TOTAL_ACADEMY_PHASES}
+              </div>
+              <h3 className="mt-0.5 text-base font-semibold text-slate-50 leading-snug">
+                {activePhase.title}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {activePhase.subtitle}
+              </p>
+            </div>
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-mono font-semibold ${activeStepBadgeClass}`}
+            >
+              {getLaymanStepStatusLabel(activeStepStatus)}
+            </span>
+          </div>
+
+          {/* What to do */}
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {activePhase.taskSummary}
+          </p>
+
+          {/* What this unlocks */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                Unlocks
+              </span>
+              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-cyan-300">
+                Lvl {activePhase.unlocksTierLevel} · {activePhase.unlocksTierLabel}
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 leading-snug">
+              {activePhase.unlocksBenefit}
+            </p>
+          </div>
+
+          {/* Locked Requirement Notice */}
+          {activeStepStatus === 'LOCKED' && (
+            <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 flex items-start gap-2 text-xs text-amber-200">
+              <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span className="min-w-0 leading-snug">
+                {activePhase.lockRequirement}
+              </span>
+            </div>
+          )}
+
+          {/* Primary CTA (single clear primary action) + Optional Compact Practice Tool */}
+          <div className="space-y-2 pt-0.5">
+            {activeStepStatus === 'COMPLETED' ? (
+              <Link
+                href={activePhase.primaryRoute}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Completed — Review Step</span>
+              </Link>
+            ) : activeStepStatus === 'LOCKED' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setHasUserPickedStep(false);
+                  setSelectedPhaseNum(currentPhaseNumber);
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <span>Go to Current Step (Step {currentPhaseNumber})</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            ) : !activeUid ? (
+              <Link
+                href="/scan"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              >
+                <span>Sign In to Start Step</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+            ) : activePhase.phaseNumber === 1 && !isQuarantined ? (
+              <button
+                type="button"
+                onClick={handleStep1QuickUpgrade}
+                disabled={isUpgrading}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                {isUpgrading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                    <span>Saving Progress...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>Complete &amp; Level Up</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <Link
+                href={activePhase.primaryRoute}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              >
+                <span>Start Step</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+            )}
+
+            {/* Compact Practice Tool Link (only where helpful) */}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {activePhase.phaseNumber === 1 && activeStepStatus === 'CURRENT' && activeUid ? (
+                <Link
+                  href={activePhase.primaryRoute}
+                  className="min-h-[44px] flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                >
+                  <span>Full Step Guide</span>
+                </Link>
+              ) : null}
+
+              <Link
+                href={activePhase.practiceRoute}
+                className="min-h-[44px] flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+                <span>Practice Tool · {activePhase.practiceLabel}</span>
+              </Link>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* 3. All 4 Steps Quick List */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
+            All 4 Academy Steps
+          </h2>
+          {allCompleted && (
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-300">
+              All Steps Cleared
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          {ACADEMY_PHASES.map((phase) => {
+            const stepStatus = statuses[phase.moduleKey];
+            const isSelected = activePhase.phaseNumber === phase.phaseNumber;
+            const isDone = stepStatus === 'COMPLETED';
+            const isCurrent = stepStatus === 'CURRENT';
+
+            const badgeClass = isDone
+              ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
+              : isCurrent
+              ? 'border-cyan-800/70 bg-cyan-950/60 text-cyan-300'
+              : 'border-slate-800 bg-slate-950 text-slate-400';
+
+            return (
+              <button
+                key={phase.moduleKey}
+                type="button"
+                onClick={() => {
+                  setHasUserPickedStep(true);
+                  setSelectedPhaseNum(phase.phaseNumber);
+                }}
+                className={`w-full min-h-[56px] rounded-2xl border p-3 text-left flex items-center justify-between gap-2.5 transition-colors duration-150 cursor-pointer ${
+                  isSelected
+                    ? 'border-emerald-700/70 bg-slate-900'
+                    : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 text-xs font-mono font-semibold ${
+                      isDone
+                        ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
+                        : isCurrent
+                        ? 'border-cyan-800/70 bg-cyan-950/60 text-cyan-300'
+                        : 'border-slate-800 bg-slate-950 text-slate-400'
+                    }`}
+                  >
+                    {isDone ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : stepStatus === 'LOCKED' ? (
+                      <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    ) : (
+                      phase.phaseNumber
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-semibold text-slate-100 truncate">
+                      {phase.shortStepLabel}: {phase.title}
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Unlocks {phase.unlocksTierLabel}
+                    </div>
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] font-mono font-semibold ${badgeClass}`}
+                >
+                  {getLaymanStepStatusLabel(stepStatus)}
+                </span>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Error Fault */}
-      {error && (
-        <div className="p-3 bg-rose-950/40 border border-rose-800/70 rounded-2xl text-xs text-rose-200 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-          <span className="min-w-0 break-words font-mono text-[11px]">
-            [MESH FAULT] {error}
-          </span>
-        </div>
-      )}
-
-      {/* Accordion Module Cards */}
-      <div className="space-y-3">
-        {PHASES.map((phase) => {
-          const isSelected = activePhaseNum === phase.phaseNumber;
-
-          return (
-            <article
-              key={phase.phaseNumber}
-              className={`border rounded-2xl overflow-hidden transition-colors duration-150 ${
-                isSelected
-                  ? 'bg-slate-900 border-emerald-700/70'
-                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => setActivePhaseNum(isSelected ? 0 : phase.phaseNumber)}
-                aria-expanded={isSelected}
-                className="w-full min-h-[56px] p-3.5 text-left flex items-center justify-between gap-2.5 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
-                      isActivated
-                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
-                        : 'bg-slate-950 text-amber-300 border-slate-800'
-                    }`}
-                  >
-                    {isActivated ? (
-                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    ) : activeUid ? (
-                      <Unlock className="w-3.5 h-3.5" />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-cyan-400" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-emerald-300 font-semibold uppercase tracking-wider truncate">
-                      Phase 0{phase.phaseNumber} · {phase.code}
-                    </div>
-                    <div className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug truncate">
-                      {phase.title}
-                    </div>
-                  </div>
-                </div>
-
-                <ChevronRight
-                  className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-150 ${
-                    isSelected ? 'rotate-90 text-emerald-400' : ''
-                  }`}
-                />
-              </button>
-
-              {isSelected && (
-                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800 space-y-3">
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    {phase.summary}
-                  </p>
-
-                  {phase.phaseNumber === 1 && activeUid && !isActivated && !isQuarantined && (
-                    <button
-                      type="button"
-                      onClick={handleGenesisUpgrade}
-                      disabled={isUpgrading}
-                      className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-mono text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors duration-150 flex justify-center items-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      {isUpgrading ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
-                          <span>Synchronizing Ledger...</span>
-                        </>
-                      ) : (
-                        <span>Acknowledge &amp; Anchor Node</span>
-                      )}
-                    </button>
-                  )}
-
-                  <div className="space-y-2">
-                    <Link
-                      href={phase.primaryRoute}
-                      className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-950/60 text-emerald-200 border border-emerald-800/70 hover:bg-emerald-900/60 text-center font-mono text-xs font-semibold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-colors duration-150 whitespace-nowrap"
-                    >
-                      <span>Enter Core Module</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                    </Link>
-
-                    {phase.secondaryRoute && (
-                      <Link
-                        href={phase.secondaryRoute}
-                        className="w-full min-h-[42px] py-2 px-3 bg-slate-950 hover:border-slate-700 text-cyan-300 border border-slate-800 text-center font-mono text-[11px] font-semibold uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 transition-colors duration-150 whitespace-nowrap"
-                      >
-                        <Zap className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-                        <span className="truncate">Launch {phase.secondaryLabel}</span>
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-
-      {/* Health & Social Support + Governance Stewardship */}
-      <section className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-1.5">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold flex items-center gap-1.5 text-emerald-300">
-            <HeartHandshake className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            <span>Health &amp; Social Support</span>
-          </span>
-          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
-            Mutual Aid
-          </span>
-        </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Community welfare and operator emergency reserves operate transparently under Republic rules alongside open Academy education.
-        </p>
-      </section>
-
-      <section className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-1.5">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold flex items-center gap-1.5 text-emerald-300">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            <span>Genesis 100 Stewardship</span>
+      {/* 4. Community Support Note */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold flex items-center gap-1.5 text-emerald-300 min-w-0 truncate">
+            <HeartHandshake className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span className="truncate">Community Support &amp; Open Guides</span>
           </span>
           <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
             Open Access
           </span>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Curriculum guides remain open to all Pioneers; Genesis 100 stewards oversee curriculum standards while module attestations and telemetry drive Sorting Hat progression.
+          All learning guides stay free for every Pioneer. Completing steps saves your progress and upgrades your level automatically.
         </p>
       </section>
     </div>

@@ -6,11 +6,17 @@ import {
   evaluatePioneerSortingHat,
   type SortingHatResult,
 } from "@/lib/governance/sortingHat";
+import {
+  TOTAL_ACADEMY_PHASES,
+  type AcademyModuleKey,
+} from "@/lib/governance/academyCurriculum";
 
 export interface SortingHatApiData extends SortingHatResult {
   username?: string;
   trustScore?: number;
   completedModules?: number;
+  completedModuleKeys?: AcademyModuleKey[];
+  totalPhases?: number;
   stakedPi?: number;
   uptimeShield?: number;
   storedTier?: string;
@@ -20,8 +26,8 @@ export interface SortingHatApiData extends SortingHatResult {
 export function useSortingHat(uid?: string | null) {
   const cleanUid = (uid || "").trim();
 
-  const [data, setData] = useState<SortingHatApiData>(() =>
-    evaluatePioneerSortingHat({
+  const [data, setData] = useState<SortingHatApiData>(() => ({
+    ...evaluatePioneerSortingHat({
       uid: cleanUid || "anonymous_visitor",
       isAuthenticated: Boolean(cleanUid),
       isFrozen: false,
@@ -31,15 +37,18 @@ export function useSortingHat(uid?: string | null) {
       uptimeShield: 0,
       hasActiveTelemetry: false,
       isGenesisCohort: false,
-    })
-  );
+    }),
+    completedModules: 0,
+    completedModuleKeys: [],
+    totalPhases: TOTAL_ACADEMY_PHASES,
+  }));
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!cleanUid) {
-      setData(
-        evaluatePioneerSortingHat({
+      setData({
+        ...evaluatePioneerSortingHat({
           uid: "anonymous_visitor",
           isAuthenticated: false,
           isFrozen: false,
@@ -49,8 +58,11 @@ export function useSortingHat(uid?: string | null) {
           uptimeShield: 0,
           hasActiveTelemetry: false,
           isGenesisCohort: false,
-        })
-      );
+        }),
+        completedModules: 0,
+        completedModuleKeys: [],
+        totalPhases: TOTAL_ACADEMY_PHASES,
+      });
       return;
     }
 

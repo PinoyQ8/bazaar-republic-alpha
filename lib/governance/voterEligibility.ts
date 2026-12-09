@@ -1,5 +1,6 @@
 ﻿// Location: lib/governance/voterEligibility.ts
 import type { GovernanceChamber } from "@prisma/client";
+import { normalizeAcademyModuleId } from "@/lib/governance/academyCurriculum";
 
 export interface PioneerGovernanceProfile {
   uid: string;
@@ -175,9 +176,12 @@ export function verifyVoterEligibility(
     };
   }
 
-  const modules = new Set(
-    (node.completedModules || []).map((m) => m.toUpperCase())
-  );
+  const rawModules = node.completedModules || [];
+  const modules = new Set(rawModules.map((m) => String(m || "").trim().toUpperCase()));
+  for (const raw of rawModules) {
+    const canonical = normalizeAcademyModuleId(raw);
+    if (canonical) modules.add(canonical);
+  }
   const hasModule01 = modules.has("MODULE_01") || modules.has("01");
   const hasModule02 = modules.has("MODULE_02") || modules.has("02");
   const hasModule03 = modules.has("MODULE_03") || modules.has("03");

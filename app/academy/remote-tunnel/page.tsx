@@ -6,8 +6,8 @@ import { ShieldCheck, Server, Terminal, Lock, Box, Activity } from "lucide-react
 
 export default function RemoteAccessManual() {
   return (
-    <div className="min-h-screen bg-slate-950 p-6 md:p-12 font-mono text-slate-300">
-      <div className="max-w-4xl mx-auto space-y-12">
+    <div className="w-full min-w-0 bg-slate-950 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono text-slate-300">
+      <div className="w-full space-y-8">
         
         {/* HEADER */}
         <div className="border-b border-blue-900/50 pb-6">

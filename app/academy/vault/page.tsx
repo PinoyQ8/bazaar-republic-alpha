@@ -32,10 +32,8 @@ export default function VaultSector() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-start min-h-screen px-4 pt-8 pb-20 animate-in fade-in duration-700 bg-slate-950">
-      
-      {/* 🛡️ VIEWPORT LOCK: max-w-sm aligns with S23 Ultra */}
-      <div className="w-full max-w-sm mx-auto space-y-6">
+    <div className="flex flex-col w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] bg-slate-950">
+      <div className="w-full space-y-4">
         
         {/* Navigation & Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
@@ -58,34 +56,31 @@ export default function VaultSector() {
             </div>
           </div>
           
-          {/* Uptime Shield Indicator */}
-          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-900 border border-slate-800 rounded">
-            <span className={`w-1.5 h-1.5 rounded-full ${isDecrypting ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`}></span>
-            <span className="text-[9px] font-mono text-slate-400 uppercase">
-              {isDecrypting ? "Locked" : "Synced"}
+          <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-900 border border-slate-800 rounded-md shrink-0 whitespace-nowrap">
+            <span className={`w-1.5 h-1.5 rounded-full ${isDecrypting ? 'bg-amber-400' : 'bg-emerald-500'}`}></span>
+            <span className="text-[10px] font-mono text-slate-300 uppercase">
+              {isDecrypting ? "Loading" : "Synced"}
             </span>
           </div>
         </div>
 
-        {/* 🔐 DECRYPTION OVERLAY */}
         {isDecrypting ? (
-          <div className="flex flex-col items-center justify-center py-20 space-y-4">
-            <div className="relative w-16 h-16 flex items-center justify-center">
-              <div className="absolute inset-0 border-t-2 border-emerald-500 rounded-full animate-spin"></div>
+          <div className="flex flex-col items-center justify-center py-16 space-y-4">
+            <div className="relative w-14 h-14 flex items-center justify-center">
+              <div className="absolute inset-0 border-t-2 border-emerald-500 rounded-full animate-spin motion-reduce:animate-none"></div>
               <svg className="w-6 h-6 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
             </div>
-            <p className="font-mono text-xs text-emerald-500 uppercase tracking-widest animate-pulse">
-              Decrypting Ledger...
+            <p className="font-mono text-xs text-emerald-400 uppercase tracking-wider">
+              Loading Vault...
             </p>
           </div>
         ) : (
-          /* 🗄️ DECRYPTED LEDGER VIEW */
-          <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="space-y-4">
             
             {/* Identity Block */}
-            <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 shadow-[0_0_15px_rgba(16,185,129,0.1)]">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
               <h2 className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mb-1">Node Identity</h2>
               <p className="text-lg font-mono font-bold text-slate-200">
                 {pioneer.username || "UNKNOWN_NODE"}

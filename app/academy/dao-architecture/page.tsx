@@ -20,21 +20,21 @@ export default function DaoArchitectureModule() {
   // 🛡️ PRE-FLIGHT RENDER BLOCK
   if (isHydrated === false) {
     return (
-      <main className="max-w-[384px] mx-auto p-4 min-h-screen bg-zinc-950 flex items-center justify-center font-mono">
-        <p className="text-emerald-500 text-xs animate-pulse tracking-widest uppercase">
-          Decentralizing Data...
+      <div className="w-full p-4 py-12 bg-slate-950 flex items-center justify-center font-mono">
+        <p className="text-emerald-400 text-xs uppercase tracking-wider">
+          Loading community rules...
         </p>
-      </main>
+      </div>
     );
   }
 
-  const currentUsername = pioneer?.username || "PINOYQ8";
+  const currentUsername = pioneer?.username || "Pioneer";
   const currentTier = pioneer?.tier || "CITIZEN";
-  const currentTrustScore = pioneer?.trustScore || 50;
+  const currentTrustScore = pioneer?.trustScore ?? 0;
   const currentStatus = pioneer?.status || "ACTIVE";
 
   return (
-    <main className="max-w-[384px] mx-auto p-4 pb-24 min-h-screen bg-zinc-950 text-zinc-100 font-mono selection:bg-emerald-500/30">
+    <div className="w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] bg-slate-950 text-slate-100 font-mono">
       
       {/* 🛡️ MODULE HEADER */}
       <div className="mb-6 border-b border-zinc-800 pb-4 flex items-center justify-between mt-2">
@@ -51,8 +51,8 @@ export default function DaoArchitectureModule() {
         </div>
       </div>
 
-      {/* 🛡️ LIVE NODE METADATA */}
-      <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-lg mb-6 shadow-[0_0_15px_rgba(0,210,138,0.05)]">
+      {/* LIVE NODE METADATA */}
+      <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl mb-6">
         <h3 className="text-[10px] text-emerald-500/70 uppercase tracking-widest mb-3 flex items-center gap-2">
           <Activity className="w-3 h-3" /> Live Node Metadata
         </h3>
@@ -76,10 +76,10 @@ export default function DaoArchitectureModule() {
         </div>
       </div>
 
-      {/* 🛡️ CONSTITUTIONAL DATA: 5-TIER GOVERNANCE */}
+      {/* 5-TIER GOVERNANCE */}
       <div className="space-y-6">
-        <div className="p-4 bg-zinc-900/50 border border-zinc-800 rounded-lg shadow-[0_0_15px_rgba(0,0,0,0.3)]">
-          <h3 className="text-emerald-300 font-bold text-xs tracking-wider uppercase mb-4 border-b border-zinc-800 pb-2">
+        <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+          <h3 className="text-emerald-300 font-bold text-xs tracking-wider uppercase mb-4 border-b border-slate-800 pb-2">
             Governance Distribution
           </h3>
           <div className="space-y-3">
@@ -89,10 +89,10 @@ export default function DaoArchitectureModule() {
               return (
                 <div 
                   key={idx} 
-                  className={`flex justify-between items-center text-xs p-2.5 rounded border transition-all ${
+                  className={`flex justify-between items-center text-xs p-2.5 rounded-xl border transition-colors ${
                     isSelected 
-                      ? 'bg-emerald-950/40 border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.2)]' 
-                      : 'bg-black/20 border-zinc-800/50 text-zinc-400'
+                      ? 'bg-emerald-950/50 border-emerald-700' 
+                      : 'bg-slate-950 border-slate-800 text-slate-400'
                   }`}
                 >
                   <span className={`font-medium ${isSelected ? 'text-emerald-400 font-bold' : 'text-zinc-400'}`}>
@@ -136,20 +136,22 @@ export default function DaoArchitectureModule() {
         </div>
       </div>
 
-      {/* 🛡️ PIPELINE NAVIGATION */}
+      {/* PIPELINE NAVIGATION */}
       <div className="mt-8 flex flex-col gap-3">
-        <Link href="/alpha-track" className="block w-full">
-          <button className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-zinc-950 text-xs font-bold uppercase tracking-wider rounded transition-all">
-            Proceed to Alpha Track
-          </button>
+        <Link
+          href="/alpha-track"
+          className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
+        >
+          Open Economic Practice
         </Link>
-        <Link href="/academy" className="block w-full">
-          <button className="w-full py-3 bg-zinc-950 border border-zinc-800 hover:border-zinc-700 text-zinc-400 text-xs font-bold uppercase tracking-wider rounded transition-all">
-            Return to Hub
-          </button>
+        <Link
+          href="/academy"
+          className="w-full min-h-[44px] py-3 px-4 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
+        >
+          Back to Academy
         </Link>
       </div>
 
-    </main>
+    </div>
   );
 }

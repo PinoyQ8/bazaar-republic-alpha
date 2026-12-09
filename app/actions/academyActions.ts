@@ -3,6 +3,12 @@
 import { prisma } from "@/lib/prisma";
 import { computeBoostedTrustScore } from "@/lib/mesh/trustBooster";
 import { revalidatePath } from "next/cache";
+import {
+  getModuleStorageAliases,
+  normalizeAcademyModuleId,
+  normalizeCompletedModuleList,
+  resolveUpgradedTierForProgress,
+} from "@/lib/governance/academyCurriculum";
 
 export interface SignatureResponse {
   success: boolean;
@@ -10,6 +16,9 @@ export interface SignatureResponse {
   signatureHash?: string;
   yieldAwarded?: number;
   newTrustScore?: number;
+  newTier?: string;
+  moduleKey?: string;
+  completedModules?: string[];
   timestamp: number;
 }
 
@@ -17,6 +26,8 @@ function revalidateAcademyPaths() {
   revalidatePath("/academy");
   revalidatePath("/academy/module-01");
   revalidatePath("/academy/module-02");
+  revalidatePath("/academy/module-03");
+  revalidatePath("/academy/module-04");
   revalidatePath("/dashboard");
 }
 
@@ -49,6 +60,11 @@ export async function commitModuleSignature(
       };
     }
 
+    const canonicalModuleKey =
+      normalizeAcademyModuleId(moduleId) ||
+      moduleId.trim().toUpperCase().replace(/[\s-]+/g, "_");
+    const moduleAliases = getModuleStorageAliases(canonicalModuleKey);
+
     const quorumCount = await prisma.pioneerNode.count({
       where: {
         status: "ACTIVE",
@@ -67,7 +83,11 @@ export async function commitModuleSignature(
 
     const node = await prisma.pioneerNode.findFirst({
       where: {
-        OR: [{ uid: pioneerId }, { username: pioneerId }],
+        OR: [
+          { uid: pioneerId },
+          { username: pioneerId },
+          { walletAddress: pioneerId },
+        ],
       },
     });
 
@@ -90,18 +110,41 @@ export async function commitModuleSignature(
     const canonicalUid = node.uid;
     const db = prisma as any;
 
-    const existingRecord = await db.academyLog.findFirst({
+    const candidateIds = Array.from(
+      new Set(
+        [pioneerId, canonicalUid, node.username, node.walletAddress].filter(
+          (v): v is string => typeof v === "string" && v.trim().length > 0
+        )
+      )
+    );
+
+    const existingLogs = await db.academyLog.findMany({
       where: {
-        pioneerUid: canonicalUid,
-        moduleKey: moduleId,
+        pioneerUid: { in: candidateIds },
         status: "COMPLETED",
+      },
+      select: {
+        moduleKey: true,
+        status: true,
       },
     });
 
+    const existingRecord = (existingLogs || []).find(
+      (row: any) =>
+        moduleAliases.includes(String(row?.moduleKey || "")) ||
+        normalizeAcademyModuleId(row?.moduleKey) === canonicalModuleKey
+    );
+
     if (existingRecord) {
+      const completedModules = normalizeCompletedModuleList(
+        (existingLogs || []).map((row: any) => row?.moduleKey)
+      );
       return {
         success: false,
         message: "MODULE_ALREADY_SIGNED_AND_CLAIMED",
+        moduleKey: canonicalModuleKey,
+        newTier: String(node.tier || "CITIZEN"),
+        completedModules,
         timestamp: serverTimestamp,
       };
     }
@@ -115,6 +158,21 @@ export async function commitModuleSignature(
       ceiling: 100,
     });
 
+    const completedModules = normalizeCompletedModuleList([
+      ...(existingLogs || []).map((row: any) => row?.moduleKey),
+      canonicalModuleKey,
+    ]);
+
+    const tierEval = resolveUpgradedTierForProgress({
+      currentTier: node.tier,
+      completedModules,
+      trustScore: newTrustScore,
+      stakedPi: Number(node.stakedPi ?? 0),
+      isGenesisCohort:
+        String(node.tier || "").toUpperCase().includes("GENESIS") ||
+        String(node.assignedChamber || "").toUpperCase() === "GENESIS",
+    });
+
     const signatureHash = `MESH-SECURE-SIG-${canonicalUid
       .substring(0, 4)
       .toUpperCase()}-${serverTimestamp}`;
@@ -123,22 +181,26 @@ export async function commitModuleSignature(
       db.academyLog.create({
         data: {
           pioneerUid: canonicalUid,
-          moduleKey: moduleId,
+          moduleKey: canonicalModuleKey,
           status: "COMPLETED",
         },
       }),
       prisma.pioneerNode.update({
         where: { id: node.id },
         data: {
+          status: "ACTIVE",
           trustScore: newTrustScore,
           mbzrBalance: { increment: MODULE_YIELD },
+          ...(tierEval.upgraded && tierEval.nextTier
+            ? { tier: tierEval.nextTier as any }
+            : {}),
           lastActivityTimestamp: new Date(serverTimestamp),
         },
       }),
     ]);
 
     console.log(
-      `[MESH-ACADEMY] Module ${moduleId} signed for ${
+      `[MESH-ACADEMY] Module ${canonicalModuleKey} signed for ${
         node.username || canonicalUid
       } (${signatureHash}).`
     );
@@ -151,6 +213,9 @@ export async function commitModuleSignature(
       signatureHash,
       yieldAwarded: MODULE_YIELD,
       newTrustScore: updatedNode.trustScore,
+      newTier: String(updatedNode.tier || node.tier),
+      moduleKey: canonicalModuleKey,
+      completedModules,
       timestamp: serverTimestamp,
     };
   } catch (error: any) {

@@ -74,66 +74,56 @@ function SecurityTrainingContent() {
   };
 
   return (
-    <div className="p-4 md:p-8 max-w-4xl mx-auto min-h-screen">
+    <div className="w-full min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] space-y-6">
       
-      {/* 🛡️ NAVIGATION & PROGRESS */}
-      <div className="flex justify-between items-center mb-8">
-        <Link href="/academy" className="text-xs font-mono text-slate-500 hover:text-blue-400 transition-colors uppercase tracking-widest">
+      {/* NAVIGATION & PROGRESS */}
+      <div className="flex justify-between items-center gap-2">
+        <Link
+          href="/academy"
+          className="min-h-[44px] px-3 rounded-xl border border-slate-800 bg-slate-900 inline-flex items-center text-xs font-mono text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors shrink-0 whitespace-nowrap"
+        >
           &larr; Back to Academy
         </Link>
         <div className="text-right">
-          <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Progress</p>
+          <p className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Progress</p>
           <div className="flex gap-1 mt-1">
             {trainingData.map((_, idx) => (
-              <div key={idx} className={`h-1 w-8 rounded-full ${idx <= currentModule ? 'bg-blue-600' : 'bg-slate-800'}`} />
+              <div key={idx} className={`h-1.5 w-7 rounded-full ${idx <= currentModule ? 'bg-emerald-500' : 'bg-slate-800'}`} />
             ))}
           </div>
         </div>
       </div>
 
-      {/* 🛡️ THE TRAINING TERMINAL */}
-      <main className="relative group">
-        <div className="absolute -inset-0.5 bg-linear-to-r from-blue-600 to-indigo-600 rounded-2xl blur-xs opacity-20 group-hover:opacity-40 transition-opacity"></div>
-        <div className="relative bg-slate-950 border border-slate-800 rounded-2xl p-8 shadow-2xl">
-          
-          <div className="flex items-center gap-3 mb-6">
-            <span className="px-2 py-1 rounded-sm bg-blue-900/30 text-blue-500 font-mono text-[10px] border border-blue-900/50">
-              {trainingData[currentModule].id}
-            </span>
-            <h1 className="text-2xl font-bold text-white uppercase tracking-tight">
-              {trainingData[currentModule].title}
-            </h1>
-          </div>
-
-          <p className="text-slate-300 text-lg font-light leading-relaxed mb-10">
-            {trainingData[currentModule].content}
-          </p>
-
-          <div className="border-t border-slate-900 pt-8 mt-8">
-            <h3 className="text-xs font-mono text-slate-500 uppercase tracking-widest mb-4">LOGIC CHECK: {trainingData[currentModule].task}</h3>
-            
-            <div className="space-y-3">
-              <button 
-                onClick={nextModule}
-                className="w-full text-left p-4 rounded-xl border border-slate-800 bg-slate-900/50 hover:bg-blue-900/10 hover:border-blue-700/50 text-slate-400 hover:text-blue-300 transition-all group/btn"
-              >
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-mono uppercase tracking-widest">Acknowledge & Sync</span>
-                  <span className="opacity-0 group-hover/btn:opacity-100 transition-opacity text-blue-500">→</span>
-                </div>
-              </button>
-            </div>
-          </div>
+      {/* THE TRAINING TERMINAL */}
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md bg-cyan-950/60 text-cyan-300 font-mono text-[10px] border border-cyan-800/70">
+            {trainingData[currentModule].id}
+          </span>
+          <h1 className="text-base font-semibold text-slate-50 truncate">
+            {trainingData[currentModule].title}
+          </h1>
         </div>
-      </main>
 
-      {/* 🛡️ SECURITY FOOTER */}
-      <footer className="mt-8 text-center">
-        <p className="text-[10px] font-mono text-slate-600 uppercase tracking-widest">
-          Secured by MESH Protocol v23 Alpha Node
+        <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
+          {trainingData[currentModule].content}
         </p>
-      </footer>
 
+        <div className="border-t border-slate-800 pt-4 space-y-3">
+          <h3 className="text-xs font-mono text-slate-400">
+            Check: {trainingData[currentModule].task}
+          </h3>
+
+          <button
+            type="button"
+            onClick={nextModule}
+            className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-between transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <span>{currentModule < trainingData.length - 1 ? "Confirm & Next" : "Finish Safety Check"}</span>
+            <span>&rarr;</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }
