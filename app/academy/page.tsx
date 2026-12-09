@@ -246,29 +246,31 @@ export default function AcademyPage() {
 
   const statusBadgeStyle =
     sortingState.sortingStatus === 'QUARANTINED'
-      ? 'border-rose-800/70 bg-rose-950/50 text-rose-300'
+      ? 'border-rose-800/70 bg-rose-950/60 text-rose-300'
       : sortingState.sortingStatus === 'UNSORTED'
-      ? 'border-amber-800/70 bg-amber-950/50 text-amber-300'
-      : 'border-emerald-800/70 bg-emerald-950/50 text-emerald-300';
+      ? 'border-amber-800/70 bg-amber-950/60 text-amber-300'
+      : 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300';
 
   return (
-    <main className="w-full max-w-[384px] mx-auto p-3 sm:p-4 pb-24 min-h-screen bg-slate-950 text-slate-100 font-mono selection:bg-emerald-500/30 flex flex-col gap-4">
-      {/* HEADER */}
-      <header className="border-b border-slate-800 pb-3 mt-1 flex items-center justify-between gap-2">
+    <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4">
+      {/* Header */}
+      <header className="border-b border-slate-800 pb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Link
             href="/dashboard"
-            className="p-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-cyan-400 rounded-lg transition-colors shrink-0"
+            aria-label="Return to Staking & Vault"
             title="Return to Staking & Vault"
+            className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="min-w-0">
-            <h1 className="text-emerald-400 font-bold tracking-wider uppercase text-xs sm:text-sm flex items-center gap-1.5 truncate">
-              <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" /> MESH ACADEMY
+            <h1 className="font-mono text-emerald-300 font-semibold tracking-wider uppercase text-xs sm:text-sm flex items-center gap-1.5 truncate">
+              <GraduationCap className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="truncate">MESH ACADEMY</span>
             </h1>
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider truncate">
-              Open Curriculum • Genesis 100 Stewards
+            <p className="font-mono text-[10px] text-slate-400 uppercase tracking-wider truncate mt-0.5">
+              Open Curriculum · Genesis 100 Stewards
             </p>
           </div>
         </div>
@@ -278,71 +280,86 @@ export default function AcademyPage() {
             type="button"
             onClick={syncAcademyAndSorting}
             disabled={isLoading}
-            className="p-1.5 rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 disabled:opacity-50"
+            aria-label="Sync Progress & Sorting Hat"
             title="Sync Progress & Sorting Hat"
+            className="shrink-0 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-slate-100 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-          <div className="text-right">
-            <span className="block text-[9px] text-slate-500 uppercase">TIER</span>
-            <span
-              className={`text-[10px] font-bold ${
-                isActivated ? 'text-emerald-400' : 'text-amber-400'
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                isLoading ? 'animate-spin motion-reduce:animate-none' : ''
               }`}
-            >
-              [{activeUid ? pioneer?.tier || 'CITIZEN' : 'GUEST'}]
-            </span>
-          </div>
+            />
+          </button>
+          <span
+            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-1 rounded-md border ${
+              isActivated
+                ? 'border-emerald-800/70 bg-emerald-950/50 text-emerald-300'
+                : 'border-amber-800/70 bg-amber-950/50 text-amber-300'
+            }`}
+          >
+            {activeUid ? pioneer?.tier || 'CITIZEN' : 'GUEST'}
+          </span>
         </div>
       </header>
 
-      {/* SORTING HAT & ACTIVITY GATE CARD */}
-      <section className="p-3.5 rounded-xl border border-slate-800 bg-slate-900/70 flex flex-col gap-2.5 shadow-lg">
-        <div className="flex justify-between items-center gap-2">
-          <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
-            <Award className="w-3.5 h-3.5 text-amber-400" /> Sorting Hat & Role
+      {/* Sorting Hat & Activity Gate Card */}
+      <section className="p-3.5 sm:p-4 rounded-2xl border border-slate-800 bg-slate-900 flex flex-col gap-2.5">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-slate-300 font-semibold flex items-center gap-1.5 min-w-0">
+            <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">Sorting Hat &amp; Role</span>
           </span>
           <span
-            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${statusBadgeStyle}`}
+            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${statusBadgeStyle}`}
           >
             {sortingState.sortingStatus}
           </span>
         </div>
 
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-bold text-white">{sortingState.tierLabel}</span>
-          <span className="text-[11px] font-semibold text-cyan-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-50 min-w-0 truncate">
+            {sortingState.tierLabel}
+          </span>
+          <span className="font-mono text-[11px] font-semibold text-cyan-300 shrink-0">
             {sortingState.assignedRole}
           </span>
         </div>
 
-        <p className="text-[11px] text-slate-300 leading-relaxed">
+        <p className="text-xs text-slate-300 leading-relaxed">
           {sortingState.gateReason}
         </p>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2 text-[10px] text-slate-400">
-          <strong className="text-slate-200">Next Step:</strong> {sortingState.nextStep}
+        <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-[11px] text-slate-400 leading-snug">
+          <strong className="text-slate-200 font-medium">Next Step:</strong>{' '}
+          {sortingState.nextStep}
         </div>
 
-        <div className="pt-2 border-t border-slate-800/80 flex justify-between items-center text-[10px] text-slate-400">
-          <span>Modules Cleared:</span>
+        <div className="pt-2 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 font-mono text-[11px] text-slate-400">
+          <span>Modules Cleared</span>
           {activeUid ? (
-            <span className="text-white font-bold">
+            <span className="text-slate-100 font-semibold tabular-nums">
               {isLoading ? 'Syncing…' : `${completedModules.length} / ${PHASES.length} Phases`}
             </span>
           ) : (
-            <Link href="/scan" className="text-emerald-400 underline font-bold">
+            <Link
+              href="/scan"
+              className="shrink-0 whitespace-nowrap text-emerald-300 hover:text-emerald-200 underline font-semibold transition-colors duration-150"
+            >
               Sign In to Track
             </Link>
           )}
         </div>
       </section>
 
-      {/* PIPELINE GRID */}
-      <div className="bg-slate-900/50 border border-slate-800 p-3 rounded-2xl space-y-2">
-        <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+      {/* Pipeline Grid */}
+      <section className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl space-y-2.5">
+        <div className="flex flex-wrap justify-between items-center gap-2 font-mono text-[11px] text-slate-300 font-semibold uppercase tracking-wider">
           <span>Curriculum Pipeline</span>
-          <span className={isQuarantined ? 'text-rose-400' : 'text-emerald-400'}>
+          <span
+            className={`shrink-0 whitespace-nowrap text-[10px] ${
+              isQuarantined ? 'text-rose-300' : 'text-emerald-300'
+            }`}
+          >
             {isQuarantined
               ? 'Node Restricted'
               : isActivated
@@ -351,7 +368,7 @@ export default function AcademyPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 pt-1">
+        <div className="grid grid-cols-4 gap-1.5">
           {PHASES.map((p) => {
             const isCurrent = activePhaseNum === p.phaseNumber;
             return (
@@ -359,53 +376,57 @@ export default function AcademyPage() {
                 key={p.phaseNumber}
                 type="button"
                 onClick={() => setActivePhaseNum(p.phaseNumber)}
-                className={`py-1.5 px-1 rounded-lg text-center border transition-all ${
+                aria-pressed={isCurrent}
+                className={`min-h-[44px] min-w-0 py-1.5 px-1 rounded-xl text-center border font-mono transition-colors duration-150 cursor-pointer ${
                   isCurrent
-                    ? 'bg-emerald-950 border-emerald-500 text-emerald-300 font-bold'
-                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                    ? 'bg-emerald-950/70 border-emerald-700/80 text-emerald-200 font-semibold'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                 }`}
               >
-                <span className="block text-[9px]">P{p.phaseNumber}</span>
-                <span className="block text-[8px] truncate">{p.code}</span>
+                <span className="block text-[10px]">P{p.phaseNumber}</span>
+                <span className="block text-[9px] truncate">{p.code}</span>
               </button>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* ERROR FAULT */}
+      {/* Error Fault */}
       {error && (
-        <div className="p-2.5 bg-rose-950/40 border border-rose-800/80 rounded-xl text-[10px] text-rose-300 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-          <span>[MESH FAULT] {error}</span>
+        <div className="p-3 bg-rose-950/40 border border-rose-800/70 rounded-2xl text-xs text-rose-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words font-mono text-[11px]">
+            [MESH FAULT] {error}
+          </span>
         </div>
       )}
 
-      {/* ACCORDION MODULE CARDS */}
+      {/* Accordion Module Cards */}
       <div className="space-y-3">
         {PHASES.map((phase) => {
           const isSelected = activePhaseNum === phase.phaseNumber;
 
           return (
-            <div
+            <article
               key={phase.phaseNumber}
-              className={`border rounded-xl transition-all overflow-hidden ${
+              className={`border rounded-2xl overflow-hidden transition-colors duration-150 ${
                 isSelected
-                  ? 'bg-slate-900/80 border-emerald-500/60 ring-1 ring-emerald-500/20 shadow-lg'
-                  : 'bg-slate-900/40 border-slate-800 hover:border-slate-700'
+                  ? 'bg-slate-900 border-emerald-700/70'
+                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
               }`}
             >
               <button
                 type="button"
                 onClick={() => setActivePhaseNum(isSelected ? 0 : phase.phaseNumber)}
-                className="w-full p-3 text-left flex items-center justify-between gap-2"
+                aria-expanded={isSelected}
+                className="w-full min-h-[56px] p-3.5 text-left flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
                       isActivated
-                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                        : 'bg-slate-950 text-amber-400 border border-slate-800'
+                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
+                        : 'bg-slate-950 text-amber-300 border-slate-800'
                     }`}
                   >
                     {isActivated ? (
@@ -417,26 +438,26 @@ export default function AcademyPage() {
                     )}
                   </div>
 
-                  <div>
-                    <div className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider">
-                      Phase 0{phase.phaseNumber} • {phase.code}
+                  <div className="min-w-0">
+                    <div className="font-mono text-[10px] text-emerald-300 font-semibold uppercase tracking-wider truncate">
+                      Phase 0{phase.phaseNumber} · {phase.code}
                     </div>
-                    <div className="text-xs font-bold text-slate-100 leading-tight">
+                    <div className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug truncate">
                       {phase.title}
                     </div>
                   </div>
                 </div>
 
                 <ChevronRight
-                  className={`w-4 h-4 text-slate-500 transition-transform ${
+                  className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-150 ${
                     isSelected ? 'rotate-90 text-emerald-400' : ''
                   }`}
                 />
               </button>
 
               {isSelected && (
-                <div className="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2.5">
-                  <p className="text-[10px] text-slate-400 leading-relaxed">
+                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800 space-y-3">
+                  <p className="text-xs text-slate-300 leading-relaxed">
                     {phase.summary}
                   </p>
 
@@ -445,66 +466,75 @@ export default function AcademyPage() {
                       type="button"
                       onClick={handleGenesisUpgrade}
                       disabled={isUpgrading}
-                      className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-[10px] font-bold uppercase tracking-wider rounded transition-colors flex justify-center items-center gap-2 shadow-lg"
+                      className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-mono text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors duration-150 flex justify-center items-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       {isUpgrading ? (
                         <>
-                          <Loader2 className="w-3 h-3 animate-spin" /> SYNCHRONIZING LEDGER...
+                          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                          <span>Synchronizing Ledger...</span>
                         </>
                       ) : (
-                        'ACKNOWLEDGE & ANCHOR NODE'
+                        <span>Acknowledge &amp; Anchor Node</span>
                       )}
                     </button>
                   )}
 
-                  <div className="space-y-1.5 pt-1">
+                  <div className="space-y-2">
                     <Link
                       href={phase.primaryRoute}
-                      className="w-full py-2.5 bg-emerald-950/50 text-emerald-400 border border-emerald-800 hover:bg-emerald-900/60 text-center text-[10px] font-bold uppercase tracking-wider rounded flex items-center justify-center gap-2 transition-colors"
+                      className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-950/60 text-emerald-200 border border-emerald-800/70 hover:bg-emerald-900/60 text-center font-mono text-xs font-semibold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-colors duration-150 whitespace-nowrap"
                     >
-                      Enter Core Module <ArrowRight className="w-3 h-3" />
+                      <span>Enter Core Module</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                     </Link>
 
                     {phase.secondaryRoute && (
                       <Link
                         href={phase.secondaryRoute}
-                        className="w-full py-2 bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-slate-700/80 text-center text-[9px] font-bold uppercase tracking-wider rounded flex items-center justify-center gap-1.5 transition-colors"
+                        className="w-full min-h-[42px] py-2 px-3 bg-slate-950 hover:border-slate-700 text-cyan-300 border border-slate-800 text-center font-mono text-[11px] font-semibold uppercase tracking-wider rounded-xl flex items-center justify-center gap-1.5 transition-colors duration-150 whitespace-nowrap"
                       >
-                        <Zap className="w-3 h-3 text-cyan-400" /> Launch {phase.secondaryLabel}
+                        <Zap className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+                        <span className="truncate">Launch {phase.secondaryLabel}</span>
                       </Link>
                     )}
                   </div>
                 </div>
               )}
-            </div>
+            </article>
           );
         })}
       </div>
 
-      {/* HEALTH & SOCIAL SUPPORT + GOVERNANCE STEWARDSHIP */}
-      <div className="p-3 bg-slate-900/40 border border-slate-800/80 rounded-xl space-y-1 text-[10px]">
-        <div className="flex justify-between items-center text-slate-300">
-          <span className="font-bold flex items-center gap-1 text-emerald-400">
-            <HeartHandshake className="w-3 h-3" /> Health & Social Support
+      {/* Health & Social Support + Governance Stewardship */}
+      <section className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-1.5">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <span className="font-mono text-[11px] font-semibold flex items-center gap-1.5 text-emerald-300">
+            <HeartHandshake className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+            <span>Health &amp; Social Support</span>
           </span>
-          <span className="text-slate-500">Mutual Aid</span>
+          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+            Mutual Aid
+          </span>
         </div>
-        <p className="text-slate-400 leading-relaxed">
+        <p className="text-xs text-slate-400 leading-relaxed">
           Community welfare and operator emergency reserves operate transparently under Republic rules alongside open Academy education.
         </p>
-      </div>
+      </section>
 
-      <div className="p-3 bg-slate-900/40 border border-slate-800/80 rounded-xl space-y-1 text-[10px]">
-        <div className="flex justify-between items-center text-slate-400">
-          <span className="font-bold flex items-center gap-1 text-emerald-400">
-            <Sparkles className="w-3 h-3" /> Genesis 100 Stewardship
+      <section className="p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-1.5">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <span className="font-mono text-[11px] font-semibold flex items-center gap-1.5 text-emerald-300">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+            <span>Genesis 100 Stewardship</span>
           </span>
-          <span className="text-slate-500">Open Access</span>
+          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+            Open Access
+          </span>
         </div>
-        <p className="text-slate-500 leading-relaxed">
+        <p className="text-xs text-slate-400 leading-relaxed">
           Curriculum guides remain open to all Pioneers; Genesis 100 stewards oversee curriculum standards while module attestations and telemetry drive Sorting Hat progression.
         </p>
-      </div>
-    </main>
+      </section>
+    </div>
   );
 }

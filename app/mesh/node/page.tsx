@@ -161,237 +161,269 @@ export default function MeshNodePage() {
       : 92.4;
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 p-3 sm:p-6 font-sans pb-28">
-      <div className="w-full max-w-[384px] mx-auto space-y-4">
-        <div className="flex items-center justify-between pt-2">
-          <Link
-            href="/mesh"
-            className="p-2 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-400 hover:text-white transition flex items-center gap-1.5 text-xs font-mono"
-          >
-            <ArrowLeft size={16} /> Hub
-          </Link>
+    <div className="w-full min-w-0 space-y-4 text-slate-100">
+      <header className="flex items-center justify-between gap-2 pt-0.5">
+        <Link
+          href="/mesh"
+          className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
+        >
+          <ArrowLeft size={15} className="shrink-0" />
+          <span>Hub</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => heartbeat.triggerPulse()}
+          disabled={heartbeat.isPulsing}
+          className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-cyan-300 hover:text-cyan-200 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono disabled:opacity-50 cursor-pointer"
+          title="Send Heartbeat Pulse Now"
+        >
+          <RefreshCw
+            size={14}
+            className={`shrink-0 ${
+              heartbeat.isPulsing ? 'animate-spin motion-reduce:animate-none' : ''
+            }`}
+          />
+          <span>{heartbeat.isPulsing ? 'Pulsing' : 'Pulse'}</span>
+        </button>
+      </header>
+
+      {heartbeat.warning && (
+        <div className="p-3 rounded-2xl bg-amber-950/40 border border-amber-800/70 text-amber-200 font-mono text-xs flex items-start gap-2">
+          <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{heartbeat.warning}</span>
+        </div>
+      )}
+
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3.5">
+        <div className="flex justify-between items-start gap-2.5">
+          <div className="min-w-0 space-y-0.5">
+            <h1 className="text-base font-semibold text-slate-50 flex items-center gap-2 tracking-tight">
+              <Cpu size={17} className="text-emerald-400 shrink-0" />
+              <span className="truncate">DePIN Node Operator</span>
+            </h1>
+            <p className="text-xs text-cyan-300 font-mono truncate">
+              {friendlyLabel}
+            </p>
+            <p className="text-[11px] text-slate-400 font-mono break-all">
+              Session: <span className="text-slate-200">{activeUid}</span>
+            </p>
+            <p className="text-[10px] text-slate-500 font-mono truncate">
+              Last Pulse:{' '}
+              {heartbeat.lastHeartbeatAt
+                ? new Date(heartbeat.lastHeartbeatAt).toLocaleTimeString()
+                : 'Awaiting initial ping'}
+            </p>
+          </div>
 
           <button
             type="button"
-            onClick={() => heartbeat.triggerPulse()}
-            disabled={heartbeat.isPulsing}
-            className="p-2 bg-neutral-900 border border-neutral-800 rounded-xl text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1.5 text-xs font-mono disabled:opacity-50"
-            title="Send Heartbeat Pulse Now"
+            onClick={handleToggleNode}
+            disabled={isTogglingPower}
+            aria-label={isOnline ? 'Turn Node Offline' : 'Turn Node Online'}
+            className={`shrink-0 min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-colors duration-150 flex items-center justify-center cursor-pointer ${
+              isOnline
+                ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/60'
+                : 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
+            }`}
           >
-            <RefreshCw size={14} className={heartbeat.isPulsing ? 'animate-spin' : ''} />
-            <span>{heartbeat.isPulsing ? 'Pulsing' : 'Pulse'}</span>
+            {isTogglingPower ? (
+              <RefreshCw size={18} className="animate-spin motion-reduce:animate-none" />
+            ) : (
+              <Power size={18} />
+            )}
           </button>
         </div>
 
-        {heartbeat.warning && (
-          <div className="p-3 rounded-2xl bg-amber-950/50 border border-amber-800/70 text-amber-200 font-mono text-[11px] flex items-start gap-2">
-            <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
-            <span>{heartbeat.warning}</span>
-          </div>
-        )}
-
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
-          <div className="flex justify-between items-center gap-2">
-            <div className="min-w-0">
-              <h1 className="text-base font-bold text-white flex items-center gap-2">
-                <Cpu size={18} className="text-emerald-400 shrink-0" /> DePIN Node Operator
-              </h1>
-              <p className="text-[11px] text-cyan-300 font-mono mt-0.5 truncate">
-                {friendlyLabel}
-              </p>
-              <p className="text-[10px] text-neutral-400 font-mono truncate">
-                Session: <span className="text-neutral-200">{activeUid}</span>
-              </p>
-              <p className="text-[10px] text-neutral-500 font-mono truncate">
-                Last Pulse:{' '}
-                {heartbeat.lastHeartbeatAt
-                  ? new Date(heartbeat.lastHeartbeatAt).toLocaleTimeString()
-                  : 'Awaiting initial ping'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleToggleNode}
-              disabled={isTogglingPower}
-              aria-label={isOnline ? 'Turn Node Offline' : 'Turn Node Online'}
-              className={`p-3 rounded-2xl border transition-all flex items-center justify-center shrink-0 ${
-                isOnline
-                  ? 'bg-emerald-950/80 border-emerald-700 text-emerald-400 shadow-lg shadow-emerald-950/50'
-                  : 'bg-rose-950/80 border-rose-800 text-rose-400'
+        <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2.5 p-3 bg-slate-950 rounded-xl border border-slate-800 font-mono text-xs tabular-nums">
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-400 uppercase block truncate">
+              Node State
+            </span>
+            <span
+              className={`font-semibold text-xs flex items-center gap-1.5 mt-0.5 truncate ${
+                isOnline ? 'text-emerald-300' : 'text-rose-300'
               }`}
             >
-              {isTogglingPower ? (
-                <RefreshCw size={20} className="animate-spin" />
-              ) : (
-                <Power size={20} />
-              )}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 p-3 bg-neutral-950 rounded-2xl border border-neutral-800 font-mono text-xs">
-            <div>
-              <span className="text-[9px] text-neutral-500 uppercase block">Node State</span>
               <span
-                className={`font-bold text-xs flex items-center gap-1 ${
-                  isOnline ? 'text-emerald-400' : 'text-rose-400'
+                aria-hidden="true"
+                className={`w-2 h-2 shrink-0 rounded-full ${
+                  isOnline ? 'bg-emerald-400' : 'bg-rose-400'
                 }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
-                  }`}
-                />
+              />
+              <span className="truncate">
                 {heartbeat.nodeStatus !== 'STANDBY'
                   ? heartbeat.nodeStatus
                   : isOnline
                   ? 'ONLINE'
                   : 'OFFLINE'}
               </span>
-            </div>
-            <div>
-              <span className="text-[9px] text-neutral-500 uppercase block">P2P Latency</span>
-              <span className="font-bold text-cyan-400 text-xs flex items-center gap-1">
-                <Wifi size={12} /> {isOnline ? `${p2pLatency}ms` : '--'}
-              </span>
-            </div>
-            <div>
-              <span className="text-[9px] text-neutral-500 uppercase block">Uptime Shield</span>
-              <span className="font-bold text-amber-400 text-xs flex items-center gap-1">
-                <ShieldCheck size={12} /> {effectiveShield.toFixed(1)}%
-              </span>
-            </div>
+            </span>
+          </div>
+
+          <div className="min-w-0">
+            <span className="text-[10px] text-slate-400 uppercase block truncate">
+              P2P Latency
+            </span>
+            <span className="font-semibold text-cyan-300 text-xs flex items-center gap-1 mt-0.5 truncate">
+              <Wifi size={12} className="shrink-0" />
+              <span>{isOnline ? `${p2pLatency}ms` : '--'}</span>
+            </span>
+          </div>
+
+          <div className="min-w-0 col-span-2 min-[380px]:col-span-1">
+            <span className="text-[10px] text-slate-400 uppercase block truncate">
+              Uptime Shield
+            </span>
+            <span className="font-semibold text-amber-300 text-xs flex items-center gap-1 mt-0.5 truncate">
+              <ShieldCheck size={12} className="shrink-0" />
+              <span>{effectiveShield.toFixed(1)}%</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
+          <span className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+            <Coins size={15} className="text-amber-400 shrink-0" />
+            <span className="truncate">PoCS Yield &amp; Staking</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-mono text-slate-400 tabular-nums">
+            Trust: {heartbeat.trustScore}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+            <span className="text-[10px] font-mono text-slate-400 uppercase block truncate">
+              Staked Collateral
+            </span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-cyan-300 flex items-center gap-1 truncate">
+              <Lock size={12} className="shrink-0" />
+              <span className="truncate">{stakedCollateral.toLocaleString()} mBZR</span>
+            </span>
+            <span className="text-[10px] font-mono text-emerald-300 block truncate">
+              Adjudicator Active
+            </span>
+          </div>
+
+          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+            <span className="text-[10px] font-mono text-slate-400 uppercase block truncate">
+              Unclaimed Yield
+            </span>
+            <span className="text-sm font-semibold font-mono tabular-nums text-amber-300 flex items-center gap-1 truncate">
+              <TrendingUp size={12} className="shrink-0" />
+              <span className="truncate">{unclaimedYield.toFixed(2)} mBZR</span>
+            </span>
+            <span className="text-[10px] font-mono text-slate-400 block truncate">
+              Relayer APY ~18.4%
+            </span>
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
-          <div className="flex justify-between items-center border-b border-neutral-800 pb-2">
-            <span className="text-xs font-mono font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Coins size={16} className="text-amber-400" /> PoCS Yield &amp; Staking
-            </span>
-            <span className="text-[10px] font-mono text-neutral-500">
-              Trust: {heartbeat.trustScore}
-            </span>
-          </div>
+        <button
+          type="button"
+          onClick={handleClaimYield}
+          disabled={isClaiming || unclaimedYield <= 0 || !isOnline}
+          className={`w-full min-h-[46px] py-3 px-4 rounded-xl font-semibold font-mono text-xs uppercase tracking-wider transition-colors duration-150 flex items-center justify-center gap-2 whitespace-nowrap ${
+            isClaiming
+              ? 'bg-amber-950/70 border border-amber-800/70 text-amber-300 cursor-wait'
+              : unclaimedYield <= 0 || !isOnline
+              ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+          }`}
+        >
+          {isClaiming ? (
+            <>
+              <RefreshCw
+                size={14}
+                className="shrink-0 animate-spin motion-reduce:animate-none text-amber-300"
+              />
+              <span>Settling On-Chain...</span>
+            </>
+          ) : (
+            <>
+              <Coins size={14} className="shrink-0" />
+              <span>Claim {unclaimedYield.toFixed(2)} mBZR Yield</span>
+            </>
+          )}
+        </button>
+      </section>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-neutral-950 p-3 rounded-2xl border border-neutral-800 space-y-1">
-              <span className="text-[10px] font-mono text-neutral-500 uppercase block">
-                Staked Collateral
-              </span>
-              <span className="text-sm font-bold font-mono text-cyan-400 flex items-center gap-1">
-                <Lock size={12} /> {stakedCollateral.toLocaleString()} mBZR
-              </span>
-              <span className="text-[9px] font-mono text-emerald-400 block">
-                Adjudicator Level Active
-              </span>
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <span className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+            <Activity size={15} className="text-cyan-400 shrink-0" />
+            <span className="truncate">Active Relayer Jobs</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-md border border-cyan-800/70">
+            {jobs.length} Active Queues
+          </span>
+        </div>
+
+        <div className="space-y-2 font-mono text-xs">
+          {jobs.map((job) => (
+            <div
+              key={job.id}
+              className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-100 truncate">
+                    {job.id}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-[10px] bg-slate-900 border border-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
+                    {job.type}
+                  </span>
+                </div>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  {job.time}
+                </span>
+              </div>
+
+              <div className="text-right shrink-0 tabular-nums">
+                <span className="text-amber-300 font-semibold block">
+                  +{job.reward} mBZR
+                </span>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    job.status === 'PROCESSING'
+                      ? 'text-cyan-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {job.status}
+                </span>
+              </div>
             </div>
+          ))}
+        </div>
+      </section>
 
-            <div className="bg-neutral-950 p-3 rounded-2xl border border-neutral-800 space-y-1">
-              <span className="text-[10px] font-mono text-neutral-500 uppercase block">
-                Unclaimed Yield
-              </span>
-              <span className="text-sm font-bold font-mono text-amber-400 flex items-center gap-1">
-                <TrendingUp size={12} /> {unclaimedYield.toFixed(2)} mBZR
-              </span>
-              <span className="text-[9px] font-mono text-neutral-400 block">
-                Relayer Service APY ~18.4%
-              </span>
-            </div>
-          </div>
-
+      <section className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 font-mono text-[11px] space-y-2">
+        <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-800 text-slate-400">
+          <span className="flex items-center gap-1.5 font-semibold text-slate-300 min-w-0 truncate">
+            <Terminal size={13} className="text-emerald-400 shrink-0" />
+            <span className="truncate">DePIN NODE TERMINAL</span>
+          </span>
           <button
             type="button"
-            onClick={handleClaimYield}
-            disabled={isClaiming || unclaimedYield <= 0 || !isOnline}
-            className={`w-full py-3 px-4 rounded-xl font-bold font-mono text-xs uppercase tracking-wider transition shadow-lg flex items-center justify-center gap-2 ${
-              isClaiming
-                ? 'bg-amber-950 border border-amber-800 text-amber-400 cursor-wait'
-                : unclaimedYield <= 0 || !isOnline
-                ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                : 'bg-linear-to-r from-amber-600 to-emerald-600 hover:from-amber-500 hover:to-emerald-500 text-white shadow-amber-950/50'
-            }`}
+            onClick={() => setLogs(['[RESET] Terminal output cleared.'])}
+            className="shrink-0 whitespace-nowrap min-h-[30px] px-2.5 py-0.5 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
-            {isClaiming ? (
-              <>
-                <RefreshCw size={14} className="animate-spin text-amber-300" />
-                Executing On-Chain Settlement...
-              </>
-            ) : (
-              <>
-                <Coins size={14} />
-                Claim {unclaimedYield.toFixed(2)} mBZR Yield
-              </>
-            )}
+            Clear
           </button>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-xs font-mono font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Activity size={16} className="text-cyan-400" /> Active Relayer Jobs
-            </span>
-            <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950 px-2 py-0.5 rounded border border-cyan-800">
-              3 Active Queues
-            </span>
-          </div>
-
-          <div className="space-y-2 font-mono text-xs">
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800 flex items-center justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-neutral-200">{job.id}</span>
-                    <span className="text-[9px] bg-neutral-800 text-neutral-400 px-1.5 py-0.5 rounded">
-                      {job.type}
-                    </span>
-                  </div>
-                  <span className="text-[9px] text-neutral-500 block">{job.time}</span>
-                </div>
-
-                <div className="text-right">
-                  <span className="text-amber-400 font-bold block">+{job.reward} mBZR</span>
-                  <span
-                    className={`text-[9px] font-bold ${
-                      job.status === 'PROCESSING'
-                        ? 'text-cyan-400 animate-pulse'
-                        : 'text-emerald-400'
-                    }`}
-                  >
-                    {job.status}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="space-y-1 max-h-40 overflow-y-auto overscroll-contain pr-1">
+          {logs.map((line, idx) => (
+            <div key={idx} className="text-slate-300 leading-snug break-all text-[10px]">
+              {line}
+            </div>
+          ))}
         </div>
-
-        <div className="bg-black/90 border border-neutral-800 rounded-2xl p-3 font-mono text-[10px] space-y-1.5 shadow-2xl">
-          <div className="flex justify-between items-center pb-1.5 border-b border-neutral-800 text-neutral-500">
-            <span className="flex items-center gap-1.5 font-bold text-neutral-400">
-              <Terminal size={12} className="text-emerald-400" /> DePIN NODE TERMINAL
-            </span>
-            <button
-              type="button"
-              onClick={() => setLogs(['[RESET] Terminal output cleared.'])}
-              className="hover:text-white transition"
-            >
-              Clear
-            </button>
-          </div>
-
-          <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-            {logs.map((line, idx) => (
-              <div key={idx} className="text-neutral-300 leading-tight break-all">
-                {line}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

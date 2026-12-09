@@ -69,42 +69,47 @@ export default function PioneerAuthGate({ children }: PioneerAuthGateProps) {
   }
 
   return (
-    <main className="w-full max-w-[384px] mx-auto min-h-dvh bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 font-mono">
-      <div className="flex flex-col items-center gap-4 text-center w-full">
-        <div className="relative">
-          <div className="w-12 h-12 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin" />
-        </div>
+    <div className="w-full max-w-lg mx-auto min-h-[60dvh] flex flex-col items-center justify-center py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-slate-100">
+      <div className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-col items-center gap-4 text-center">
+        <div
+          aria-hidden="true"
+          className="w-10 h-10 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin motion-reduce:animate-none"
+        />
 
-        <div className="space-y-1">
-          <p className="text-cyan-400 text-xs tracking-wider font-bold flex items-center justify-center gap-2">
-            <Fingerprint className="w-4 h-4" /> FORGING MESH IDENTITY...
+        <div className="space-y-1 min-w-0">
+          <p className="font-mono text-cyan-300 text-xs tracking-wider font-semibold flex items-center justify-center gap-1.5">
+            <Fingerprint className="w-4 h-4 shrink-0" />
+            <span>FORGING MESH IDENTITY...</span>
           </p>
-          <p className="text-[10px] text-slate-500">
+          <p className="text-xs text-slate-400">
             Awaiting Pi SDK approval in Pi Browser
           </p>
         </div>
 
         {/* Fallback Action emerges after 2.5s */}
         {showFallback && (
-          <div className="w-full pt-4 space-y-2 animate-fade-in">
+          <div className="w-full pt-3 border-t border-slate-800 space-y-2">
             <button
+              type="button"
               onClick={handleDevBypass}
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50"
+              className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold text-xs uppercase tracking-wider rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>Bypass & Enter Mesh Grid</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
 
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="w-full py-2 bg-slate-900 border border-slate-800 text-slate-400 text-[10px] font-bold uppercase rounded-lg flex items-center justify-center gap-1.5 hover:text-slate-200"
+              className="w-full min-h-[42px] py-2 px-3 bg-slate-950 border border-slate-800 text-slate-300 hover:border-slate-700 hover:text-slate-100 font-mono text-xs font-semibold uppercase rounded-xl flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <RefreshCw className="w-3 h-3" /> Retry Handshake
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span>Retry Handshake</span>
             </button>
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
