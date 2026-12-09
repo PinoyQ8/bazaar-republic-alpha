@@ -223,16 +223,17 @@ export default function GovernanceWorkspaceClient({
   }, [proposals, chamberFilter, statusFilter]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[10px]">
-        <span className="text-zinc-400 uppercase">Active Signer</span>
+    <div className="w-full min-w-0 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 font-mono text-[11px]">
+        <span className="shrink-0 text-slate-400 uppercase">Active Signer</span>
         <span
-          className={`font-bold truncate max-w-50 ${
+          title={resolvedUid || undefined}
+          className={`min-w-0 truncate font-semibold ${
             resolvedIsFounder
               ? "text-amber-300"
               : resolvedUid
               ? "text-cyan-300"
-              : "text-zinc-500"
+              : "text-slate-400"
           }`}
         >
           {resolvedUid
@@ -255,21 +256,23 @@ export default function GovernanceWorkspaceClient({
         }}
       />
 
-      <section className="flex flex-col gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-            <Filter size={12} className="text-cyan-400" />
-            Chamber & Status Queue
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-mono text-xs font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+            <Filter size={13} className="shrink-0 text-cyan-400" />
+            <span className="truncate">Chamber &amp; Status Queue</span>
           </h2>
           <button
             type="button"
             onClick={() => void refreshProposals()}
             disabled={isRefreshing}
-            className="text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-bold cursor-pointer disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 inline-flex items-center gap-1.5 font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 tabular-nums"
           >
             <RefreshCw
-              size={11}
-              className={isRefreshing ? "animate-spin" : ""}
+              size={12}
+              className={`shrink-0 ${
+                isRefreshing ? "animate-spin motion-reduce:animate-none" : ""
+              }`}
             />
             <span>
               {isRefreshing
@@ -279,20 +282,21 @@ export default function GovernanceWorkspaceClient({
           </button>
         </div>
 
-        <div className="space-y-1">
-          <span className="block text-[9px] uppercase tracking-wider text-zinc-500">
+        <div className="space-y-1.5">
+          <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400">
             5 Chambers (20% Cap Each)
           </span>
-          <div className="flex gap-1 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-1.5">
             {CHAMBER_FILTERS.map((ch) => (
               <button
                 key={ch}
                 type="button"
                 onClick={() => setChamberFilter(ch)}
-                className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase shrink-0 border transition cursor-pointer ${
+                aria-pressed={chamberFilter === ch}
+                className={`shrink-0 whitespace-nowrap min-h-[32px] px-2.5 py-1 rounded-lg font-mono text-[10px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
                   chamberFilter === ch
-                    ? "bg-cyan-500 text-slate-950 border-cyan-400"
-                    : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200"
+                    ? "bg-cyan-950/70 text-cyan-200 border-cyan-700/80"
+                    : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
                 {ch.replaceAll("_", " ")}
@@ -301,20 +305,21 @@ export default function GovernanceWorkspaceClient({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <span className="block text-[9px] uppercase tracking-wider text-zinc-500">
+        <div className="space-y-1.5">
+          <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400">
             Lifecycle State
           </span>
-          <div className="flex gap-1 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-1.5">
             {STATUS_FILTERS.map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase shrink-0 border transition cursor-pointer ${
+                aria-pressed={statusFilter === st}
+                className={`shrink-0 whitespace-nowrap min-h-[32px] px-2.5 py-1 rounded-lg font-mono text-[10px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
                   statusFilter === st
-                    ? "bg-emerald-500 text-slate-950 border-emerald-400"
-                    : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200"
+                    ? "bg-emerald-950/70 text-emerald-200 border-emerald-700/80"
+                    : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
                 {st.replaceAll("_", " ")}
@@ -324,11 +329,11 @@ export default function GovernanceWorkspaceClient({
         </div>
 
         {filteredProposals.length === 0 ? (
-          <div className="p-5 bg-zinc-900/40 border border-dashed border-zinc-800 rounded-xl text-center text-xs text-zinc-500">
+          <div className="p-5 bg-slate-950 border border-dashed border-slate-800 rounded-xl text-center text-xs text-slate-400">
             No proposals match chamber {chamberFilter} and status {statusFilter}.
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5 pt-1">
+          <div className="flex flex-col gap-3 pt-1">
             {filteredProposals.map((proposal) => (
               <ProposalGovernanceCard
                 key={proposal.id}

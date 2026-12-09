@@ -225,30 +225,34 @@ export default function ProposalSubmissionForm({
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-zinc-100 font-mono space-y-3.5"
+      className="w-full min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 text-slate-100 space-y-3.5"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
-        <div className="flex items-center gap-1.5">
-          <FilePlus2 size={14} className="text-cyan-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <FilePlus2 size={14} className="shrink-0 text-cyan-400" />
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-wider truncate">
             Submit DAO Proposal
           </h2>
         </div>
         <span
-          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${tierMeta.badgeClass}`}
+          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
         >
           {isFounder ? "FOUNDER" : tierMeta.shortLabel}
         </span>
       </div>
 
-      <div className="space-y-1">
-        <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="proposal-domain-scope"
+          className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+        >
           Chamber &amp; Domain Scope
         </label>
         <select
+          id="proposal-domain-scope"
           value={domain}
           onChange={(e) => handleDomainChange(e.target.value as ProposalDomainScope)}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none"
+          className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
         >
           {DOMAIN_OPTIONS.map((opt) => {
             const unlocked =
@@ -257,7 +261,7 @@ export default function ProposalSubmissionForm({
               <option key={opt.value} value={opt.value}>
                 {opt.label} [{opt.chamber}] (Req: T{opt.requiredTier}
                 {opt.requiresFounder ? " + Founder" : ""}
-                {unlocked ? "" : " • LOCKED"})
+                {unlocked ? "" : " · LOCKED"})
               </option>
             );
           })}
@@ -265,76 +269,92 @@ export default function ProposalSubmissionForm({
       </div>
 
       {!permission.allowed && (
-        <div className="rounded-lg border border-amber-700/70 bg-amber-950/40 p-2.5 text-[10px] text-amber-200 flex items-start gap-2">
-          <Lock size={12} className="shrink-0 mt-0.5 text-amber-400" />
-          <span>{permission.reason}</span>
+        <div className="rounded-xl border border-amber-800/70 bg-amber-950/35 p-2.5 text-xs text-amber-200 flex items-start gap-2">
+          <Lock size={13} className="shrink-0 mt-0.5 text-amber-400" />
+          <span className="min-w-0 leading-snug">{permission.reason}</span>
         </div>
       )}
 
-      <div className="space-y-1">
-        <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="proposal-title"
+          className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+        >
           Proposal Title
         </label>
         <input
+          id="proposal-title"
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g., Mutual Aid Cap or 72h Hold Review"
           disabled={!permission.allowed || submitting}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+          className="w-full min-w-0 min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
         />
       </div>
 
-      <div className="space-y-1">
-        <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="proposal-description"
+          className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+        >
           Rationale &amp; Scope
         </label>
         <textarea
+          id="proposal-description"
           rows={3}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Describe parameter impact, chamber quorum, and constitutional safeguards..."
           disabled={!permission.allowed || submitting}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+          className="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
+        <div className="min-w-0 space-y-1.5">
+          <label
+            htmlFor="proposal-target-param"
+            className="block font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate"
+          >
             Target Parameter
           </label>
           <input
+            id="proposal-target-param"
             type="text"
             value={targetParameter}
             onChange={(e) => setTargetParameter(e.target.value)}
             disabled={!permission.allowed || submitting}
-            className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+            className="w-full min-w-0 min-h-[40px] rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
           />
         </div>
-        <div className="space-y-1">
-          <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+        <div className="min-w-0 space-y-1.5">
+          <label
+            htmlFor="proposal-proposed-val"
+            className="block font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate"
+          >
             Proposed Value (Opt.)
           </label>
           <input
+            id="proposal-proposed-val"
             type="text"
             value={proposedValue}
             onChange={(e) => setProposedValue(e.target.value)}
             placeholder="e.g., 5000"
             disabled={!permission.allowed || submitting}
-            className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+            className="w-full min-w-0 min-h-[40px] rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
           />
         </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-red-800/80 bg-red-950/50 px-3 py-2 text-[11px] text-red-200">
+        <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-xs text-rose-200 break-words">
           {errorMsg}
         </div>
       )}
 
       {successMsg && (
-        <div className="rounded-lg border border-emerald-800/80 bg-emerald-950/40 px-3 py-2 text-[11px] text-emerald-200">
+        <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 break-words">
           {successMsg}
         </div>
       )}
@@ -342,10 +362,14 @@ export default function ProposalSubmissionForm({
       <button
         type="submit"
         disabled={!permission.allowed || submitting}
-        className="w-full rounded-lg bg-cyan-500 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:bg-zinc-800 disabled:text-zinc-500 flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+        className="w-full min-h-[44px] rounded-xl bg-cyan-500 px-4 py-2.5 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
       >
-        {permission.allowed ? <Send size={12} /> : <Lock size={12} />}
-        <span>
+        {permission.allowed ? (
+          <Send size={13} className="shrink-0" />
+        ) : (
+          <Lock size={13} className="shrink-0" />
+        )}
+        <span className="truncate">
           {submitting
             ? "Submitting Proposal..."
             : permission.allowed

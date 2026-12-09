@@ -144,52 +144,63 @@ export default function PioneerAuthGate({
 
   if (!mounted || isAuthenticating) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4 font-mono p-4">
-        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-emerald-500 text-xs tracking-wider animate-pulse flex items-center gap-2">
-          <Fingerprint className="w-4 h-4" /> FORGING MESH IDENTITY...
-        </p>
-        {mounted && (
-          <button
-            type="button"
-            onClick={openQrNow}
-            className="mt-2 inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500/20 transition cursor-pointer"
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>Scan QR with Phone Instead</span>
-          </button>
-        )}
+      <div className="w-full max-w-lg mx-auto min-h-[55dvh] flex flex-col items-center justify-center py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-col items-center gap-4 text-center">
+          <div
+            aria-hidden="true"
+            className="w-9 h-9 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin motion-reduce:animate-none"
+          />
+          <p className="font-mono text-emerald-300 text-xs tracking-wider font-semibold flex items-center justify-center gap-2">
+            <Fingerprint className="w-4 h-4 shrink-0" />
+            <span>FORGING MESH IDENTITY...</span>
+          </p>
+          {mounted && (
+            <button
+              type="button"
+              onClick={openQrNow}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-amber-800/70 bg-amber-950/50 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-200 hover:bg-amber-900/50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <QrCode className="w-4 h-4 shrink-0" />
+              <span>Scan QR with Phone Instead</span>
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   if (!pioneer.isAuthenticated && sdkFailed) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-slate-950 font-mono">
-        <div className="p-6 border border-red-800 bg-red-950/20 rounded-lg text-center space-y-5 shadow-[0_0_15px_rgba(185,28,28,0.2)] max-w-md w-full">
-          <ShieldAlert className="w-8 h-8 text-red-500 mx-auto animate-pulse" />
-          <h3 className="text-red-500 text-sm font-bold uppercase tracking-widest">
-            Mesh Gateway Locked
-          </h3>
-          <p className="text-slate-400 text-xs leading-relaxed">
-            Scan the QR code with Pi Browser on your phone or use Pi Sign-In below.
-          </p>
+      <div className="w-full max-w-lg mx-auto min-h-[55dvh] flex flex-col items-center justify-center py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="w-full p-5 border border-rose-800/70 bg-slate-900 rounded-2xl text-center space-y-4">
+          <div className="mx-auto w-11 h-11 rounded-xl bg-rose-950/60 border border-rose-800/70 flex items-center justify-center">
+            <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+          </div>
 
-          <div className="pt-3 border-t border-red-900/50 space-y-3">
+          <div className="space-y-1">
+            <h2 className="font-mono text-rose-300 text-xs font-semibold uppercase tracking-widest">
+              Mesh Gateway Locked
+            </h2>
+            <p className="text-slate-300 text-xs leading-relaxed">
+              Scan the QR code with Pi Browser on your phone or use Pi Sign-In below.
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 space-y-3">
             <button
               type="button"
               onClick={() => setQrModalOpen(true)}
-              className="w-full py-3 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-bold uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+              className="w-full min-h-[46px] py-3 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <QrCode className="w-4 h-4" />
-              <span>Scan QR with Phone (Pi Sign-In)</span>
+              <QrCode className="w-4 h-4 shrink-0" />
+              <span>Scan QR with Phone</span>
             </button>
 
             <PiAuthGate clientId={resolvedClientId} />
           </div>
 
           {enablePasskey && passkeySlot && (
-            <div className="pt-3 border-t border-zinc-800 text-left">
+            <div className="pt-3 border-t border-slate-800 text-left">
               {passkeySlot}
             </div>
           )}

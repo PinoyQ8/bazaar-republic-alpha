@@ -123,140 +123,144 @@ function ScanBridgeContent() {
     };
   }, [verifyPiToken]);
 
-  const handlePiPaymentChallenge = useCallback(async (challenge: {
-    challengeId: string;
-    payment?: {
-      amountPi: number;
-      memo: string;
-      orderId?: string | null;
-      escrowId?: string | null;
-      metadata?: Record<string, unknown> | null;
-    } | null;
-  }) => {
-    const spec = challenge?.payment;
-    if (!spec || typeof spec.amountPi !== 'number' || !Number.isFinite(spec.amountPi) || spec.amountPi <= 0) {
-      setErrorMsg('Invalid PAYMENT challenge payload.');
-      return;
-    }
+  const handlePiPaymentChallenge = useCallback(
+    async (challenge: {
+      challengeId: string;
+      payment?: {
+        amountPi: number;
+        memo: string;
+        orderId?: string | null;
+        escrowId?: string | null;
+        metadata?: Record<string, unknown> | null;
+      } | null;
+    }) => {
+      const spec = challenge?.payment;
+      if (!spec || typeof spec.amountPi !== 'number' || !Number.isFinite(spec.amountPi) || spec.amountPi <= 0) {
+        setErrorMsg('Invalid PAYMENT challenge payload.');
+        return;
+      }
 
-    initPiSdkIfAvailable();
-    const piSdk = typeof window !== 'undefined' ? (window as any)?.Pi : null;
-    if (!piSdk || typeof piSdk.createPayment !== 'function') {
-      setErrorMsg('Pi SDK payment unavailable. Open /scan inside Pi Browser.');
-      return;
-    }
+      initPiSdkIfAvailable();
+      const piSdk = typeof window !== 'undefined' ? (window as any)?.Pi : null;
+      if (!piSdk || typeof piSdk.createPayment !== 'function') {
+        setErrorMsg('Pi SDK payment unavailable. Open /scan inside Pi Browser.');
+        return;
+      }
 
-    setErrorMsg('');
-    setSigningIn(true);
-    setStatusMsg('Authenticating Pi Wallet for payment...');
+      setErrorMsg('');
+      setSigningIn(true);
+      setStatusMsg('Authenticating Pi Wallet for payment...');
 
-    let approvedOnce = false;
-    let completedOnce = false;
+      let approvedOnce = false;
+      let completedOnce = false;
 
-    try {
-      const authResult = await safePiAuthenticate(
-        ['username', 'payments', 'wallet_address'],
-        async (incompletePayment: any) => {
-          if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
-            await fetch('/api/payments', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'complete',
-                paymentId: incompletePayment.identifier,
-                txid: incompletePayment.transaction.txid,
-                pioneerUid: incompletePayment?.user_uid || pioneer?.uid || null,
-              }),
-            }).catch(() => {});
+      try {
+        const authResult = await safePiAuthenticate(
+          ['username', 'payments', 'wallet_address'],
+          async (incompletePayment: any) => {
+            if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
+              await fetch('/api/payments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'complete',
+                  paymentId: incompletePayment.identifier,
+                  txid: incompletePayment.transaction.txid,
+                  pioneerUid: incompletePayment?.user_uid || pioneer?.uid || null,
+                }),
+              }).catch(() => {});
+            }
           }
-        }
-      );
+        );
 
-      const resolvedPioneerUid =
-        authResult?.user?.uid?.trim() || pioneer?.uid?.trim() || null;
+        const resolvedPioneerUid =
+          authResult?.user?.uid?.trim() || pioneer?.uid?.trim() || null;
 
-      setStatusMsg(`Opening Pi Wallet for ${spec.amountPi} Pi...`);
+        setStatusMsg(`Opening Pi Wallet for ${spec.amountPi} Pi...`);
 
-      piSdk.createPayment(
-        {
-          amount: spec.amountPi,
-          memo: spec.memo || `SoloHost Order ${spec.orderId || challenge.challengeId}`,
-          metadata: {
-            ...(spec.metadata || {}),
-            challengeId: challenge.challengeId,
-            orderId: spec.orderId ?? null,
-            escrowId: spec.escrowId ?? null,
+        piSdk.createPayment(
+          {
+            amount: spec.amountPi,
+            memo: spec.memo || `SoloHost Order ${spec.orderId || challenge.challengeId}`,
+            metadata: {
+              ...(spec.metadata || {}),
+              challengeId: challenge.challengeId,
+              orderId: spec.orderId ?? null,
+              escrowId: spec.escrowId ?? null,
+            },
           },
-        },
-        {
-          onReadyForServerApproval: async (paymentId: string) => {
-            if (approvedOnce) return;
-            approvedOnce = true;
-            setStatusMsg('Approving payment on SoloHost server...');
-            const res = await fetch('/api/payments', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'approve', paymentId }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data?.success === false) {
-              setErrorMsg(data?.error || 'Payment approval rejected by server.');
+          {
+            onReadyForServerApproval: async (paymentId: string) => {
+              if (approvedOnce) return;
+              approvedOnce = true;
+              setStatusMsg('Approving payment on SoloHost server...');
+              const res = await fetch('/api/payments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'approve', paymentId }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || data?.success === false) {
+                setErrorMsg(data?.error || 'Payment approval rejected by server.');
+                setSigningIn(false);
+              }
+            },
+            onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+              if (completedOnce) return;
+              completedOnce = true;
+              setStatusMsg('Completing payment & settling SoloHost challenge...');
+              const res = await fetch('/api/payments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'complete',
+                  paymentId,
+                  txid,
+                  escrowId: spec.escrowId ?? null,
+                  pioneerUid: resolvedPioneerUid,
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || data?.success === false) {
+                setErrorMsg(data?.error || 'Payment completion failed.');
+                setSigningIn(false);
+                return;
+              }
+
+              await fetch('/api/auth/challenge/confirm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  challengeId: challenge.challengeId,
+                  paymentId,
+                  txid,
+                }),
+              }).catch(() => {});
+
+              sessionStorage.removeItem('pi_oauth_access_token');
+              setStatusMsg(`Payment completed (txid: ${txid.slice(0, 12)}...).`);
               setSigningIn(false);
-            }
-          },
-          onReadyForServerCompletion: async (paymentId: string, txid: string) => {
-            if (completedOnce) return;
-            completedOnce = true;
-            setStatusMsg('Completing payment & settling SoloHost challenge...');
-            const res = await fetch('/api/payments', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'complete',
-                paymentId,
-                txid,
-                escrowId: spec.escrowId ?? null,
-                pioneerUid: resolvedPioneerUid,
-              }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data?.success === false) {
-              setErrorMsg(data?.error || 'Payment completion failed.');
+            },
+            onCancel: () => {
+              setStatusMsg('Pi Wallet payment cancelled.');
               setSigningIn(false);
-              return;
-            }
+            },
+            onError: (err: any) => {
+              console.error('[SCAN_PAYMENT_ERROR]', err);
+              setErrorMsg(err?.message || 'Pi Wallet payment error.');
+              setSigningIn(false);
+            },
+          }
+        );
+      } catch (err: any) {
+        setStatusMsg('');
+        setErrorMsg(err?.message || 'Failed to initiate Pi Wallet payment.');
+        setSigningIn(false);
+      }
+    },
+    [pioneer?.uid]
+  );
 
-            await fetch('/api/auth/challenge/confirm', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                challengeId: challenge.challengeId,
-                paymentId,
-                txid,
-              }),
-            }).catch(() => {});
-
-            sessionStorage.removeItem('pi_oauth_access_token');
-            setStatusMsg(`Payment completed (txid: ${txid.slice(0, 12)}...).`);
-            setSigningIn(false);
-          },
-          onCancel: () => {
-            setStatusMsg('Pi Wallet payment cancelled.');
-            setSigningIn(false);
-          },
-          onError: (err: any) => {
-            console.error('[SCAN_PAYMENT_ERROR]', err);
-            setErrorMsg(err?.message || 'Pi Wallet payment error.');
-            setSigningIn(false);
-          },
-        }
-      );
-    } catch (err: any) {
-      setStatusMsg('');
-      setErrorMsg(err?.message || 'Failed to initiate Pi Wallet payment.');
-      setSigningIn(false);
-    }
-  }, [pioneer?.uid]);
   const handlePiSignIn = async () => {
     setErrorMsg('');
     setSigningIn(true);
@@ -406,6 +410,7 @@ function ScanBridgeContent() {
       setActiveChallenge(null);
     }
   }, [challengeId, shortCode, fetchChallengeDetails]);
+
   const handleConfirmChallenge = async () => {
     setErrorMsg('');
     if (!accessToken) {
@@ -449,46 +454,54 @@ function ScanBridgeContent() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-slate-950 p-4 text-slate-100">
+    <div className="w-full min-w-0 flex flex-col justify-between gap-4 text-slate-100 pb-[env(safe-area-inset-bottom)]">
       <Script
         src="https://sdk.minepi.com/pi-sdk.js"
         strategy="afterInteractive"
         onLoad={() => initPiSdkIfAvailable()}
       />
+
       <div className="space-y-4">
-        <header className="border-b border-slate-800 pb-3">
-          <h1 className="text-lg font-bold tracking-tight">Bazaar SoloHost Bridge</h1>
+        <header className="border-b border-slate-800 pb-3 space-y-1">
+          <h1 className="text-base sm:text-lg font-semibold tracking-tight text-slate-50">
+            Bazaar SoloHost Bridge
+          </h1>
           <p className="text-xs text-slate-400">
-            Pi Sign-In + QR confirmation for SoloHost login & escrow actions
+            Pi Sign-In + QR confirmation for SoloHost login &amp; escrow actions
           </p>
         </header>
 
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-          <div className="text-xs font-semibold uppercase text-slate-400">1. Pioneer Identity</div>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 space-y-3">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            1. Pioneer Identity
+          </div>
           {pioneer ? (
-            <div className="text-sm text-emerald-400 font-medium">
-              Verified: @{pioneer.username} ({pioneer.uid.slice(0, 8)}...)
+            <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 px-3 py-2.5 text-xs text-emerald-300 font-mono min-w-0 break-all">
+              Verified: <strong className="text-emerald-200">@{pioneer.username}</strong>{' '}
+              <span className="text-slate-400">({pioneer.uid.slice(0, 8)}...)</span>
             </div>
           ) : (
             <button
               type="button"
               disabled={signingIn}
               onClick={handlePiSignIn}
-              className="w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              className="w-full min-h-[44px] rounded-xl bg-amber-500 px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
               {signingIn ? 'Connecting to Pi...' : 'Sign In with Pi'}
             </button>
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-400">2. Scan Desktop QR</span>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400 min-w-0 truncate">
+              2. Scan Desktop QR
+            </span>
             {!scanning ? (
               <button
                 type="button"
                 onClick={startScanner}
-                className="rounded-md bg-slate-800 px-3 py-1 text-xs font-medium text-slate-100 hover:bg-slate-700"
+                className="shrink-0 whitespace-nowrap min-h-[36px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-100 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
               >
                 Open Camera
               </button>
@@ -496,55 +509,64 @@ function ScanBridgeContent() {
               <button
                 type="button"
                 onClick={stopScanner}
-                className="rounded-md bg-rose-900/70 px-3 py-1 text-xs font-medium text-rose-200"
+                className="shrink-0 whitespace-nowrap min-h-[36px] rounded-xl border border-rose-800/70 bg-rose-950/60 px-3 py-1.5 font-mono text-[11px] font-semibold text-rose-200 hover:bg-rose-900/60 transition-colors duration-150 cursor-pointer"
               >
                 Stop Camera
               </button>
             )}
           </div>
 
-          <div id={scannerDivId} className="overflow-hidden rounded-lg bg-black" />
+          <div
+            id={scannerDivId}
+            className="w-full overflow-hidden rounded-xl bg-slate-950 border border-slate-800"
+          />
 
-          <div className="grid grid-cols-1 gap-2 pt-1">
-            <label className="text-xs text-slate-400">
-              Challenge ID
+          <div className="grid grid-cols-1 gap-2.5 pt-1">
+            <label className="text-[11px] font-mono text-slate-400 min-w-0">
+              <span>Challenge ID</span>
               <input
                 type="text"
                 value={challengeId}
                 onChange={(e) => setChallengeId(e.target.value)}
                 placeholder="chl_..."
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                className="mt-1 w-full min-w-0 min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
               />
             </label>
-            <label className="text-xs text-slate-400">
-              Fallback Short Code
+            <label className="text-[11px] font-mono text-slate-400 min-w-0">
+              <span>Fallback Short Code</span>
               <input
                 type="text"
                 value={shortCode}
                 onChange={(e) => setShortCode(e.target.value.toUpperCase())}
                 placeholder="6-CHAR CODE"
                 maxLength={8}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs uppercase text-slate-100"
+                className="mt-1 w-full min-w-0 min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs uppercase text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
               />
             </label>
           </div>
         </section>
 
         {loadingChallenge && (
-          <div className="text-xs text-slate-400">Loading challenge details...</div>
+          <div className="font-mono text-xs text-slate-400">
+            Loading challenge details...
+          </div>
         )}
 
         {activeChallenge?.purpose === 'PAYMENT' ? (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3.5 space-y-2">
-            <div className="text-xs font-semibold uppercase text-amber-300">Payment Request</div>
-            <div className="text-sm font-bold text-slate-100">
+          <div className="rounded-2xl border border-amber-800/70 bg-amber-950/30 p-3.5 sm:p-4 space-y-2.5">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+              Payment Request
+            </div>
+            <div className="font-mono text-base font-semibold text-slate-50 tabular-nums">
               {activeChallenge?.payment?.amountPi ?? ''} Pi
             </div>
             {activeChallenge?.payment?.memo && (
-              <div className="text-xs text-slate-300">{activeChallenge.payment.memo}</div>
+              <div className="text-xs text-slate-300 break-words">
+                {activeChallenge.payment.memo}
+              </div>
             )}
             {activeChallenge?.payment?.orderId && (
-              <div className="text-[11px] font-mono text-slate-400">
+              <div className="text-[11px] font-mono text-slate-400 break-all">
                 Order: {activeChallenge.payment.orderId}
               </div>
             )}
@@ -552,46 +574,52 @@ function ScanBridgeContent() {
               type="button"
               disabled={signingIn || submitting}
               onClick={() => handlePiPaymentChallenge(activeChallenge)}
-              className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+              className="w-full min-h-[46px] rounded-xl bg-amber-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
               {signingIn
-                ? 'Processing Pi Wallet Payment...'
+                ? 'Processing Pi Wallet...'
                 : `Pay ${activeChallenge?.payment?.amountPi ?? ''} Pi with Pi Wallet`}
             </button>
           </div>
         ) : (
-        <button
-          type="button"
-          disabled={submitting || !pioneer}
-          onClick={handleConfirmChallenge}
-          className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-40 hover:bg-emerald-400"
-        >
-          {submitting ? 'Confirming...' : 'Approve on SoloHost'}
-        </button>
+          <button
+            type="button"
+            disabled={submitting || !pioneer}
+            onClick={handleConfirmChallenge}
+            className="w-full min-h-[46px] rounded-xl bg-emerald-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 disabled:opacity-40 hover:bg-emerald-400 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            {submitting ? 'Confirming...' : 'Approve on SoloHost'}
+          </button>
         )}
 
         {statusMsg && (
-          <div className="rounded-lg border border-emerald-800 bg-emerald-950/60 p-3 text-xs text-emerald-300">
+          <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 p-3 text-xs text-emerald-200 break-all">
             {statusMsg}
           </div>
         )}
         {errorMsg && (
-          <div className="rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-xs text-rose-300">
+          <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 break-all">
             {errorMsg}
           </div>
         )}
       </div>
 
-      <footer className="pt-4 text-center text-[11px] text-slate-500">
-        Compatible with Pi Browser & mobile browsers on any phone
-      </footer>
-    </main>
+      <p className="pt-2 text-center text-[11px] text-slate-500">
+        Compatible with Pi Browser &amp; mobile browsers on any phone
+      </p>
+    </div>
   );
 }
 
 export default function ScanPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-xs text-slate-400">Loading QR bridge...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-6 text-center font-mono text-xs text-slate-400">
+          Loading QR bridge...
+        </div>
+      }
+    >
       <ScanBridgeContent />
     </Suspense>
   );

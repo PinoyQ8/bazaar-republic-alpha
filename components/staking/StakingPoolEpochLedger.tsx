@@ -204,19 +204,19 @@ export default function StakingPoolEpochLedger({
   }, 0n);
 
   return (
-    <section className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 text-zinc-100 shadow-lg space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            <h2 className="text-lg font-semibold tracking-tight">
+    <section className="w-full min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 text-slate-100 space-y-4">
+      <div className="flex flex-col gap-3 border-b border-slate-800 pb-3.5">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <h2 className="text-sm font-semibold tracking-tight text-slate-100">
               Staking Pool & Epoch Ledger
             </h2>
-            <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-xs text-emerald-300 border border-zinc-800">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-950 px-2 py-0.5 font-mono text-[10px] text-emerald-300 border border-slate-800">
               {pool?.poolId ?? poolId}
             </span>
           </div>
-          <p className="mt-1 text-xs text-zinc-400 font-mono">
+          <p className="text-[11px] text-slate-400 font-mono leading-relaxed">
             Peg: 1 Pi = {pool?.pegRatioMbzrPerPi ?? 1000} mBZR · Split:{" "}
             {((pool?.stakerNodeShareBps ?? 7000) / 100).toFixed(0)}% Stakers /{" "}
             {((pool?.polTreasuryShareBps ?? 3000) / 100).toFixed(0)}% POL
@@ -224,12 +224,12 @@ export default function StakingPoolEpochLedger({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void fetchPoolState(false)}
             disabled={loading || busyAction !== null}
-            className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap min-h-[38px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
             {loading ? "Syncing..." : "Refresh"}
           </button>
@@ -237,7 +237,7 @@ export default function StakingPoolEpochLedger({
             type="button"
             onClick={() => void handleClaimRewards()}
             disabled={totalClaimableSubunits <= 0n || busyAction !== null}
-            className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+            className="shrink-0 whitespace-nowrap min-h-[38px] rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
           >
             {busyAction === "claim:all"
               ? "Claiming..."
@@ -247,216 +247,220 @@ export default function StakingPoolEpochLedger({
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-red-800/80 bg-red-950/50 px-3.5 py-2.5 text-xs text-red-200">
+        <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-xs text-rose-200 break-words">
           {errorMsg}
         </div>
       )}
       {statusBanner && (
-        <div className="rounded-lg border border-emerald-800/80 bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-200">
+        <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 break-words">
           {statusBanner}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
             Total Staked
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.totalStakedPiFormatted ?? "0.0000000"} Pi
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
-            Rem. Cap: {pool?.remainingGlobalCapPiFormatted ?? "1000.0000000"} Pi
+          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
+            Rem: {pool?.remainingGlobalCapPiFormatted ?? "1000.0000000"} Pi
           </div>
         </div>
 
-        <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-            Active mBZR Issued
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+            Active mBZR
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.activeMbzrIssuedFormatted ?? "0.0000000"}
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-emerald-400">
+          <div className="mt-0.5 font-mono text-[10px] text-emerald-300 tabular-nums truncate">
             Backing: {pool?.collateralRatioPct ?? "100.00"}%
           </div>
         </div>
 
-        <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-            POL Treasury Reserve
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+            POL Treasury
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-amber-300">
+          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-amber-300 tabular-nums truncate">
             {pool?.polReserveMbzrFormatted ?? "0.0000000"} mBZR
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
             {pool?.polReservePiFormatted ?? "0.0000000"} Pi eq.
           </div>
         </div>
 
-        <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/60 p-3">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
             Active Epoch
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
             #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1}{" "}
-            <span className="text-xs font-normal text-emerald-400">
+            <span className="text-[11px] font-normal text-emerald-300">
               ({epoch?.status ?? "OPEN"})
             </span>
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
-            Stakers: {epoch?.activeStakerCount ?? stakes.length} · Weight:{" "}
+          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
+            Stakers: {epoch?.activeStakerCount ?? stakes.length} · W:{" "}
             {epoch?.totalPoolEffectiveWeight ?? "0"}
           </div>
         </div>
       </div>
 
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Streams & 70/30 Split
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Streams (70/30)
           </h3>
-          <span className="font-mono text-xs text-zinc-300">
+          <span className="font-mono text-[11px] text-slate-300 tabular-nums">
             Gross: {formatSubunitsToMbzr(epoch?.grossFeePoolMbzrSubunits)} mBZR
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4 font-mono">
-          <div className="rounded border border-zinc-800/80 bg-zinc-950/70 p-2.5">
-            <div className="text-[11px] text-zinc-400">Swap Fees (0.30%)</div>
-            <div className="mt-1 text-zinc-100">
+        <div className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
+            <div className="text-[10px] text-slate-400 truncate">Swap Fees (0.30%)</div>
+            <div className="mt-0.5 text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.swapFeesCollectedMbzrSubunits)}
             </div>
           </div>
-          <div className="rounded border border-zinc-800/80 bg-zinc-950/70 p-2.5">
-            <div className="text-[11px] text-zinc-400">Marketplace Escrow</div>
-            <div className="mt-1 text-zinc-100">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
+            <div className="text-[10px] text-slate-400 truncate">Marketplace Escrow</div>
+            <div className="mt-0.5 text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.marketplaceFeesCollectedMbzrSubunits)}
             </div>
           </div>
-          <div className="rounded border border-zinc-800/80 bg-zinc-950/70 p-2.5">
-            <div className="text-[11px] text-zinc-400">Melt Tariffs (0.50%)</div>
-            <div className="mt-1 text-zinc-100">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
+            <div className="text-[10px] text-slate-400 truncate">Melt Tariffs (0.50%)</div>
+            <div className="mt-0.5 text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.meltTariffsCollectedMbzrSubunits)}
             </div>
           </div>
-          <div className="rounded border border-zinc-800/80 bg-zinc-950/70 p-2.5">
-            <div className="text-[11px] text-zinc-400">Slashed Penalties</div>
-            <div className="mt-1 text-zinc-100">
+          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
+            <div className="text-[10px] text-slate-400 truncate">Slashed Penalties</div>
+            <div className="mt-0.5 text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.slashedPenaltiesMbzrSubunits)}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-mono border-t border-zinc-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] font-mono tabular-nums border-t border-slate-800">
           <span className="text-emerald-300">
-            70% Staker Pool: {formatSubunitsToMbzr(epoch?.stakerPool70MbzrSubunits)} mBZR
+            70% Stakers: {formatSubunitsToMbzr(epoch?.stakerPool70MbzrSubunits)} mBZR
           </span>
           <span className="text-amber-300">
-            30% POL Treasury: {formatSubunitsToMbzr(epoch?.polTreasury30MbzrSubunits)} mBZR
+            30% POL: {formatSubunitsToMbzr(epoch?.polTreasury30MbzrSubunits)} mBZR
           </span>
         </div>
       </div>
 
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300">
             Stake Positions ({stakes.length})
           </h3>
           {pool?.totalUnbondingPiFormatted && (
-            <span className="font-mono text-[11px] text-zinc-400">
-              Unbonding Pool: {pool.totalUnbondingPiFormatted} Pi
+            <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+              Unbonding: {pool.totalUnbondingPiFormatted} Pi
             </span>
           )}
         </div>
 
         {stakes.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-400">
+          <div className="rounded-xl border border-dashed border-slate-800 p-5 text-center text-xs text-slate-400">
             No stake positions found for this filter.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-zinc-800">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-zinc-900/90 text-[11px] uppercase text-zinc-400">
-                <tr>
-                  <th className="px-3 py-2">Stake ID</th>
-                  <th className="px-3 py-2">Principal</th>
-                  <th className="px-3 py-2">Tier / Weight</th>
-                  <th className="px-3 py-2">Accrued</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/80 font-mono">
-                {stakes.map((s) => {
-                  const hasAccrued = BigInt(s.accruedMbzrSubunits || "0") > 0n;
-                  return (
-                    <tr key={s.stakeId} className="hover:bg-zinc-900/40">
-                      <td className="px-3 py-2.5">
-                        <div className="text-zinc-200">{s.stakeId}</div>
-                        <div className="text-[11px] text-zinc-500">
-                          {s.pioneerUid}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="text-zinc-100">{s.principalPiFormatted} Pi</div>
-                        <div className="text-[11px] text-zinc-400">
-                          {s.equivalentMbzrFormatted} mBZR
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="text-zinc-200">{s.lockTierDays}d · {s.uptimeShieldPct}%</div>
-                        <div className="text-[11px] text-zinc-400">
-                          W: {s.effectiveWeightUnits}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="text-emerald-300">
-                          {formatSubunitsToMbzr(s.accruedMbzrSubunits)} mBZR
-                        </div>
-                        <div className="text-[11px] text-zinc-500">
-                          Claimed: {formatSubunitsToMbzr(s.claimedMbzrSubunits)}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-200">
-                          {s.status}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+          <div className="space-y-2">
+            {stakes.map((s) => {
+              const hasAccrued = BigInt(s.accruedMbzrSubunits || "0") > 0n;
+              return (
+                <article
+                  key={s.stakeId}
+                  className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2 font-mono text-[11px]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-100 truncate" title={s.stakeId}>
+                        {s.stakeId}
+                      </div>
+                      <div className="text-[10px] text-slate-500 break-all">
+                        {s.pioneerUid}
+                      </div>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                      {s.status}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[10px] tabular-nums">
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">Principal</span>
+                      <span className="text-slate-100 font-semibold block truncate">
+                        {s.principalPiFormatted} Pi
+                      </span>
+                      <span className="text-slate-400 block truncate">
+                        {s.equivalentMbzrFormatted} mBZR
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">Tier / Weight</span>
+                      <span className="text-slate-200 block truncate">
+                        {s.lockTierDays}d · {s.uptimeShieldPct}%
+                      </span>
+                      <span className="text-slate-400 block truncate">
+                        W: {s.effectiveWeightUnits}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                    <div className="min-w-0 tabular-nums">
+                      <div className="text-emerald-300 font-semibold">
+                        +{formatSubunitsToMbzr(s.accruedMbzrSubunits)} mBZR
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Claimed: {formatSubunitsToMbzr(s.claimedMbzrSubunits)}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!hasAccrued || busyAction !== null}
+                        onClick={() => void handleClaimRewards(s.stakeId)}
+                        className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                      >
+                        Claim
+                      </button>
+                      {s.status === "ACTIVE" ? (
                         <button
                           type="button"
-                          disabled={!hasAccrued || busyAction !== null}
-                          onClick={() => void handleClaimRewards(s.stakeId)}
-                          className="rounded border border-emerald-600/60 bg-emerald-950/50 px-2 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleUnbondAction(s, "REQUEST_UNBOND")}
+                          className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-slate-600 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                         >
-                          Claim
+                          Unbond
                         </button>
-                        {s.status === "ACTIVE" ? (
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => void handleUnbondAction(s, "REQUEST_UNBOND")}
-                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-                          >
-                            Unbond
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => void handleUnbondAction(s, "COMPLETE_UNBOND")}
-                            className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-1 text-[11px] text-amber-200 hover:bg-amber-900/50 disabled:opacity-40"
-                          >
-                            Complete Unbond
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleUnbondAction(s, "COMPLETE_UNBOND")}
+                          className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-amber-700/70 bg-amber-950/50 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                        >
+                          Complete Unbond
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

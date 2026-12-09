@@ -97,21 +97,22 @@ export default async function GovernancePage(props: GovernancePageProps) {
   const { proposals, activePioneers } = await fetchGovernanceState();
 
   return (
-    <main className="w-full max-w-[384px] mx-auto min-h-dvh bg-slate-950 text-slate-100 p-4 pb-24 font-mono flex flex-col gap-4">
-      <header className="border-b border-slate-800 pb-3 flex justify-between items-center">
-        <div>
-          <div className="text-[10px] text-cyan-400 font-bold uppercase tracking-widest flex items-center gap-1.5">
-            <Vote className="w-3.5 h-3.5" /> MESH Consensus
+    <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4">
+      <header className="border-b border-slate-800 pb-3 flex justify-between items-center gap-2">
+        <div className="min-w-0">
+          <div className="font-mono text-[10px] text-cyan-300 font-semibold uppercase tracking-widest flex items-center gap-1.5">
+            <Vote className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+            <span className="truncate">MESH Consensus</span>
           </div>
-          <h1 className="text-base font-bold text-slate-100 mt-0.5">
+          <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-0.5 truncate">
             DAO Governance
           </h1>
         </div>
-        <div className="text-right">
-          <span className="text-[9px] text-slate-500 uppercase">
+        <div className="text-right shrink-0">
+          <span className="font-mono text-[10px] text-slate-400 uppercase block">
             Active Nodes
           </span>
-          <div className="text-xs font-bold text-emerald-400">
+          <div className="font-mono tabular-nums text-xs font-semibold text-emerald-300 whitespace-nowrap">
             {activePioneers} Nodes
           </div>
         </div>
@@ -126,6 +127,6 @@ export default async function GovernancePage(props: GovernancePageProps) {
         isFrozen={isFrozen}
         hasRole={Boolean(queryUid) || resolvedTier > 1 || isFounder}
       />
-    </main>
+    </div>
   );
 }

@@ -1,129 +1,177 @@
 ﻿// Location: components/MeshMobileNav.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield } from 'lucide-react';
 
+const DRAWER_LINKS = [
+  { href: '/dashboard', label: 'Node Dashboard', description: 'Telemetry, staking & clearance', accent: 'text-amber-300' },
+  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Pi settlement locks & disputes', accent: 'text-cyan-300' },
+  { href: '/academy', label: 'Academy Grid', description: 'Training & verification modules', accent: 'text-emerald-300' },
+  { href: '/council', label: 'Council Governance', description: 'Proposals & Elder quorum', accent: 'text-cyan-300' },
+] as const;
+
 export default function MeshMobileNav() {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    document.body.style.overflow = isDrawerOpen ? 'hidden' : 'unset';
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isDrawerOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
   }, [isDrawerOpen]);
 
+  const closeDrawer = () => setIsDrawerOpen(false);
   const toggleDrawer = () => setIsDrawerOpen((prev) => !prev);
   const isActive = (path: string) =>
     pathname === path || (path !== '/dashboard' && pathname?.startsWith(path));
 
   return (
     <>
-      {isDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-xl pb-28 pt-8 px-5 overflow-y-auto">
-          <div className="max-w-[384px] w-full mx-auto">
-            <div className="flex justify-between items-center mb-6 border-b border-zinc-800 pb-3">
-              <span className="font-mono text-xs font-bold text-amber-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Shield size={14} /> MESH COMMAND
-              </span>
-              <button
-                type="button"
-                onClick={toggleDrawer}
-                className="text-zinc-400 hover:text-white p-2 rounded-lg bg-zinc-900 border border-zinc-800"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      <dialog
+        ref={dialogRef}
+        id="mesh-command-drawer"
+        aria-labelledby="mesh-command-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          closeDrawer();
+        }}
+        onClose={closeDrawer}
+        onClick={(e) => {
+          if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
+            closeDrawer();
+          }
+        }}
+        className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none bg-transparent p-0 text-slate-100 backdrop:bg-slate-950/80 open:flex open:items-end open:justify-center"
+      >
+        <div
+          ref={sheetRef}
+          className="w-full max-w-lg rounded-t-2xl border-t sm:border border-slate-800 bg-slate-950 px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto overscroll-contain"
+        >
+          <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+            <h2
+              id="mesh-command-title"
+              className="font-mono text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate"
+            >
+              <Shield size={14} className="shrink-0" />
+              <span className="truncate">MESH COMMAND</span>
+            </h2>
+            <button
+              type="button"
+              onClick={closeDrawer}
+              aria-label="Close navigation menu"
+              className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          </div>
 
-            <div className="flex flex-col gap-2 font-mono text-xs">
-              <Link
-                href="/dashboard"
-                onClick={() => setIsDrawerOpen(false)}
-                className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl text-zinc-200 hover:text-amber-400 flex items-center justify-between"
-              >
-                <span>Node Dashboard</span>
-                <ArrowRight size={14} />
-              </Link>
-              <Link
-                href="/mesh/escrow"
-                onClick={() => setIsDrawerOpen(false)}
-                className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl text-zinc-200 hover:text-amber-400 flex items-center justify-between"
-              >
-                <span>Escrow Vault</span>
-                <ArrowRight size={14} />
-              </Link>
-              <Link
-                href="/academy"
-                onClick={() => setIsDrawerOpen(false)}
-                className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl text-zinc-200 hover:text-emerald-400 flex items-center justify-between"
-              >
-                <span>Academy Grid</span>
-                <ArrowRight size={14} />
-              </Link>
-              <Link
-                href="/council"
-                onClick={() => setIsDrawerOpen(false)}
-                className="p-3 bg-zinc-900/60 border border-zinc-800 rounded-xl text-zinc-200 hover:text-cyan-400 flex items-center justify-between"
-              >
-                <span>Council Governance</span>
-                <ArrowRight size={14} />
-              </Link>
-            </div>
+          <div className="flex flex-col gap-2">
+            {DRAWER_LINKS.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={closeDrawer}
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors duration-150 ${
+                    active
+                      ? 'bg-slate-900 border-slate-700 text-slate-50'
+                      : 'bg-slate-900/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className={`text-sm font-medium truncate ${active ? item.accent : 'text-slate-100'}`}>
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {item.description}
+                    </div>
+                  </div>
+                  <ArrowRight size={15} className="shrink-0 text-slate-500" />
+                </Link>
+              );
+            })}
           </div>
         </div>
-      )}
+      </dialog>
 
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-zinc-800 bg-slate-950/95 backdrop-blur-md shadow-lg pb-[max(env(safe-area-inset-bottom),20px)]"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950 pb-[max(env(safe-area-inset-bottom),0.5rem)]"
       >
-        <div className="flex justify-between items-center max-w-[384px] mx-auto px-5 pt-2 pb-1">
+        <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto px-2 pt-1.5 pb-1">
           <Link
             href="/dashboard"
-            onClick={() => setIsDrawerOpen(false)}
-            className={`min-h-[44px] min-w-[56px] flex flex-col items-center justify-center gap-1 transition-colors ${
-              isActive('/dashboard') && !isDrawerOpen ? 'text-amber-400' : 'text-zinc-400 hover:text-zinc-200'
+            onClick={closeDrawer}
+            aria-current={isActive('/dashboard') && !isDrawerOpen ? 'page' : undefined}
+            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+              isActive('/dashboard') && !isDrawerOpen
+                ? 'bg-slate-900 text-amber-300'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Home size={20} />
-            <span className="font-mono text-[9px] uppercase tracking-wider">Vault</span>
+            <Home size={19} className="shrink-0" />
+            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Vault</span>
           </Link>
 
           <Link
             href="/academy"
-            onClick={() => setIsDrawerOpen(false)}
-            className={`min-h-[44px] min-w-[56px] flex flex-col items-center justify-center gap-1 transition-colors ${
-              isActive('/academy') && !isDrawerOpen ? 'text-emerald-400' : 'text-zinc-400 hover:text-zinc-200'
+            onClick={closeDrawer}
+            aria-current={isActive('/academy') && !isDrawerOpen ? 'page' : undefined}
+            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+              isActive('/academy') && !isDrawerOpen
+                ? 'bg-slate-900 text-emerald-300'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <GraduationCap size={20} />
-            <span className="font-mono text-[9px] uppercase tracking-wider">Academy</span>
+            <GraduationCap size={19} className="shrink-0" />
+            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Academy</span>
           </Link>
 
           <Link
             href="/mesh/escrow"
-            onClick={() => setIsDrawerOpen(false)}
-            className={`min-h-[44px] min-w-[56px] flex flex-col items-center justify-center gap-1 transition-colors ${
-              isActive('/mesh/escrow') && !isDrawerOpen ? 'text-cyan-400' : 'text-zinc-400 hover:text-zinc-200'
+            onClick={closeDrawer}
+            aria-current={isActive('/mesh/escrow') && !isDrawerOpen ? 'page' : undefined}
+            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+              isActive('/mesh/escrow') && !isDrawerOpen
+                ? 'bg-slate-900 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Activity size={20} />
-            <span className="font-mono text-[9px] uppercase tracking-wider">Escrow</span>
+            <Activity size={19} className="shrink-0" />
+            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Escrow</span>
           </Link>
 
           <button
             type="button"
             onClick={toggleDrawer}
-            className={`min-h-[44px] min-w-[56px] flex flex-col items-center justify-center gap-1 transition-colors ${
-              isDrawerOpen ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+            aria-expanded={isDrawerOpen}
+            aria-controls="mesh-command-drawer"
+            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
+              isDrawerOpen
+                ? 'bg-slate-900 text-slate-100'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Menu size={20} />
-            <span className="font-mono text-[9px] uppercase tracking-wider">Menu</span>
+            <Menu size={19} className="shrink-0" />
+            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Menu</span>
           </button>
         </div>
       </nav>

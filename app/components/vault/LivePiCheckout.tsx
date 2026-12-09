@@ -176,12 +176,12 @@ export default function LivePiCheckout({
   const isBusy = status !== "READY" && status !== "ERROR" && status !== "SUCCESS";
 
   return (
-    <div className="w-full max-w-[384px] mx-auto p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-3 font-mono text-xs">
+    <div className="w-full min-w-0 p-3.5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 font-mono text-xs">
       <button
         type="button"
         onClick={handleCheckout}
         disabled={isBusy || isCompleted}
-        className={`w-full py-3.5 font-bold text-xs uppercase tracking-wider rounded-lg transition-all shadow-lg flex items-center justify-center gap-2 ${
+        className={`w-full min-h-[46px] px-4 py-3 font-semibold text-xs uppercase tracking-wider rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 whitespace-nowrap ${
           isCompleted
             ? "bg-emerald-500 text-slate-950 cursor-default"
             : "bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 cursor-pointer"
@@ -189,44 +189,48 @@ export default function LivePiCheckout({
       >
         {status === "READY" ? (
           <>
-            <Coins className="w-4 h-4" />
+            <Coins className="w-4 h-4 shrink-0" />
             <span>Lock {amount} Pi via SDK</span>
           </>
         ) : status === "ERROR" ? (
           <>
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-4 h-4 shrink-0" />
             <span>Retry {amount} Pi Lock</span>
           </>
         ) : isCompleted ? (
           <>
-            <CheckCircle2 className="w-4 h-4 text-slate-950" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-slate-950" />
             <span>Payment Succeeded</span>
           </>
         ) : (
           <>
-            <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none text-slate-950" />
             <span className="truncate">{status.replace(/_/g, " ")}...</span>
           </>
         )}
       </button>
 
       {errorMsg && (
-        <div className="p-3 bg-rose-950/40 border border-rose-900/60 rounded text-rose-400 text-[11px] leading-tight break-all">
+        <div className="p-2.5 bg-rose-950/40 border border-rose-800/70 rounded-xl text-rose-200 text-[11px] leading-snug break-all">
           {errorMsg}
         </div>
       )}
 
       {txDetails && (
-        <div className="p-3 bg-emerald-950/30 border border-emerald-900/50 rounded text-emerald-400 space-y-1 text-[10px]">
-          <p className="font-bold">TX HASH: {txDetails.txid?.slice(0, 16)}...</p>
-          <p className="text-slate-400">ID: {txDetails.paymentId?.slice(0, 16)}...</p>
+        <div className="p-3 bg-emerald-950/30 border border-emerald-800/70 rounded-xl text-emerald-300 space-y-1 text-[11px]">
+          <p className="font-semibold break-all">
+            TX HASH: {txDetails.txid?.slice(0, 16)}...
+          </p>
+          <p className="text-slate-400 break-all">
+            ID: {txDetails.paymentId?.slice(0, 16)}...
+          </p>
           {isCompleted && (
             <button
               type="button"
               onClick={handleReset}
-              className="mt-1 inline-flex items-center gap-1 text-[10px] text-cyan-400 hover:text-cyan-300 underline cursor-pointer"
+              className="mt-1 min-h-[32px] inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer whitespace-nowrap"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3 h-3 shrink-0" />
               <span>Start New Payment</span>
             </button>
           )}

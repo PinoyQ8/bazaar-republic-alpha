@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import QRCode from 'qrcode';
+import { RefreshCw, X } from 'lucide-react';
 
 export interface EscrowChallengeInput {
   escrowId: string;
@@ -64,6 +65,9 @@ export function SoloHostQrModal({
   const [status, setStatus] = useState<string>('PENDING');
   const [error, setError] = useState<string>('');
 
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
   const createChallenge = useCallback(async () => {
     setError('');
     setStatus('PENDING');
@@ -121,6 +125,26 @@ export function SoloHostQrModal({
   }, [open, createChallenge]);
 
   useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    }
+
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open || !challengeId || status !== 'PENDING') return;
 
     const interval = setInterval(async () => {
@@ -163,64 +187,133 @@ export function SoloHostQrModal({
 
   const subtitle =
     purpose === 'PAYMENT'
-      ? `${payment?.memo || 'SoloHost Payment'}${payment?.orderId ? ` • ${payment.orderId}` : ''}`
+      ? `${payment?.memo || 'SoloHost Payment'}${payment?.orderId ? ` · ${payment.orderId}` : ''}`
       : purpose === 'ESCROW_ACTION'
-      ? `Escrow ${escrow?.escrowId} • ${escrow?.amountStroops} stroops`
+      ? `Escrow ${escrow?.escrowId} · ${escrow?.amountStroops} stroops`
       : 'Scan with any phone after Pi Sign-In to validate Pioneer ID';
 
+  const statusTone =
+    status === 'APPROVED' || status === 'CONSUMED'
+      ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
+      : status === 'EXPIRED' || status === 'REJECTED'
+      ? 'border-rose-800/70 bg-rose-950/60 text-rose-300'
+      : 'border-amber-800/70 bg-amber-950/60 text-amber-300';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-xl space-y-4">
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="text-base font-bold">{heading}</h2>
-            <p className="text-xs text-slate-400">{subtitle}</p>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="solohost-qr-modal-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none bg-transparent p-3 sm:p-4 text-slate-100 backdrop:bg-slate-950/85 open:flex open:items-center open:justify-center"
+    >
+      <div
+        ref={panelRef}
+        className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 text-slate-100 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <h1
+              id="solohost-qr-modal-title"
+              className="text-sm sm:text-base font-semibold text-slate-50 leading-snug"
+            >
+              {heading}
+            </h1>
+            <p className="text-xs text-slate-400 break-all leading-snug">{subtitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+            aria-label="Close QR dialog"
+            className="shrink-0 whitespace-nowrap min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-100 transition-colors duration-150 cursor-pointer"
           >
-            Close
+            <X size={16} />
           </button>
         </div>
 
-        <div className="flex flex-col items-center justify-center rounded-xl bg-white p-4">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-white p-3.5 border border-slate-800">
           {qrDataUrl ? (
-            <img src={qrDataUrl} alt="SoloHost Authorization QR" className="h-56 w-56" />
+            <img
+              src={qrDataUrl}
+              alt="SoloHost Authorization QR"
+              className="w-full max-w-[216px] aspect-square object-contain"
+            />
           ) : (
-            <div className="flex h-56 w-56 items-center justify-center text-xs text-slate-600">
+            <div className="flex w-full max-w-[216px] aspect-square items-center justify-center font-mono text-xs text-slate-600">
               {error ? 'QR Error' : 'Generating QR...'}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between rounded-lg bg-slate-950 px-3 py-2 text-xs">
-          <span className="text-slate-400">Fallback Code:</span>
-          <span className="font-mono font-bold tracking-wider text-amber-400">{shortCode || '------'}</span>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs">
+          <span className="text-slate-400 shrink-0">Fallback Code</span>
+          <span className="font-mono font-semibold tracking-wider text-amber-300 tabular-nums">
+            {shortCode || '------'}
+          </span>
         </div>
 
-        {scanUrl && (
-          <div className="truncate text-[11px] text-slate-500" title={scanUrl}>
-            URL: {scanUrl}
+        {(challengeId || escrow?.nonce || escrow?.counterpartyAddress || scanUrl) && (
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 space-y-1 font-mono text-[10px] text-slate-400">
+            {challengeId && (
+              <div className="min-w-0 break-all">
+                <span className="text-slate-500">ID: </span>
+                <span className="text-slate-300">{challengeId}</span>
+              </div>
+            )}
+            {escrow?.nonce && (
+              <div className="min-w-0 break-all">
+                <span className="text-slate-500">Nonce: </span>
+                <span className="text-slate-300 tabular-nums">{escrow.nonce}</span>
+              </div>
+            )}
+            {escrow?.counterpartyAddress && (
+              <div className="min-w-0 break-all">
+                <span className="text-slate-500">Counterparty: </span>
+                <span className="text-cyan-300">{escrow.counterpartyAddress}</span>
+              </div>
+            )}
+            {scanUrl && (
+              <div className="min-w-0 truncate text-slate-500" title={scanUrl}>
+                URL: {scanUrl}
+              </div>
+            )}
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-1 text-xs">
-          <span className="text-slate-400">Status: {status}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <span className="flex items-center gap-1.5 text-slate-400">
+            <span>Status</span>
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${statusTone}`}
+            >
+              {status}
+            </span>
+          </span>
           {(status === 'EXPIRED' || status === 'REJECTED' || Boolean(error)) && (
             <button
               type="button"
               onClick={createChallenge}
-              className="rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-amber-400"
+              className="shrink-0 whitespace-nowrap min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 font-mono text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
             >
-              Regenerate QR
+              <RefreshCw size={13} className="shrink-0" />
+              <span>Regenerate QR</span>
             </button>
           )}
         </div>
 
-        {error && <div className="text-xs text-rose-400">{error}</div>}
+        {error && (
+          <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 p-2.5 text-xs text-rose-200 break-words">
+            {error}
+          </div>
+        )}
       </div>
-    </div>
+    </dialog>
   );
 }
