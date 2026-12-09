@@ -75,12 +75,13 @@ export default function MeshEscrowPage() {
   // Sync selectedDisputeVault with refreshed vaults
   useEffect(() => {
     if (!selectedDisputeVault) return;
-    const targetKey = (selectedDisputeVault.escrowId || selectedDisputeVault.id || "").trim();
-    const updated = vaults.find((v) => ((v.escrowId || v.id || "").trim() === targetKey));
+    const targetKey = (selectedDisputeVault.escrowId || selectedDisputeVault.id || '').trim();
+    const updated = vaults.find((v) => (v.escrowId || v.id || '').trim() === targetKey);
     if (updated) {
       setSelectedDisputeVault(updated);
     }
   }, [vaults, selectedDisputeVault]);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -380,387 +381,423 @@ export default function MeshEscrowPage() {
 
   return (
     <PioneerAuthGate>
-      <div className="min-h-screen bg-neutral-950 text-neutral-100 p-3 sm:p-6 font-sans pb-28">
-        <div className="max-w-[384px] mx-auto space-y-4 font-mono">
-          {/* TOP BAR */}
-          <div className="flex items-center justify-between pt-2">
-            <Link
-              href="/mesh"
-              className="p-2 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-400 hover:text-white transition flex items-center gap-1.5 text-xs font-mono"
+      <div className="w-full min-w-0 space-y-4 text-slate-100">
+        {/* Top Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <Link
+            href="/mesh"
+            className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
+          >
+            <ArrowLeft size={15} className="shrink-0" />
+            <span>Hub</span>
+          </Link>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className={`shrink-0 whitespace-nowrap text-[10px] font-mono border px-2 py-0.5 rounded-md font-semibold uppercase ${tierMeta.badgeClass}`}
             >
-              <ArrowLeft size={16} /> Hub
-            </Link>
-            <div className="flex items-center space-x-1.5">
-              <span
-                className={`text-[9px] font-mono border px-2 py-0.5 rounded font-bold uppercase ${tierMeta.badgeClass}`}
-              >
-                {tierMeta.shortLabel}
-              </span>
-              <span className="text-[10px] font-mono bg-indigo-950 text-indigo-400 border border-indigo-800 px-2 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-1">
-                <ShieldCheck size={10} /> Noir ZK
-              </span>
-            </div>
-          </div>
-
-          {/* PI COMPLIANCE BANNER */}
-          <div className="bg-purple-950/40 border border-purple-800/80 p-3 rounded-2xl flex items-center justify-between font-mono text-[10px] text-purple-300">
-            <span className="flex items-center gap-1.5 font-bold">
-              <ShieldCheck size={14} className="text-purple-400" /> Pi Ecosystem Compliant
+              {tierMeta.shortLabel}
             </span>
-            <span className="bg-purple-900/60 text-purple-200 px-2 py-0.5 rounded font-bold uppercase border border-purple-700">
-              100% Settled in Pi (PI)
+            <span className="shrink-0 whitespace-nowrap text-[10px] font-mono bg-cyan-950/60 text-cyan-300 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold uppercase tracking-wider inline-flex items-center gap-1">
+              <ShieldCheck size={11} className="shrink-0" />
+              <span>Noir ZK</span>
             </span>
           </div>
+        </header>
 
-          {/* EXECUTION / VIEW CLEARANCE NOTICE */}
-          {!executeAccess.allowed && (
-            <div className="bg-amber-950/30 border border-amber-800/70 p-3 rounded-2xl font-mono text-[10px] text-amber-200 space-y-1">
-              <div className="flex items-center justify-between font-bold text-amber-300">
-                <span className="flex items-center gap-1.5">
-                  <Lock size={12} className="text-amber-400" />
+        {/* Pi Compliance Banner */}
+        <div className="bg-slate-900 border border-emerald-800/60 px-3.5 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-emerald-300">
+          <span className="flex items-center gap-1.5 min-w-0 font-semibold">
+            <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
+            <span className="truncate">Pi Ecosystem Compliant</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap bg-emerald-950/70 text-emerald-200 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border border-emerald-800/70">
+            100% Settled in Pi (PI)
+          </span>
+        </div>
+
+        {/* Execution / View Clearance Notice */}
+        {!executeAccess.allowed && (
+          <div className="bg-amber-950/30 border border-amber-800/70 p-3.5 rounded-2xl text-xs text-amber-200 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-semibold text-amber-300">
+              <span className="flex items-center gap-1.5 min-w-0 text-[11px]">
+                <Lock size={13} className="shrink-0 text-amber-400" />
+                <span className="truncate">
                   Escrow Ledger: {viewAccess.allowed ? 'View-Only Mode' : 'Restricted'}
                 </span>
-                <span className="bg-amber-950/80 border border-amber-700/70 px-1.5 py-0.5 rounded text-[9px]">
-                  {executeAccess.requiredTierLabel}
-                </span>
-              </div>
-              <p className="text-neutral-300 leading-relaxed">
-                {executeAccess.reason ||
-                  'Vault inspection is open; creating or executing escrow locks requires an active role/passport and Tier 2+.'}
+              </span>
+              <span className="shrink-0 whitespace-nowrap bg-amber-950/80 border border-amber-800/70 px-2 py-0.5 rounded-md text-[10px]">
+                {executeAccess.requiredTierLabel}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {executeAccess.reason ||
+                'Vault inspection is open; creating or executing escrow locks requires an active role/passport and Tier 2+.'}
+            </p>
+          </div>
+        )}
+
+        {/* Native Pi SDK Gateway Component */}
+        <LivePiCheckout
+          amount={1.0}
+          memo="Bazaar Republic Escrow Settlement Test"
+          onSuccess={() => fetchEscrows({ clearVaultCache: true })}
+        />
+
+        {/* Hero & Tabs */}
+        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="text-base font-semibold text-slate-50 flex items-center gap-2 tracking-tight">
+                <ShieldCheck size={17} className="shrink-0 text-cyan-400" />
+                <span className="truncate">E-Network Merchant Escrow</span>
+              </h1>
+              <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                48-Hour Timelock · Passkey Vaults · 5-Elder Council
               </p>
             </div>
-          )}
-
-          {/* NATIVE PI SDK GATEWAY COMPONENT */}
-          <LivePiCheckout
-            amount={1.0}
-            memo="Bazaar Republic Escrow Settlement Test"
-            onSuccess={() => fetchEscrows({ clearVaultCache: true })}
-          />
-
-          {/* HERO & TABS */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-base font-bold text-white flex items-center gap-2 font-sans">
-                  <ShieldCheck size={18} className="text-indigo-400" /> E-Network Merchant Escrow
-                </h1>
-                <p className="text-[11px] text-neutral-400 font-mono mt-0.5">
-                  48-Hour Timelock • Passkey Vaults • 5-Elder Council
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => fetchEscrows({ clearVaultCache: true })}
-                disabled={loading}
-                title="Refresh ledger and vault lookups"
-                className="p-1.5 text-neutral-400 hover:text-white bg-neutral-950 border border-neutral-800 rounded-xl cursor-pointer"
-              >
-                <RefreshCw
-                  size={13}
-                  className={loading ? 'animate-spin text-indigo-400' : ''}
-                />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-neutral-950 rounded-2xl border border-neutral-800 font-mono text-xs">
-              <button
-                type="button"
-                onClick={() => setActiveTab('vaults')}
-                className={`py-2 rounded-xl transition font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'vaults'
-                    ? 'bg-indigo-950 border border-indigo-700 text-indigo-300'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
-              >
-                <Lock size={14} /> Active Vaults ({filteredVaults.length} / {vaults.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  setActiveTab('create');
-                }}
-                title={
-                  executeAccess.allowed
-                    ? 'Lock a new escrow vault'
-                    : executeAccess.reason
-                }
-                className={`py-2 rounded-xl transition font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'create'
-                    ? 'bg-indigo-950 border border-indigo-700 text-indigo-300'
-                    : executeAccess.allowed
-                      ? 'text-neutral-400 hover:text-white'
-                      : 'text-neutral-500 hover:text-amber-300'
-                }`}
-              >
-                {executeAccess.allowed ? (
-                  <Plus size={14} />
-                ) : (
-                  <Lock size={13} className="text-amber-400" />
-                )}
-                Lock New Vault
-              </button>
-            </div>
-          </div>
-
-          {/* TAB 1: MODULAR ESCROW CARDS */}
-          {activeTab === 'vaults' && (
-            <div className="space-y-3">
-              {/* VAULT FILTER BAR */}
-              <div className="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-3 space-y-2 text-[10px]">
-                <div className="flex flex-wrap gap-1">
-                  {(['LOCKED', 'ALL', 'DISPUTED', 'RELEASED', 'REFUNDED'] as const).map(
-                    (st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setStatusFilter(st)}
-                        className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
-                          statusFilter === st
-                            ? 'bg-indigo-950 border-indigo-600 text-indigo-300 font-bold'
-                            : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    )
-                  )}
-                </div>
-
-                <div className="relative">
-                  <Search
-                    size={12}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500"
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter by ID (e.g. VAULT_CD6_01) or address..."
-                    className="w-full bg-neutral-950 border border-neutral-800 rounded-xl pl-7 pr-2.5 py-1.5 text-[11px] text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-              </div>
-
-              {fetchError && (
-                <div className="p-3 bg-rose-950/40 border border-rose-800/60 rounded-2xl text-[11px] text-rose-300 flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0" />
-                  <span>{fetchError}</span>
-                </div>
-              )}
-
-              {filteredVaults.length === 0 ? (
-                <div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-2xl text-[11px] text-neutral-400 text-center space-y-2">
-                  <p>
-                    No vaults match <strong className="text-neutral-200">{statusFilter}</strong>
-                    {searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}.
-                  </p>
-                  {statusFilter !== 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter('ALL')}
-                      className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-indigo-300 hover:border-indigo-700 cursor-pointer"
-                    >
-                      Show All ({vaults.length})
-                    </button>
-                  )}
-                </div>
-              ) : (
-                filteredVaults.map((vault) => {
-                  const escrowKey = (vault.escrowId || vault.id).trim();
-                  return (
-                    <EscrowCard
-                      key={escrowKey}
-                      initialEscrowId={escrowKey}
-                      cachedVault={vaultCache.get(escrowKey)}
-                      onRequestVaultLookup={(force) =>
-                        fetchVaultLookup(escrowKey, { force })
-                      }
-                    />
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {/* TAB 2: LOCK NEW ESCROW FORM */}
-          {activeTab === 'create' && (
-            <form
-              onSubmit={handleCreateVault}
-              className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl space-y-3.5"
-            >
-              <div className="flex justify-between items-center">
-                <h2 className="text-xs font-mono font-bold text-neutral-300 uppercase tracking-wider">
-                  Create Merchant Escrow Lock
-                </h2>
-                <span className="text-[10px] font-mono text-indigo-400">
-                  {executeAccess.allowed ? 'T2+ Cleared' : executeAccess.requiredTierLabel}
-                </span>
-              </div>
-
-              {!executeAccess.allowed && (
-                <div className="p-2.5 bg-amber-950/30 border border-amber-800/70 rounded-xl text-[10px] text-amber-200 flex items-center gap-1.5">
-                  <Lock size={12} className="shrink-0 text-amber-400" />
-                  <span>
-                    {executeAccess.reason ||
-                      `Locking new escrow vaults requires ${executeAccess.requiredTierLabel}.`}
-                  </span>
-                </div>
-              )}
-
-              {formError && (
-                <div className="p-2.5 bg-rose-950/40 border border-rose-800/60 rounded-xl text-[10px] text-rose-300 flex items-center gap-1.5">
-                  <AlertCircle size={12} className="shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-neutral-400 block">
-                  Service Provider Wallet / UID
-                </label>
-                <input
-                  type="text"
-                  required
-                  disabled={!executeAccess.allowed || isCreating}
-                  placeholder="GAU5... or @Merchant_Pioneer"
-                  value={providerAddress}
-                  onChange={(e) => setProviderAddress(e.target.value)}
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-600 disabled:opacity-50"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2 space-y-1">
-                  <label className="text-[11px] font-mono text-neutral-400 block">
-                    Escrow Amount (PI)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.0000001"
-                    required
-                    disabled={!executeAccess.allowed || isCreating}
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-600 disabled:opacity-50"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-neutral-400 block">
-                    Settlement
-                  </label>
-                  <div className="w-full bg-purple-950/80 border border-purple-800 rounded-xl p-2.5 text-xs font-mono text-purple-300 font-bold text-center flex items-center justify-center gap-1">
-                    <ShieldCheck size={12} className="text-purple-400" /> PI Only
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-neutral-400 block">
-                  Auto-Release Timelock
-                </label>
-                <div className="grid grid-cols-3 gap-1.5 font-mono text-xs">
-                  {['24', '48', '72'].map((hrs) => (
-                    <button
-                      type="button"
-                      key={hrs}
-                      disabled={!executeAccess.allowed || isCreating}
-                      onClick={() => setTimelockHours(hrs)}
-                      className={`py-2 rounded-xl border transition text-center cursor-pointer disabled:opacity-50 ${
-                        timelockHours === hrs
-                          ? 'bg-indigo-950 border-indigo-600 text-indigo-300 font-bold'
-                          : 'bg-neutral-950 border-neutral-800 text-neutral-400'
-                      }`}
-                    >
-                      {hrs} Hours
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-neutral-400 block">
-                  Service Scope Reference
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={!executeAccess.allowed || isCreating}
-                  placeholder="Describe service deliverables or order scope..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-600 disabled:opacity-50"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={!executeAccess.allowed || isCreating}
-                title={executeAccess.allowed ? undefined : executeAccess.reason}
-                className="w-full py-3 bg-linear-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 font-bold rounded-xl text-white text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition shadow-lg disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isCreating ? (
-                  <>
-                    <RefreshCw size={14} className="animate-spin text-cyan-300" />
-                    Locking Vault Contract...
-                  </>
-                ) : !executeAccess.allowed ? (
-                  <>
-                    <Lock size={14} />
-                    Requires {executeAccess.requiredTierLabel}
-                  </>
-                ) : (
-                  <>
-                    <Lock size={14} />
-                    Deposit & Lock Escrow Vault (PI)
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* ADJUDICATOR APPEAL PORTAL */}
-          <div className="bg-neutral-900/50 border border-neutral-800 p-3.5 rounded-2xl space-y-2 font-mono text-xs">
-            <div className="flex items-center justify-between text-neutral-300">
-              <span className="font-bold flex items-center gap-1.5 text-amber-400">
-                <Scale size={14} /> Dispute Governance (5-Elder Panel)
-              </span>
-              <span className="text-[10px] text-cyan-400 bg-cyan-950 border border-cyan-800 px-1.5 py-0.5 rounded font-bold">
-                {GOVERNANCE_TIER_META[5].shortLabel}
-              </span>
-            </div>
-            <p className="text-[11px] text-neutral-400 leading-relaxed">
-              Disputed locks trigger VRF selection of 5 Genesis 100 Elders. Settled
-              via game-theoretic{' '}
-              <strong className="text-neutral-200">
-                75% Winner / 25% Non-Biased Elder
-              </strong>{' '}
-              bond split.
-            </p>
             <button
               type="button"
-              disabled={!elderAdjudicatePerm.allowed}
-              onClick={handleLaunchAdjudicationPortal}
-              title={
-                elderAdjudicatePerm.allowed
-                  ? 'Open Genesis 100 Adjudicator Portal'
-                  : elderAdjudicatePerm.reason
-              }
-              className="w-full py-2 bg-neutral-950 hover:bg-neutral-900 border border-neutral-800 text-amber-400 hover:text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+              onClick={() => fetchEscrows({ clearVaultCache: true })}
+              disabled={loading}
+              aria-label="Refresh ledger and vault lookups"
+              title="Refresh ledger and vault lookups"
+              className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
             >
-              {elderAdjudicatePerm.allowed ? (
-                <Award size={14} />
+              <RefreshCw
+                size={14}
+                className={loading ? 'animate-spin motion-reduce:animate-none text-cyan-400' : ''}
+              />
+            </button>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Escrow views"
+            className="grid grid-cols-2 gap-1.5 p-1 bg-slate-950 rounded-xl border border-slate-800 font-mono text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'vaults'}
+              onClick={() => setActiveTab('vaults')}
+              className={`min-h-[42px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                activeTab === 'vaults'
+                  ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
+                  : 'border border-transparent text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <Lock size={13} className="shrink-0" />
+              <span className="truncate">
+                Vaults ({filteredVaults.length}/{vaults.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'create'}
+              onClick={() => {
+                setFormError(null);
+                setActiveTab('create');
+              }}
+              title={
+                executeAccess.allowed
+                  ? 'Lock a new escrow vault'
+                  : executeAccess.reason
+              }
+              className={`min-h-[42px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                activeTab === 'create'
+                  ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
+                  : executeAccess.allowed
+                    ? 'border border-transparent text-slate-400 hover:text-slate-100'
+                    : 'border border-transparent text-slate-500 hover:text-amber-300'
+              }`}
+            >
+              {executeAccess.allowed ? (
+                <Plus size={14} className="shrink-0" />
               ) : (
-                <Lock size={13} className="text-amber-500" />
+                <Lock size={13} className="shrink-0 text-amber-400" />
               )}
+              <span className="truncate">Lock New Vault</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Tab 1: Modular Escrow Cards */}
+        {activeTab === 'vaults' && (
+          <div className="space-y-3">
+            {/* Vault Filter Bar */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {(['LOCKED', 'ALL', 'DISPUTED', 'RELEASED', 'REFUNDED'] as const).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      aria-pressed={statusFilter === st}
+                      className={`shrink-0 whitespace-nowrap min-h-[32px] px-2.5 py-1 rounded-lg border font-mono text-[10px] transition-colors duration-150 cursor-pointer ${
+                        statusFilter === st
+                          ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="relative min-w-0">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter by ID (e.g. VAULT_CD6_01) or address..."
+                  className="w-full min-w-0 min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
+                />
+              </div>
+            </div>
+
+            {fetchError && (
+              <div className="p-3 bg-rose-950/40 border border-rose-800/70 rounded-2xl text-xs text-rose-200 flex items-center gap-2">
+                <AlertCircle size={15} className="shrink-0 text-rose-400" />
+                <span className="min-w-0 break-words">{fetchError}</span>
+              </div>
+            )}
+
+            {filteredVaults.length === 0 ? (
+              <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl text-xs text-slate-400 text-center space-y-2.5">
+                <p>
+                  No vaults match <strong className="text-slate-200 font-mono">{statusFilter}</strong>
+                  {searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}.
+                </p>
+                {statusFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('ALL')}
+                    className="shrink-0 whitespace-nowrap min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[11px] text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
+                  >
+                    Show All ({vaults.length})
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredVaults.map((vault) => {
+                const escrowKey = (vault.escrowId || vault.id).trim();
+                return (
+                  <EscrowCard
+                    key={escrowKey}
+                    initialEscrowId={escrowKey}
+                    cachedVault={vaultCache.get(escrowKey)}
+                    onRequestVaultLookup={(force) =>
+                      fetchVaultLookup(escrowKey, { force })
+                    }
+                  />
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Lock New Escrow Form */}
+        {activeTab === 'create' && (
+          <form
+            onSubmit={handleCreateVault}
+            className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3.5"
+          >
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <h2 className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider">
+                Create Merchant Escrow Lock
+              </h2>
+              <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md">
+                {executeAccess.allowed ? 'T2+ Cleared' : executeAccess.requiredTierLabel}
+              </span>
+            </div>
+
+            {!executeAccess.allowed && (
+              <div className="p-2.5 bg-amber-950/30 border border-amber-800/70 rounded-xl text-[11px] text-amber-200 flex items-start gap-2">
+                <Lock size={13} className="shrink-0 text-amber-400 mt-0.5" />
+                <span className="min-w-0 leading-snug">
+                  {executeAccess.reason ||
+                    `Locking new escrow vaults requires ${executeAccess.requiredTierLabel}.`}
+                </span>
+              </div>
+            )}
+
+            {formError && (
+              <div className="p-2.5 bg-rose-950/40 border border-rose-800/70 rounded-xl text-[11px] text-rose-200 flex items-start gap-2">
+                <AlertCircle size={13} className="shrink-0 text-rose-400 mt-0.5" />
+                <span className="min-w-0 break-words">{formError}</span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="escrow-provider-address"
+                className="text-[11px] font-mono text-slate-400 block"
+              >
+                Service Provider Wallet / UID
+              </label>
+              <input
+                id="escrow-provider-address"
+                type="text"
+                required
+                disabled={!executeAccess.allowed || isCreating}
+                placeholder="GAU5... or @Merchant_Pioneer"
+                value={providerAddress}
+                onChange={(e) => setProviderAddress(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2 min-w-0 space-y-1.5">
+                <label
+                  htmlFor="escrow-amount-pi"
+                  className="text-[11px] font-mono text-slate-400 block"
+                >
+                  Escrow Amount (PI)
+                </label>
+                <input
+                  id="escrow-amount-pi"
+                  type="number"
+                  step="0.0000001"
+                  required
+                  disabled={!executeAccess.allowed || isCreating}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono tabular-nums text-slate-100 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
+                />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <span className="text-[11px] font-mono text-slate-400 block truncate">
+                  Settlement
+                </span>
+                <div className="w-full min-h-[44px] bg-emerald-950/50 border border-emerald-800/70 rounded-xl px-2 py-2.5 text-xs font-mono text-emerald-300 font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
+                  <ShieldCheck size={13} className="shrink-0 text-emerald-400" />
+                  <span>PI Only</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-mono text-slate-400 block">
+                Auto-Release Timelock
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 font-mono text-xs">
+                {['24', '48', '72'].map((hrs) => (
+                  <button
+                    type="button"
+                    key={hrs}
+                    disabled={!executeAccess.allowed || isCreating}
+                    onClick={() => setTimelockHours(hrs)}
+                    aria-pressed={timelockHours === hrs}
+                    className={`min-h-[42px] rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                      timelockHours === hrs
+                        ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    {hrs} Hours
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="escrow-service-scope"
+                className="text-[11px] font-mono text-slate-400 block"
+              >
+                Service Scope Reference
+              </label>
+              <textarea
+                id="escrow-service-scope"
+                rows={2}
+                disabled={!executeAccess.allowed || isCreating}
+                placeholder="Describe service deliverables or order scope..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={!executeAccess.allowed || isCreating}
+              title={executeAccess.allowed ? undefined : executeAccess.reason}
+              className="w-full min-h-[46px] px-4 py-3 bg-cyan-500 hover:bg-cyan-400 font-semibold rounded-xl text-slate-950 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+            >
+              {isCreating ? (
+                <>
+                  <RefreshCw size={14} className="shrink-0 animate-spin motion-reduce:animate-none" />
+                  <span>Locking Vault Contract...</span>
+                </>
+              ) : !executeAccess.allowed ? (
+                <>
+                  <Lock size={14} className="shrink-0" />
+                  <span>Requires {executeAccess.requiredTierLabel}</span>
+                </>
+              ) : (
+                <>
+                  <Lock size={14} className="shrink-0" />
+                  <span>Deposit & Lock Escrow (PI)</span>
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {/* Adjudicator Appeal Portal */}
+        <section className="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-xs font-semibold flex items-center gap-1.5 text-amber-300 min-w-0">
+              <Scale size={14} className="shrink-0 text-amber-400" />
+              <span className="truncate">Dispute Governance (5-Elder Panel)</span>
+            </span>
+            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold">
+              {GOVERNANCE_TIER_META[5].shortLabel}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Disputed locks trigger VRF selection of 5 Genesis 100 Elders. Settled
+            via game-theoretic{' '}
+            <strong className="text-slate-200 font-medium">
+              75% Winner / 25% Non-Biased Elder
+            </strong>{' '}
+            bond split.
+          </p>
+          <button
+            type="button"
+            disabled={!elderAdjudicatePerm.allowed}
+            onClick={handleLaunchAdjudicationPortal}
+            title={
+              elderAdjudicatePerm.allowed
+                ? 'Open Genesis 100 Adjudicator Portal'
+                : elderAdjudicatePerm.reason
+            }
+            className="w-full min-h-[44px] px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap"
+          >
+            {elderAdjudicatePerm.allowed ? (
+              <Award size={15} className="shrink-0" />
+            ) : (
+              <Lock size={13} className="shrink-0 text-amber-400" />
+            )}
+            <span className="truncate">
               {elderAdjudicatePerm.allowed
                 ? 'Genesis 100 Adjudicator Portal'
                 : `Elder Portal Locked (${GOVERNANCE_TIER_META[5].shortLabel})`}
-            </button>
-          </div>
-        </div>
+            </span>
+          </button>
+        </section>
 
-        {/* 5-ELDER DISPUTE MODAL */}
+        {/* 5-Elder Dispute Modal */}
         {selectedDisputeVault && (
           <ElderDisputeModal
             elderUid={pioneer?.uid}

@@ -154,41 +154,41 @@ export default function StakingPoolCard({
   );
 
   const effectiveUid = useMemo(
-  () =>
-    pioneerUid && pioneerUid.trim().length > 0
-      ? pioneerUid.trim()
-      : DEFAULT_PIONEER_UID,
-  [pioneerUid]
-);
+    () =>
+      pioneerUid && pioneerUid.trim().length > 0
+        ? pioneerUid.trim()
+        : DEFAULT_PIONEER_UID,
+    [pioneerUid]
+  );
 
-const fetchPoolState = useCallback(
-  async (silent = false) => {
-    if (!silent) setRefreshing(true);
-    try {
-      const query = effectiveUid
-        ? `?pioneerUid=${encodeURIComponent(effectiveUid)}`
-        : "";
-      const res = await fetch(`/api/staking/pool${query}`, {
-        cache: "no-store",
-      });
-      const json = (await res.json().catch(() => ({}))) as PoolApiResponse;
+  const fetchPoolState = useCallback(
+    async (silent = false) => {
+      if (!silent) setRefreshing(true);
+      try {
+        const query = effectiveUid
+          ? `?pioneerUid=${encodeURIComponent(effectiveUid)}`
+          : "";
+        const res = await fetch(`/api/staking/pool${query}`, {
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => ({}))) as PoolApiResponse;
 
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Failed to load staking pool.");
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to load staking pool.");
+        }
+
+        setData(json);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Network error loading pool.";
+        setBanner({ type: "err", text: msg });
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-      setData(json);
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Network error loading pool.";
-      setBanner({ type: "err", text: msg });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  },
-  [effectiveUid]
-);
+    },
+    [effectiveUid]
+  );
 
   useEffect(() => {
     fetchPoolState(false);
@@ -219,149 +219,149 @@ const fetchPoolState = useCallback(
   }, [stakeAmountPi]);
 
   const handleDeposit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!vaultPermission.allowed) {
-    setBanner({
-      type: "err",
-      text: vaultPermission.reason ?? "Insufficient tier clearance for staking.",
-    });
-    return;
-  }
-  setBanner(null);
-  setSubmitting(true);
-  try {
-    const numericAmount = Number.parseFloat(stakeAmountPi);
-    if (onExecuteStake && Number.isFinite(numericAmount) && numericAmount > 0) {
-      await onExecuteStake(numericAmount);
+    e.preventDefault();
+    if (!vaultPermission.allowed) {
+      setBanner({
+        type: "err",
+        text: vaultPermission.reason ?? "Insufficient tier clearance for staking.",
+      });
+      return;
     }
-    const res = await fetch("/api/staking/deposit", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-pioneer-uid": effectiveUid,
-      },
-      body: JSON.stringify({
-        pioneerUid: effectiveUid,
-        stellarAddress: stellarAddress || effectiveUid,
-        amountPi: stakeAmountPi,
-        lockTierDays,
-        uptimeShieldPct: defaultUptimeShieldPct,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Stake deposit failed.");
-    }
-    setBanner({
-      type: "ok",
-      text: `Locked ${json.stake?.principalPiFormatted ?? stakeAmountPi} Pi (${lockTierDays}d tier) -> ${json.stake?.stakeId}`,
-    });
-    await fetchPoolState(true);
-  } catch (err: unknown) {
-    setBanner({
-      type: "err",
-      text: err instanceof Error ? err.message : "Failed to deposit stake.",
-    });
-  } finally {
-    setSubmitting(false);
-  }
-};
-
-const handleClaim = async (stakeId?: string) => {
-  if (!vaultPermission.allowed) {
-    setBanner({
-      type: "err",
-      text: vaultPermission.reason ?? "Insufficient tier clearance to claim rewards.",
-    });
-    return;
-  }
-  setBanner(null);
-  setClaimingId(stakeId ?? "ALL");
-  try {
-    const res = await fetch("/api/staking/claim", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-pioneer-uid": effectiveUid,
-      },
-      body: JSON.stringify({
-        pioneerUid: effectiveUid,
-        ...(stakeId ? { stakeId } : {}),
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Claim failed.");
-    }
-    setBanner({
-      type: "ok",
-      text: `Claimed ${json.totalClaimedMbzrFormatted} mBZR (${json.piEquivalentFormatted} Pi eq.)`,
-    });
-    await fetchPoolState(true);
-  } catch (err: unknown) {
-    setBanner({
-      type: "err",
-      text: err instanceof Error ? err.message : "Failed to claim accrued rewards.",
-    });
-  } finally {
-    setClaimingId(null);
-  }
-};
-
-const handleUnstake = async (stake: StakePositionItem) => {
-  if (!vaultPermission.allowed) {
-    setBanner({
-      type: "err",
-      text: vaultPermission.reason ?? "Insufficient tier clearance to unbond stake.",
-    });
-    return;
-  }
-  setBanner(null);
-  setUnstakingId(stake.stakeId);
-  const action =
-    stake.status === "UNBONDING" ? "COMPLETE_UNBOND" : "REQUEST_UNBOND";
-  try {
-    const res = await fetch("/api/staking/unstake", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-pioneer-uid": effectiveUid,
-      },
-      body: JSON.stringify({
-        stakeId: stake.stakeId,
-        pioneerUid: effectiveUid,
-        action,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.success) {
-      if (json.error === "STAKE_LOCK_ACTIVE") {
-        throw new Error(`Lock active until ${formatShortDate(json.unlocksAt)}`);
+    setBanner(null);
+    setSubmitting(true);
+    try {
+      const numericAmount = Number.parseFloat(stakeAmountPi);
+      if (onExecuteStake && Number.isFinite(numericAmount) && numericAmount > 0) {
+        await onExecuteStake(numericAmount);
       }
-      if (json.error === "UNBONDING_COOLDOWN_IN_PROGRESS") {
-        throw new Error(
-          `Cooldown active until ${formatShortDate(json.unbondCompletesAt)}`
-        );
+      const res = await fetch("/api/staking/deposit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-pioneer-uid": effectiveUid,
+        },
+        body: JSON.stringify({
+          pioneerUid: effectiveUid,
+          stellarAddress: stellarAddress || effectiveUid,
+          amountPi: stakeAmountPi,
+          lockTierDays,
+          uptimeShieldPct: defaultUptimeShieldPct,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Stake deposit failed.");
       }
-      throw new Error(json.error || "Unstake request failed.");
+      setBanner({
+        type: "ok",
+        text: `Locked ${json.stake?.principalPiFormatted ?? stakeAmountPi} Pi (${lockTierDays}d tier) -> ${json.stake?.stakeId}`,
+      });
+      await fetchPoolState(true);
+    } catch (err: unknown) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to deposit stake.",
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setBanner({
-      type: "ok",
-      text:
-        json.stage === "UNBONDING"
-          ? `Unbonding started for ${stake.stakeId}; completes ${formatShortDate(json.unbondCompletesAt)}`
-          : `Withdrawn ${json.releasedPrincipalPiFormatted} Pi from ${stake.stakeId}`,
-    });
-    await fetchPoolState(true);
-  } catch (err: unknown) {
-    setBanner({
-      type: "err",
-      text: err instanceof Error ? err.message : "Failed to process unstake.",
-    });
-  } finally {
-    setUnstakingId(null);
-  }
-};
+  };
+
+  const handleClaim = async (stakeId?: string) => {
+    if (!vaultPermission.allowed) {
+      setBanner({
+        type: "err",
+        text: vaultPermission.reason ?? "Insufficient tier clearance to claim rewards.",
+      });
+      return;
+    }
+    setBanner(null);
+    setClaimingId(stakeId ?? "ALL");
+    try {
+      const res = await fetch("/api/staking/claim", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-pioneer-uid": effectiveUid,
+        },
+        body: JSON.stringify({
+          pioneerUid: effectiveUid,
+          ...(stakeId ? { stakeId } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Claim failed.");
+      }
+      setBanner({
+        type: "ok",
+        text: `Claimed ${json.totalClaimedMbzrFormatted} mBZR (${json.piEquivalentFormatted} Pi eq.)`,
+      });
+      await fetchPoolState(true);
+    } catch (err: unknown) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to claim accrued rewards.",
+      });
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  const handleUnstake = async (stake: StakePositionItem) => {
+    if (!vaultPermission.allowed) {
+      setBanner({
+        type: "err",
+        text: vaultPermission.reason ?? "Insufficient tier clearance to unbond stake.",
+      });
+      return;
+    }
+    setBanner(null);
+    setUnstakingId(stake.stakeId);
+    const action =
+      stake.status === "UNBONDING" ? "COMPLETE_UNBOND" : "REQUEST_UNBOND";
+    try {
+      const res = await fetch("/api/staking/unstake", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-pioneer-uid": effectiveUid,
+        },
+        body: JSON.stringify({
+          stakeId: stake.stakeId,
+          pioneerUid: effectiveUid,
+          action,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        if (json.error === "STAKE_LOCK_ACTIVE") {
+          throw new Error(`Lock active until ${formatShortDate(json.unlocksAt)}`);
+        }
+        if (json.error === "UNBONDING_COOLDOWN_IN_PROGRESS") {
+          throw new Error(
+            `Cooldown active until ${formatShortDate(json.unbondCompletesAt)}`
+          );
+        }
+        throw new Error(json.error || "Unstake request failed.");
+      }
+      setBanner({
+        type: "ok",
+        text:
+          json.stage === "UNBONDING"
+            ? `Unbonding started for ${stake.stakeId}; completes ${formatShortDate(json.unbondCompletesAt)}`
+            : `Withdrawn ${json.releasedPrincipalPiFormatted} Pi from ${stake.stakeId}`,
+      });
+      await fetchPoolState(true);
+    } catch (err: unknown) {
+      setBanner({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to process unstake.",
+      });
+    } finally {
+      setUnstakingId(null);
+    }
+  };
 
   const pool = data?.pool;
   const epoch = data?.activeEpoch;
@@ -369,25 +369,26 @@ const handleUnstake = async (stake: StakePositionItem) => {
   const requiredMeta = GOVERNANCE_TIER_META[vaultPermission.requiredTier];
 
   return (
-    <section className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-3.5 font-mono text-slate-100 shadow-xl space-y-3.5">
-      <div className="flex items-center justify-between border-b border-zinc-800/90 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-cyan-400" />
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-100">
+    <section className="w-full min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 text-slate-100 space-y-3.5">
+      <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Layers className="h-4 w-4 shrink-0 text-cyan-400" />
+          <div className="min-w-0">
+            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-100 truncate">
               Genesis LP Vault // 1,000 Pi
             </h2>
-            <p className="text-[10px] text-zinc-500">
-              {pool?.poolId ?? "GENESIS_LP_1000_PI"} • Epoch #{pool?.currentEpochNumber ?? "--"}
+            <p className="font-mono text-[10px] text-slate-400 truncate mt-0.5">
+              {pool?.poolId ?? "GENESIS_LP_1000_PI"} · Epoch #{pool?.currentEpochNumber ?? "--"}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+            className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase border ${
               vaultPermission.allowed
-                ? "bg-emerald-950/80 text-emerald-400 border border-emerald-800/70"
-                : "bg-amber-950/80 text-amber-400 border border-amber-800/70"
+                ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/70"
+                : "bg-amber-950/60 text-amber-300 border-amber-800/70"
             }`}
           >
             {vaultPermission.allowed ? (pool?.status ?? "ACTIVE") : "READ-ONLY"}
@@ -397,23 +398,27 @@ const handleUnstake = async (stake: StakePositionItem) => {
             onClick={() => fetchPoolState(false)}
             disabled={refreshing}
             aria-label="Refresh staking pool"
-            className="rounded border border-zinc-800 bg-zinc-900 p-1 text-cyan-400 hover:border-cyan-700 hover:text-cyan-300 disabled:opacity-50 cursor-pointer"
+            className="shrink-0 min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${
+                refreshing ? "animate-spin motion-reduce:animate-none" : ""
+              }`}
+            />
           </button>
         </div>
       </div>
 
       {!vaultPermission.allowed && (
-        <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 px-2.5 py-2 text-[10px] text-amber-300 flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>
+        <div className="rounded-xl border border-amber-800/70 bg-amber-950/30 px-3 py-2.5 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+          <span className="flex items-start gap-1.5 min-w-0">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-400 mt-0.5" />
+            <span className="min-w-0 leading-snug">
               Vault actions locked ({vaultPermission.reason}). Pool & epoch metrics remain viewable.
             </span>
           </span>
           <span
-            className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold ${requiredMeta.badgeClass}`}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${requiredMeta.badgeClass}`}
           >
             {requiredMeta.shortLabel}
           </span>
@@ -422,10 +427,10 @@ const handleUnstake = async (stake: StakePositionItem) => {
 
       {banner && (
         <div
-          className={`rounded-lg border px-2.5 py-1.5 text-[11px] wrap-break-word ${
+          className={`rounded-xl border px-3 py-2 text-xs break-all ${
             banner.type === "ok"
-              ? "border-emerald-800/80 bg-emerald-950/40 text-emerald-300"
-              : "border-rose-800/80 bg-rose-950/40 text-rose-300"
+              ? "border-emerald-800/70 bg-emerald-950/40 text-emerald-200"
+              : "border-rose-800/70 bg-rose-950/40 text-rose-200"
           }`}
         >
           {banner.text}
@@ -433,100 +438,102 @@ const handleUnstake = async (stake: StakePositionItem) => {
       )}
 
       {loading && !pool ? (
-        <div className="py-6 text-center text-xs text-zinc-500">
+        <div className="py-6 text-center text-xs text-slate-400 font-mono">
           Synchronizing liquidity pool & epoch ledger...
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2.5 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">Global Pool Cap</span>
-              <span className="font-bold text-cyan-300">
-                {pool?.totalStakedPiFormatted ?? "0.0000000"} / 1,000.0000000 Pi
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-mono">
+              <span className="text-slate-400">Global Pool Cap</span>
+              <span className="font-semibold text-cyan-300 tabular-nums">
+                {pool?.totalStakedPiFormatted ?? "0.0000000"} / 1,000 Pi
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full bg-linear-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
+                className="h-full bg-cyan-400 transition-[width] duration-200"
                 style={{ width: `${capProgressPct}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[10px] text-zinc-500">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400 tabular-nums">
               <span>Cap Used: {capProgressPct.toFixed(2)}%</span>
-              <span>Remaining: {pool?.remainingGlobalCapPiFormatted ?? "0.0000000"} Pi</span>
+              <span>Rem: {pool?.remainingGlobalCapPiFormatted ?? "0.0000000"} Pi</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-2">
-              <div className="flex items-center gap-1 text-[10px] text-zinc-400">
-                <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                <span>Backing Ratio (1:1k)</span>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] font-mono text-slate-400">
+                <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-400" />
+                <span className="truncate">Backing (1:1k)</span>
               </div>
-              <div className="mt-1 font-bold text-emerald-400">
+              <div className="mt-1 font-mono text-sm font-semibold text-emerald-300 tabular-nums truncate">
                 {pool?.collateralRatioPct ?? "100.00"}% CR
               </div>
-              <div className="text-[10px] text-zinc-500 truncate">
+              <div className="font-mono text-[10px] text-slate-500 tabular-nums truncate">
                 {pool?.activeMbzrIssuedFormatted ?? "0.0000000"} mBZR
               </div>
             </div>
 
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-2">
-              <div className="flex items-center gap-1 text-[10px] text-zinc-400">
-                <Coins className="h-3 w-3 text-amber-400" />
-                <span>DAO POL Reserve (30%)</span>
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] font-mono text-slate-400">
+                <Coins className="h-3 w-3 shrink-0 text-amber-400" />
+                <span className="truncate">POL Reserve (30%)</span>
               </div>
-              <div className="mt-1 font-bold text-amber-300">
+              <div className="mt-1 font-mono text-sm font-semibold text-amber-300 tabular-nums truncate">
                 {pool?.polReserveMbzrFormatted ?? "0.0000000"} mBZR
               </div>
-              <div className="text-[10px] text-zinc-500">
+              <div className="font-mono text-[10px] text-slate-500 tabular-nums truncate">
                 {pool?.polReservePiFormatted ?? "0.0000000"} Pi eq.
               </div>
             </div>
           </div>
 
-          <div className="rounded-lg border border-indigo-900/60 bg-indigo-950/20 p-2.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-indigo-300">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-                Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Ledger
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="flex items-center gap-1.5 min-w-0 font-mono text-[11px] font-semibold uppercase text-cyan-300">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                <span className="truncate">
+                  Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Ledger
+                </span>
               </span>
-              <span className="text-[10px] text-indigo-400">
-                {epoch?.status ?? "OPEN"} • {epoch?.activeStakerCount ?? 0} Staker(s)
+              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+                {epoch?.status ?? "OPEN"} · {epoch?.activeStakerCount ?? 0} Staker(s)
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
-              <div className="flex justify-between">
-                <span className="text-zinc-400">0.30% Swap Fees:</span>
-                <span className="text-zinc-200">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-slate-400 truncate">0.30% Swap:</span>
+                <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.swapFeesCollectedMbzrSubunits)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Escrow Fees:</span>
-                <span className="text-zinc-200">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-slate-400 truncate">Escrow Fees:</span>
+                <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.marketplaceFeesCollectedMbzrSubunits)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">0.50% Melt Tariff:</span>
-                <span className="text-zinc-200">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-slate-400 truncate">0.50% Melt:</span>
+                <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.meltTariffsCollectedMbzrSubunits)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Slashed SLA:</span>
-                <span className="text-zinc-200">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="text-slate-400 truncate">Slashed SLA:</span>
+                <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.slashedPenaltiesMbzrSubunits)}
                 </span>
               </div>
             </div>
 
-            <div className="border-t border-indigo-900/50 pt-1.5 flex items-center justify-between text-[10px]">
-              <span className="text-zinc-400">
+            <div className="border-t border-slate-800 pt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono tabular-nums">
+              <span className="text-slate-400">
                 Gross:{" "}
-                <strong className="text-zinc-100">
+                <strong className="text-slate-100">
                   {format7DecimalsFromSubunits(epoch?.grossFeePoolMbzrSubunits)} mBZR
                 </strong>
               </span>
@@ -539,16 +546,18 @@ const handleUnstake = async (stake: StakePositionItem) => {
 
           <form
             onSubmit={handleDeposit}
-            className={`rounded-lg border border-zinc-800 bg-zinc-900/40 p-2.5 space-y-2 ${
-              !vaultPermission.allowed ? "opacity-60" : ""
+            className={`rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5 ${
+              !vaultPermission.allowed ? "opacity-65" : ""
             }`}
           >
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-bold text-zinc-200">Lock Pi Liquidity</span>
-              <span className="text-[10px] text-cyan-400">Mint: {previewMbzr} mBZR</span>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+              <span className="font-semibold text-slate-200">Lock Pi Liquidity</span>
+              <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
+                Mint: {previewMbzr} mBZR
+              </span>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <input
                 type="number"
                 step="0.0000001"
@@ -558,7 +567,7 @@ const handleUnstake = async (stake: StakePositionItem) => {
                 value={stakeAmountPi}
                 onChange={(e) => setStakeAmountPi(e.target.value)}
                 placeholder="Amount in Pi"
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed"
+                className="min-w-0 flex-1 min-h-[42px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
@@ -568,10 +577,10 @@ const handleUnstake = async (stake: StakePositionItem) => {
                     ? "Lock Pi into Genesis LP Vault"
                     : vaultPermission.reason
                 }
-                className="shrink-0 rounded bg-cyan-600 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+                className="shrink-0 whitespace-nowrap min-h-[42px] rounded-xl bg-cyan-500 px-3.5 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Lock className="h-3.5 w-3.5" />
-                {!vaultPermission.allowed ? "T3 Lock" : submitting ? "Locking..." : "Stake"}
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span>{!vaultPermission.allowed ? "T3 Lock" : submitting ? "Locking..." : "Stake"}</span>
               </button>
             </div>
 
@@ -588,10 +597,11 @@ const handleUnstake = async (stake: StakePositionItem) => {
                   type="button"
                   disabled={!vaultPermission.allowed}
                   onClick={() => setLockTierDays(tier.days)}
-                  className={`rounded border py-1 text-[10px] font-bold disabled:cursor-not-allowed cursor-pointer ${
+                  aria-pressed={lockTierDays === tier.days}
+                  className={`min-h-[38px] rounded-lg border font-mono text-[11px] font-semibold whitespace-nowrap disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer ${
                     lockTierDays === tier.days
-                      ? "border-cyan-500 bg-cyan-950/60 text-cyan-300"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                      ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
+                      : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                   }`}
                 >
                   {tier.days}d ({tier.mult})
@@ -600,9 +610,9 @@ const handleUnstake = async (stake: StakePositionItem) => {
             </div>
           </form>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase text-zinc-300">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 Your Stake Positions ({stakes.length})
               </span>
               {totalAccruedSubunits > 0n && (
@@ -611,18 +621,20 @@ const handleUnstake = async (stake: StakePositionItem) => {
                   onClick={() => handleClaim()}
                   disabled={!vaultPermission.allowed || claimingId !== null}
                   title={vaultPermission.allowed ? "Claim all accrued rewards" : vaultPermission.reason}
-                  className="rounded bg-emerald-500 px-2 py-1 text-[10px] font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+                  className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg bg-emerald-500 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                 >
-                  <ArrowUpRight className="h-3 w-3" />
-                  {claimingId === "ALL"
-                    ? "Claiming..."
-                    : `Claim ${format7DecimalsFromSubunits(totalAccruedSubunits.toString())} mBZR`}
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {claimingId === "ALL"
+                      ? "Claiming..."
+                      : `Claim ${format7DecimalsFromSubunits(totalAccruedSubunits.toString())} mBZR`}
+                  </span>
                 </button>
               )}
             </div>
 
             {stakes.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-zinc-800 p-3 text-center text-[11px] text-zinc-500">
+              <div className="rounded-xl border border-dashed border-slate-800 p-3.5 text-center text-xs text-slate-400 font-mono break-all">
                 No active stake positions for {effectiveUid.slice(0, 8)}...
               </div>
             ) : (
@@ -637,27 +649,29 @@ const handleUnstake = async (stake: StakePositionItem) => {
                   return (
                     <div
                       key={st.stakeId}
-                      className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2.5 space-y-1.5 text-[10px]"
+                      className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2 font-mono text-[11px]"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-zinc-200">{st.stakeId}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-200 min-w-0 truncate" title={st.stakeId}>
+                          {st.stakeId}
+                        </span>
                         <span
-                          className={`rounded px-1.5 py-0.5 font-bold ${
+                          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
                             st.status === "ACTIVE"
-                              ? "bg-cyan-950 text-cyan-300"
+                              ? "border-cyan-800/70 bg-cyan-950/60 text-cyan-300"
                               : st.status === "UNBONDING"
-                                ? "bg-amber-950 text-amber-300"
-                                : "bg-zinc-800 text-zinc-400"
+                                ? "border-amber-800/70 bg-amber-950/60 text-amber-300"
+                                : "border-slate-700 bg-slate-900 text-slate-400"
                           }`}
                         >
                           {st.status}
                         </span>
                       </div>
 
-                      <div className="flex justify-between text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-slate-400 tabular-nums">
                         <span>
                           Principal:{" "}
-                          <strong className="text-zinc-100">
+                          <strong className="text-slate-100">
                             {format7DecimalsFromSubunits(st.principalPiStroops)} Pi
                           </strong>
                         </span>
@@ -667,36 +681,38 @@ const handleUnstake = async (stake: StakePositionItem) => {
                         </span>
                       </div>
 
-                      <div className="flex justify-between text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-slate-400 tabular-nums">
                         <span>
                           Accrued:{" "}
-                          <strong className="text-emerald-400">
+                          <strong className="text-emerald-300">
                             {format7DecimalsFromSubunits(st.accruedMbzrSubunits)} mBZR
                           </strong>
                         </span>
                         <span>
                           Claimed:{" "}
-                          <strong className="text-zinc-300">
+                          <strong className="text-slate-300">
                             {format7DecimalsFromSubunits(st.claimedMbzrSubunits)} mBZR
                           </strong>
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80">
-                        <span className="flex items-center gap-1 text-zinc-500">
-                          <Clock className="h-3 w-3" />
-                          {st.status === "UNBONDING"
-                            ? `Ready: ${formatShortDate(st.unbondCompletesAt)}`
-                            : `Unlocks: ${formatShortDate(st.unlocksAt)}`}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                        <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                          <Clock className="h-3 w-3 shrink-0" />
+                          <span>
+                            {st.status === "UNBONDING"
+                              ? `Ready: ${formatShortDate(st.unbondCompletesAt)}`
+                              : `Unlocks: ${formatShortDate(st.unlocksAt)}`}
+                          </span>
                         </span>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {accrued > 0n && (
                             <button
                               type="button"
                               onClick={() => handleClaim(st.stakeId)}
                               disabled={!vaultPermission.allowed || claimingId !== null}
-                              className="rounded border border-emerald-700 bg-emerald-950/60 px-2 py-0.5 font-bold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-emerald-700/80 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
                             >
                               {claimingId === st.stakeId ? "..." : "Claim"}
                             </button>
@@ -716,16 +732,18 @@ const handleUnstake = async (stake: StakePositionItem) => {
                                     ? "Initiate 7-day unbonding cooldown"
                                     : `Locked until ${formatShortDate(st.unlocksAt)}`
                               }
-                              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-bold text-zinc-300 hover:border-amber-600 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-amber-600 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                             >
-                              <Unlock className="h-2.5 w-2.5" />
-                              {unstakingId === st.stakeId
-                                ? "..."
-                                : !vaultPermission.allowed
-                                  ? "T3 Lock"
-                                  : unlocked
-                                    ? "Unbond"
-                                    : "Locked"}
+                              <Unlock className="h-3 w-3 shrink-0" />
+                              <span>
+                                {unstakingId === st.stakeId
+                                  ? "..."
+                                  : !vaultPermission.allowed
+                                    ? "T3 Lock"
+                                    : unlocked
+                                      ? "Unbond"
+                                      : "Locked"}
+                              </span>
                             </button>
                           )}
 
@@ -738,7 +756,7 @@ const handleUnstake = async (stake: StakePositionItem) => {
                                 !unbondReady ||
                                 unstakingId === st.stakeId
                               }
-                              className="rounded border border-amber-700 bg-amber-950/60 px-2 py-0.5 font-bold text-amber-300 hover:bg-amber-900/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-amber-700/80 bg-amber-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-900/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
                             >
                               {unstakingId === st.stakeId
                                 ? "..."

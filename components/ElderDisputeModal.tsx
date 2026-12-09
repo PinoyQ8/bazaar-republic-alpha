@@ -62,6 +62,8 @@ export default function ElderDisputeModal({
     Number(disputeData?.votesForMerchant ?? 0) || 0
   );
   const inFlightRef = useRef<boolean>(false);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const disputeKey = disputeData?.id || disputeData?.escrowId || 'ESC_DISP_901';
 
@@ -80,20 +82,45 @@ export default function ElderDisputeModal({
     setLiveVotesMerchant(Number(disputeData?.votesForMerchant ?? 0) || 0);
   }, [disputeKey, isOpen, disputeData?.votesForConsumer, disputeData?.votesForMerchant]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    }
+
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const safeEscrowId = disputeData?.escrowId || disputeData?.id || 'ESC_DISP_901';
   const safeDisputeId = disputeData?.id || safeEscrowId;
   const safeConsumer = disputeData?.consumerUid || 'usr_pioneer_consumer_01';
-  const safeProvider = disputeData?.providerName || 'GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3';
+  const safeProvider =
+    disputeData?.providerName || 'GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3';
   const safeEscrowAmount = Number(disputeData?.escrowAmount ?? disputeData?.amount ?? 50.0) || 0;
   const safeBondAmount = Number(disputeData?.bondAmount ?? 5000) || 5000;
-  const safeServiceDesc = disputeData?.serviceDescription || 'Protocol 28 Verified Vault Settlement';
-  const safeClaim = disputeData?.consumerClaim || 'SLA verification failed; non-responsive provider node.';
-  const safeZkHash = disputeData?.zkProofHash || '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8';
+  const safeServiceDesc =
+    disputeData?.serviceDescription || 'Protocol 28 Verified Vault Settlement';
+  const safeClaim =
+    disputeData?.consumerClaim || 'SLA verification failed; non-responsive provider node.';
+  const safeZkHash =
+    disputeData?.zkProofHash || '0x7f8a91b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8';
   const safeVotesConsumer = liveVotesConsumer;
   const safeVotesMerchant = liveVotesMerchant;
-  const safeQuorumTotal = Number(disputeData?.quorumTotal ?? 5) > 0 ? Number(disputeData?.quorumTotal) : 5;
+  const safeQuorumTotal =
+    Number(disputeData?.quorumTotal ?? 5) > 0 ? Number(disputeData?.quorumTotal) : 5;
 
   const projectedMajorityCount =
     selectedDecision === 'CONSUMER'
@@ -161,7 +188,7 @@ export default function ElderDisputeModal({
         setSettledPerElder(payload.settlementLedger.rewardPerElderMbzr);
       }
       setStatusMessage(
-        `Settled (${payload?.winningOutcome || ruling}) • Escrow: ${payload?.escrowStatus || 'FINALIZED'}`
+        `Settled (${payload?.winningOutcome || ruling}) · Escrow: ${payload?.escrowStatus || 'FINALIZED'}`
       );
       setVoteSubmitted(true);
       if (onVoteSuccess) onVoteSuccess();
@@ -175,105 +202,148 @@ export default function ElderDisputeModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-neutral-950/80 backdrop-blur-md">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl w-full max-w-md p-4 sm:p-5 space-y-4 shadow-2xl relative max-h-[90vh] overflow-y-auto font-mono">
-        <div className="flex justify-between items-start pt-1">
-          <div>
-            <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 bg-amber-950/80 border border-amber-800/80 px-2 py-0.5 rounded-md uppercase tracking-wider w-fit">
-              <Award size={12} /> Genesis 100 Council Adjudicator
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="elder-dispute-modal-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none bg-transparent p-3 sm:p-4 text-slate-100 backdrop:bg-slate-950/85 open:flex open:items-center open:justify-center"
+    >
+      <div
+        ref={panelRef}
+        className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 relative max-h-[88dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0 space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded-md uppercase tracking-wider">
+              <Award size={12} className="shrink-0" />
+              <span className="truncate">Genesis 100 Council Adjudicator</span>
             </div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2 mt-1">
-              <Scale size={18} className="text-cyan-400" /> Dispute Review: {safeEscrowId}
-            </h2>
+            <h1
+              id="elder-dispute-modal-title"
+              className="text-sm sm:text-base font-semibold text-slate-50 flex items-start gap-1.5 min-w-0"
+            >
+              <Scale size={17} className="shrink-0 text-cyan-400 mt-0.5" />
+              <span className="min-w-0 break-all">Dispute Review: {safeEscrowId}</span>
+            </h1>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-400 hover:text-white transition cursor-pointer"
+            aria-label="Close dispute modal"
+            className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="bg-neutral-950 border border-neutral-800/80 p-3 rounded-2xl grid grid-cols-3 gap-2 text-[11px]">
-          <div>
-            <span className="text-neutral-500 text-[9px] block">Vault Value</span>
-            <span className="font-bold text-amber-400">{safeEscrowAmount.toFixed(1)} PI</span>
+        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl grid grid-cols-2 min-[380px]:grid-cols-3 gap-2.5 font-mono text-[11px] tabular-nums">
+          <div className="min-w-0">
+            <span className="text-slate-400 text-[10px] block truncate">Vault Value</span>
+            <span className="font-semibold text-amber-300 block truncate mt-0.5">
+              {safeEscrowAmount.toFixed(1)} PI
+            </span>
           </div>
-          <div>
-            <span className="text-neutral-500 text-[9px] block">Challenger Bond</span>
-            <span className="font-bold text-cyan-400">{safeBondAmount.toLocaleString()} mBZR</span>
+          <div className="min-w-0">
+            <span className="text-slate-400 text-[10px] block truncate">Challenger Bond</span>
+            <span className="font-semibold text-cyan-300 block truncate mt-0.5">
+              {safeBondAmount.toLocaleString()} mBZR
+            </span>
           </div>
-          <div>
-            <span className="text-neutral-500 text-[9px] block">
+          <div className="min-w-0 col-span-2 min-[380px]:col-span-1">
+            <span className="text-slate-400 text-[10px] block truncate">
               {settledPerElder !== null ? 'Settled Elder Yield' : 'Est. Elder Yield'}
             </span>
-            <span className="font-bold text-emerald-400">
+            <span className="font-semibold text-emerald-300 block truncate mt-0.5">
               +{(settledPerElder ?? estYieldPerElder).toFixed(2)} mBZR
             </span>
           </div>
         </div>
 
         <div className="space-y-2.5 text-xs">
-          <div className="bg-neutral-950/60 border border-neutral-800/60 p-3 rounded-xl space-y-1">
-            <span className="text-[10px] text-neutral-500 uppercase tracking-wider block">Service Contract</span>
-            <p className="text-neutral-200 font-sans text-xs font-semibold">{safeServiceDesc}</p>
-            <div className="flex justify-between text-[10px] text-neutral-400 pt-1 border-t border-neutral-800">
-              <span className="flex items-center gap-1"><User size={10} /> Consumer: {safeConsumer}</span>
-              <span className="text-cyan-400">Merchant: {safeProvider}</span>
+          <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2">
+            <span className="font-mono text-[10px] text-slate-400 uppercase tracking-wider block">
+              Service Contract
+            </span>
+            <p className="text-slate-100 text-xs font-medium leading-snug">
+              {safeServiceDesc}
+            </p>
+            <div className="space-y-1 pt-2 border-t border-slate-800 font-mono text-[10px]">
+              <div className="flex items-start gap-1.5 min-w-0 text-slate-300">
+                <User size={11} className="shrink-0 text-slate-400 mt-0.5" />
+                <span className="shrink-0 text-slate-400">Consumer:</span>
+                <span className="min-w-0 break-all text-slate-200">{safeConsumer}</span>
+              </div>
+              <div className="flex items-start gap-1.5 min-w-0 text-cyan-300">
+                <span className="shrink-0 text-slate-400">Merchant:</span>
+                <span className="min-w-0 break-all">{safeProvider}</span>
+              </div>
             </div>
           </div>
 
-          <div className="bg-rose-950/20 border border-rose-900/40 p-3 rounded-xl space-y-1">
-            <span className="text-[10px] text-rose-400 font-bold flex items-center gap-1 uppercase">
-              <AlertOctagon size={12} /> Consumer Claim Statement
+          <div className="bg-rose-950/25 border border-rose-800/60 p-3 rounded-xl space-y-1">
+            <span className="font-mono text-[10px] text-rose-300 font-semibold flex items-center gap-1.5 uppercase">
+              <AlertOctagon size={12} className="shrink-0 text-rose-400" />
+              <span>Consumer Claim Statement</span>
             </span>
-            <p className="text-neutral-300 font-sans text-xs italic">"{safeClaim}"</p>
+            <p className="text-slate-200 text-xs leading-relaxed">
+              &ldquo;{safeClaim}&rdquo;
+            </p>
           </div>
 
-          <div className="bg-cyan-950/20 border border-cyan-900/40 p-3 rounded-xl space-y-1.5">
-            <div className="flex justify-between items-center">
-              <span className="text-[10px] text-cyan-400 font-bold flex items-center gap-1 uppercase">
-                <FileCheck2 size={12} /> Merchant ZK Proof Attestation
+          <div className="bg-cyan-950/25 border border-cyan-800/60 p-3 rounded-xl space-y-2">
+            <div className="flex flex-wrap justify-between items-center gap-1.5">
+              <span className="font-mono text-[10px] text-cyan-300 font-semibold flex items-center gap-1.5 uppercase">
+                <FileCheck2 size={12} className="shrink-0 text-cyan-400" />
+                <span>Merchant ZK Proof</span>
               </span>
-              <span className="text-[9px] text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800">
+              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-emerald-300 bg-emerald-950/70 px-1.5 py-0.5 rounded border border-emerald-800/70">
                 Verified On-Chain
               </span>
             </div>
-            <div className="text-[10px] text-neutral-400 break-all bg-neutral-950 p-2 rounded-lg border border-neutral-800 flex items-center justify-between gap-1">
-              <span className="truncate">{safeZkHash}</span>
+            <div className="font-mono text-[10px] text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+              <span className="min-w-0 truncate" title={safeZkHash}>
+                {safeZkHash}
+              </span>
               <ExternalLink size={12} className="shrink-0 text-cyan-400" />
             </div>
           </div>
         </div>
 
-        <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-xl space-y-2 text-[11px]">
-          <div className="flex justify-between items-center text-neutral-400">
-            <span>Elder Council Quorum</span>
-            <span className="text-cyan-400 font-bold">
+        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2 font-mono text-[11px]">
+          <div className="flex justify-between items-center gap-2 text-slate-400">
+            <span className="truncate">Elder Council Quorum</span>
+            <span className="shrink-0 whitespace-nowrap text-cyan-300 font-semibold tabular-nums">
               {safeVotesConsumer + safeVotesMerchant} / {safeQuorumTotal} Cast
             </span>
           </div>
-          <div className="w-full bg-neutral-800 h-2 rounded-full overflow-hidden flex">
+          <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden flex">
             <div
-              className="bg-rose-500 h-full transition-all"
+              className="bg-rose-400 h-full transition-[width] duration-200"
               style={{ width: `${Math.min(100, (safeVotesConsumer / safeQuorumTotal) * 100)}%` }}
             />
             <div
-              className="bg-emerald-500 h-full transition-all"
+              className="bg-emerald-400 h-full transition-[width] duration-200"
               style={{ width: `${Math.min(100, (safeVotesMerchant / safeQuorumTotal) * 100)}%` }}
             />
           </div>
-          <div className="flex justify-between text-[10px] text-neutral-500">
-            <span className="text-rose-400">Refund Consumer ({safeVotesConsumer})</span>
-            <span className="text-emerald-400">Release Merchant ({safeVotesMerchant})</span>
+          <div className="flex flex-wrap justify-between gap-1 text-[10px]">
+            <span className="text-rose-300">Refund Consumer ({safeVotesConsumer})</span>
+            <span className="text-emerald-300">Release Merchant ({safeVotesMerchant})</span>
           </div>
         </div>
 
         {submitError && (
-          <div className="p-2.5 bg-rose-950/50 border border-rose-800/80 rounded-xl text-[10px] text-rose-300 flex items-center gap-1.5">
-            <AlertCircle size={14} className="shrink-0 text-rose-400" />
-            <span>{submitError}</span>
+          <div className="p-2.5 bg-rose-950/40 border border-rose-800/70 rounded-xl text-xs text-rose-200 flex items-start gap-2">
+            <AlertCircle size={14} className="shrink-0 text-rose-400 mt-0.5" />
+            <span className="min-w-0 break-words">{submitError}</span>
           </div>
         )}
 
@@ -284,30 +354,44 @@ export default function ElderDisputeModal({
                 type="button"
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('CONSUMER')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                aria-pressed={selectedDecision === 'CONSUMER'}
+                className={`min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'CONSUMER'
-                    ? 'bg-rose-950 border-rose-500 text-rose-300 ring-2 ring-rose-500/50'
-                    : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                    ? 'bg-rose-950/70 border-rose-500 text-rose-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <div className="text-[10px] uppercase font-bold text-rose-400">Option A</div>
-                <div className="text-xs font-bold text-white mt-0.5">Refund Consumer</div>
-                <div className="text-[9px] text-neutral-500 mt-1">Rule: SLA Breach Confirmed</div>
+                <div className="font-mono text-[10px] uppercase font-semibold text-rose-300">
+                  Option A
+                </div>
+                <div className="text-xs font-semibold text-slate-50 mt-0.5">
+                  Refund Consumer
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 leading-snug">
+                  Rule: SLA Breach Confirmed
+                </div>
               </button>
 
               <button
                 type="button"
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('MERCHANT')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                aria-pressed={selectedDecision === 'MERCHANT'}
+                className={`min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'MERCHANT'
-                    ? 'bg-emerald-950 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/50'
-                    : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                    ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <div className="text-[10px] uppercase font-bold text-emerald-400">Option B</div>
-                <div className="text-xs font-bold text-white mt-0.5">Release Merchant</div>
-                <div className="text-[9px] text-neutral-500 mt-1">Rule: ZK Proof Validated</div>
+                <div className="font-mono text-[10px] uppercase font-semibold text-emerald-300">
+                  Option B
+                </div>
+                <div className="text-xs font-semibold text-slate-50 mt-0.5">
+                  Release Merchant
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 leading-snug">
+                  Rule: ZK Proof Validated
+                </div>
               </button>
             </div>
 
@@ -315,59 +399,68 @@ export default function ElderDisputeModal({
               type="button"
               onClick={handleExecuteVote}
               disabled={!selectedDecision || isSigning}
-              className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 ${
+              className={`w-full min-h-[46px] py-3 px-3.5 rounded-xl font-mono font-semibold text-[11px] sm:text-xs uppercase tracking-wider transition-colors duration-150 flex items-center justify-center gap-2 whitespace-nowrap ${
                 isSigning
-                  ? 'bg-cyan-950 border border-cyan-800 text-cyan-400 cursor-wait'
+                  ? 'bg-cyan-950 border border-cyan-800 text-cyan-300 cursor-wait'
                   : !selectedDecision
-                  ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                  : 'bg-linear-to-r from-amber-600 to-cyan-600 hover:from-amber-500 hover:to-cyan-500 text-white shadow-cyan-950/50 cursor-pointer'
+                  ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                  : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer'
               }`}
             >
               {isSigning ? (
                 <>
-                  <RefreshCw size={16} className="animate-spin text-cyan-400" />
-                  Recording Adjudication Vote...
+                  <RefreshCw
+                    size={15}
+                    className="shrink-0 animate-spin motion-reduce:animate-none text-cyan-300"
+                  />
+                  <span>Recording Vote...</span>
                 </>
               ) : (
                 <>
-                  <Lock size={16} />
-                  Submit Passkey Adjudication Vote
+                  <Lock size={15} className="shrink-0" />
+                  <span>Submit Passkey Vote</span>
                 </>
               )}
             </button>
           </div>
         ) : (
-          <div className="bg-emerald-950/60 border border-emerald-800 p-4 rounded-2xl space-y-2 text-xs">
-            <div className="flex items-center gap-2 text-emerald-400 font-bold">
-              <CheckCircle2 size={18} />
-              {isPendingQuorum ? 'Elder Vote Recorded (Pending Quorum)' : 'Dispute Settled (75/25 Split)'}
+          <div className="bg-emerald-950/40 border border-emerald-800/70 p-4 rounded-xl space-y-2.5 text-xs">
+            <div className="flex items-center gap-2 text-emerald-300 font-semibold">
+              <CheckCircle2 size={17} className="shrink-0" />
+              <span>
+                {isPendingQuorum
+                  ? 'Elder Vote Recorded (Pending Quorum)'
+                  : 'Dispute Settled (75/25 Split)'}
+              </span>
             </div>
-            <p className="text-[11px] text-neutral-300 font-sans">{statusMessage}</p>
+            <p className="text-xs text-slate-200 leading-relaxed">{statusMessage}</p>
             {signedTxHash && (
-              <div className="text-[10px] text-neutral-400 break-all bg-neutral-950 p-2 rounded-lg border border-neutral-800">
+              <div className="font-mono text-[10px] text-slate-400 break-all bg-slate-950 p-2 rounded-lg border border-slate-800">
                 Tx Hash: <span className="text-emerald-300">{signedTxHash}</span>
               </div>
             )}
-            <div className="text-[10px] text-amber-400/90 pt-1 flex items-center gap-1">
-              <Coins size={12} /> Eligible for 25% Elder Pool split upon 3-of-5 majority settlement.
+            <div className="text-[11px] text-amber-300 pt-1 flex items-start gap-1.5">
+              <Coins size={13} className="shrink-0 mt-0.5" />
+              <span>Eligible for 25% Elder Pool split upon 3-of-5 majority settlement.</span>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="w-full mt-2 py-2 bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              className="w-full min-h-[44px] mt-1 py-2.5 px-4 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-100 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap"
             >
               Return to Escrow Hub
             </button>
           </div>
         )}
 
-        <div className="pt-2 border-t border-neutral-800/80 text-[10px] text-neutral-500 flex items-center justify-between">
-          <span className="flex items-center gap-1 text-cyan-400">
-            <ShieldCheck size={12} /> Schelling Point Protocol
+        <div className="pt-2.5 border-t border-slate-800 font-mono text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1 text-cyan-300">
+            <ShieldCheck size={12} className="shrink-0" />
+            <span>Schelling Point Protocol</span>
           </span>
-          <span>75% Winner / 25% Non-Bias Elder</span>
+          <span className="whitespace-nowrap">75% Winner / 25% Elder</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

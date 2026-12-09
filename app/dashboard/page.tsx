@@ -113,6 +113,7 @@ export default function DashboardPage({
   const activePioneerUid = pioneer?.uid || pioneer?.publicKey || "";
   const registryCitizenUid =
     activePioneerUid || (IS_DEV_OR_TEST ? DEV_FALLBACK_CITIZEN_UID : "");
+  void registryCitizenUid;
 
   const effectiveShield =
     typeof heartbeat.uptimeShield === "number" &&
@@ -140,26 +141,29 @@ export default function DashboardPage({
     "ELDER_ADJUDICATION_PANEL"
   );
 
+  const nodeDisplayId = healthData?.node?.id || "Node-001";
+
   return (
-    <div className="w-full max-w-[384px] mx-auto p-4 pb-24 space-y-4 font-mono text-slate-100">
+    <div className="w-full min-w-0 space-y-4 text-slate-100">
       {/* Header */}
-      <header className="border-b border-zinc-800 pb-3 flex items-center justify-between gap-2">
+      <header className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div
-            className={`h-2.5 w-2.5 shrink-0 rounded-full animate-pulse ${
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 shrink-0 rounded-full ${
               heartbeat.warning || isNodeFrozen
                 ? "bg-amber-400"
-                : "bg-emerald-500"
+                : "bg-emerald-400"
             }`}
           />
-          <span className="font-bold text-xs tracking-wider uppercase text-zinc-100 truncate">
+          <h1 className="font-mono font-semibold text-xs tracking-wider uppercase text-slate-100 truncate">
             BAZAAR REPUBLIC // L2
-          </span>
+          </h1>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${tierMeta.badgeClass}`}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
           >
             {tierMeta.shortLabel}
           </span>
@@ -174,36 +178,45 @@ export default function DashboardPage({
             }}
             title={
               nodePulsePerm.allowed
-                ? "Trigger Validator Heartbeat Pulse"
+                ? `Trigger Validator Heartbeat Pulse (${nodeDisplayId})`
                 : nodePulsePerm.reason
             }
-            className="text-[10px] text-cyan-400 hover:text-cyan-300 disabled:text-zinc-500 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             {nodePulsePerm.allowed ? (
               <RefreshCw
-                size={11}
-                className={heartbeat.isPulsing ? "animate-spin" : ""}
+                size={12}
+                className={`shrink-0 ${
+                  heartbeat.isPulsing ? "animate-spin motion-reduce:animate-none" : ""
+                }`}
               />
             ) : (
-              <Lock size={10} className="text-amber-400" />
+              <Lock size={11} className="shrink-0 text-amber-400" />
             )}
-            <span>{healthData?.node?.id || "Node-001"}</span>
+            <span className="max-w-[104px] sm:max-w-[140px] truncate">
+              {nodeDisplayId}
+            </span>
           </button>
         </div>
       </header>
 
       {/* Dev / Founder 5-Tier RBAC Preview Switcher */}
       {canShowPreviewBar && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 space-y-2">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="flex items-center gap-1.5 font-bold uppercase text-zinc-300">
-              <Sliders size={12} className="text-cyan-400" />
-              RBAC Tier Preview
+        <section
+          aria-label="RBAC Tier Preview"
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+              <Sliders size={13} className="shrink-0 text-cyan-400" />
+              <span className="truncate">RBAC Tier Preview</span>
             </span>
-            <span className="text-[9px] text-zinc-500">5-Tier Access Gate</span>
+            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+              5-Tier Access Gate
+            </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-5 gap-1.5">
             {TIER_LEVELS.map((lvl) => {
               const active = effectiveTier === lvl;
               return (
@@ -211,10 +224,11 @@ export default function DashboardPage({
                   key={lvl}
                   type="button"
                   onClick={() => setSelectedTier(lvl)}
-                  className={`rounded border py-1 text-[10px] font-bold cursor-pointer transition-colors ${
+                  aria-pressed={active}
+                  className={`min-h-[38px] rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
                     active
-                      ? "border-cyan-500 bg-cyan-950/70 text-cyan-300"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                      ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
+                      : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                   }`}
                 >
                   T{lvl}
@@ -223,27 +237,36 @@ export default function DashboardPage({
             })}
           </div>
 
-          <p className="text-[10px] text-zinc-400 leading-snug">
-            <strong className="text-zinc-200">{tierMeta.label}:</strong>{" "}
+          <p className="text-xs text-slate-400 leading-relaxed">
+            <strong className="text-slate-200 font-medium">{tierMeta.label}:</strong>{" "}
             {tierMeta.summary}
           </p>
-        </div>
+        </section>
       )}
 
       {/* Validator Telemetry & 92.0% Shield Indicator */}
-      <div className="rounded-xl bg-zinc-900/60 border border-zinc-800 p-3.5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-zinc-400 font-semibold uppercase flex items-center gap-1.5">
-            <Server size={13} className="text-amber-400" />
-            Validator Telemetry
-          </span>
-          <div className="flex items-center gap-1.5">
+      <section
+        aria-label="Validator Telemetry"
+        className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs text-slate-200 font-semibold uppercase tracking-wider font-mono flex items-center gap-1.5 min-w-0">
+            <Server size={14} className="shrink-0 text-amber-400" />
+            <span className="truncate">Validator Telemetry</span>
+          </h2>
+          <div className="flex items-center gap-1.5 shrink-0">
             {!validatorSectionPerm.allowed && (
-              <span className="text-[9px] text-amber-300 font-bold px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-800/70 flex items-center gap-1">
-                <Lock size={9} /> T4 Controls
+              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-amber-300 font-semibold px-2 py-0.5 rounded-md bg-amber-950/60 border border-amber-800/70 inline-flex items-center gap-1">
+                <Lock size={10} className="shrink-0" /> T4 Controls
               </span>
             )}
-            <span className="text-[10px] text-emerald-400 font-bold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30">
+            <span
+              className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                isNodeFrozen
+                  ? "text-rose-300 bg-rose-950/60 border-rose-800/70"
+                  : "text-emerald-300 bg-emerald-950/60 border-emerald-800/70"
+              }`}
+            >
               {isNodeFrozen
                 ? rawStatus
                 : heartbeat.nodeStatus || healthData?.status || "ONLINE"}
@@ -252,64 +275,68 @@ export default function DashboardPage({
         </div>
 
         {/* Dedicated 92.0% Shield Indicator Banner */}
-        <div className="rounded-lg bg-zinc-950/90 border border-zinc-800 p-2.5 flex items-center justify-between">
-          <div>
-            <span className="text-[9px] uppercase tracking-wider text-zinc-400 block">
+        <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block truncate">
               92.0% Shield Indicator
             </span>
             <span
-              className={`text-xs font-bold ${
-                shieldHealthy ? "text-emerald-400" : "text-amber-400"
+              className={`font-mono text-xs font-semibold block truncate mt-0.5 ${
+                shieldHealthy ? "text-emerald-300" : "text-amber-300"
               }`}
             >
               {shieldHealthy ? "SHIELD LOCKED (≥92.0%)" : "BELOW 92.0% TARGET"}
             </span>
           </div>
           <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-1 rounded-md border ${
               shieldHealthy
-                ? "text-emerald-300 bg-emerald-950/60 border-emerald-700/50"
-                : "text-amber-300 bg-amber-950/60 border-amber-700/50"
+                ? "text-emerald-300 bg-emerald-950/60 border-emerald-800/70"
+                : "text-amber-300 bg-amber-950/60 border-amber-800/70"
             }`}
           >
             92.0% Target
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-[11px]">
-          <div className="bg-zinc-950/70 p-2 rounded-lg border border-zinc-800/80">
-            <span className="text-zinc-500 block text-[10px]">UPTIME SHIELD</span>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
+            <span className="font-mono text-slate-400 block text-[10px] uppercase tracking-wider truncate">
+              Uptime Shield
+            </span>
             <span
-              className={`text-sm font-bold ${
-                shieldHealthy ? "text-emerald-400" : "text-amber-400"
+              className={`font-mono tabular-nums text-base font-semibold block mt-1 ${
+                shieldHealthy ? "text-emerald-300" : "text-amber-300"
               }`}
             >
               {effectiveShield.toFixed(1)}%
             </span>
-            <span className="text-[9px] text-zinc-500 block">
-              90.0% SLA Floor • 60s Ping
+            <span className="text-[10px] text-slate-500 block mt-0.5 truncate">
+              90.0% SLA Floor · 60s Ping
             </span>
           </div>
 
-          <div className="bg-zinc-950/70 p-2 rounded-lg border border-zinc-800/80">
-            <span className="text-zinc-500 block text-[10px]">DB LATENCY</span>
-            <span className="text-sm font-bold text-cyan-400">
+          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
+            <span className="font-mono text-slate-400 block text-[10px] uppercase tracking-wider truncate">
+              DB Latency
+            </span>
+            <span className="font-mono tabular-nums text-base font-semibold text-cyan-300 block mt-1">
               {healthData?.meshLedger?.dbLatencyMs !== undefined
                 ? `${healthData.meshLedger.dbLatencyMs}ms`
                 : "<200ms"}
             </span>
-            <span className="text-[9px] text-zinc-500 block">
+            <span className="text-[10px] text-slate-500 block mt-0.5 truncate">
               {healthData?.meshLedger?.dbStatus || "MongoDB bzr-db"}
             </span>
           </div>
         </div>
 
         {heartbeat.warning && (
-          <div className="text-[10px] text-amber-300 bg-amber-950/50 border border-amber-800/70 rounded-lg p-2">
+          <div className="text-xs text-amber-200 bg-amber-950/40 border border-amber-800/70 rounded-xl p-2.5 leading-snug">
             {heartbeat.warning}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Genesis LP Staking Pool & Epoch Ledger */}
       <StakingPoolCard
@@ -326,50 +353,55 @@ export default function DashboardPage({
         pioneerUid={activePioneerUid || undefined}
       />
 
-
-
       {/* Tier 5 Genesis / Elder Protocol Clearance Card */}
       <div
-        className={`rounded-xl border p-3 text-[11px] flex items-center justify-between gap-2 ${
+        className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2.5 ${
           elderSectionPerm.allowed
-            ? "border-amber-700/70 bg-amber-950/20 text-amber-200"
-            : "border-zinc-800 bg-zinc-900/40 text-zinc-500"
+            ? "border-amber-800/70 bg-amber-950/25 text-amber-200"
+            : "border-slate-800 bg-slate-900 text-slate-400"
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {elderSectionPerm.allowed ? (
-            <Crown size={14} className="shrink-0 text-amber-400" />
+            <Crown size={16} className="shrink-0 text-amber-400" />
           ) : (
-            <Lock size={14} className="shrink-0 text-zinc-500" />
+            <Lock size={15} className="shrink-0 text-slate-500" />
           )}
-          <div className="truncate">
-            <span className="font-bold block text-[11px]">
+          <div className="min-w-0">
+            <span className="font-semibold block text-xs text-slate-100 truncate">
               {elderSectionPerm.allowed
                 ? "Genesis / Elder Protocol Clearance Active"
                 : "Genesis / Elder Controls Locked"}
             </span>
-            <span className="text-[10px] block truncate">
+            <span className="text-[11px] text-slate-400 block truncate mt-0.5">
               {elderSectionPerm.allowed
                 ? "5-Elder adjudication, epoch settlement & WASM upgrades"
-                : "Requires Tier 5 • Genesis / Elder clearance"}
+                : "Requires Tier 5 · Genesis / Elder clearance"}
             </span>
           </div>
         </div>
-        <span className="shrink-0 rounded border border-zinc-700 px-1.5 py-0.5 text-[9px] font-bold">
+        <span
+          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+            elderSectionPerm.allowed
+              ? "border-amber-700/80 bg-amber-950/70 text-amber-300"
+              : "border-slate-700 bg-slate-950 text-slate-400"
+          }`}
+        >
           {elderSectionPerm.allowed ? "T5 UNLOCKED" : "T5 GATE"}
         </span>
       </div>
 
       {/* Quick Sector Navigation */}
-      <nav className="grid grid-cols-2 gap-2 text-xs">
+      <nav aria-label="Sector Links" className="grid grid-cols-2 gap-2.5">
         <Link
           href={`/governance?tier=${effectiveTier}`}
-          className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800 hover:border-cyan-500/50 flex items-center justify-between"
+          className="min-h-[44px] min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-700/70 flex items-center justify-between gap-2 transition-colors duration-150"
         >
-          <span className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-            <Shield size={13} /> Governance
+          <span className="flex items-center gap-1.5 min-w-0 text-xs text-cyan-300 font-semibold">
+            <Shield size={14} className="shrink-0" />
+            <span className="truncate">Governance</span>
           </span>
-          <ArrowRight size={13} className="text-zinc-500" />
+          <ArrowRight size={14} className="shrink-0 text-slate-500" />
         </Link>
 
         <Link
@@ -382,19 +414,19 @@ export default function DashboardPage({
           onClick={(e) => {
             if (!validatorSectionPerm.allowed) e.preventDefault();
           }}
-          className={`p-2.5 rounded-xl border flex items-center justify-between ${
+          className={`min-h-[44px] min-w-0 px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors duration-150 ${
             validatorSectionPerm.allowed
-              ? "bg-zinc-900/70 border-zinc-800 hover:border-emerald-500/50 text-emerald-300"
-              : "bg-zinc-950/60 border-zinc-800/70 text-zinc-500 cursor-not-allowed"
+              ? "bg-slate-900 border-slate-800 hover:border-emerald-700/70 text-emerald-300"
+              : "bg-slate-950 border-slate-800/80 text-slate-500 cursor-not-allowed"
           }`}
         >
-          <span className="font-semibold flex items-center gap-1">
+          <span className="text-xs font-semibold flex items-center gap-1.5 min-w-0">
             {!validatorSectionPerm.allowed && (
-              <Lock size={11} className="text-amber-400" />
+              <Lock size={12} className="shrink-0 text-amber-400" />
             )}
-            DePIN Node
+            <span className="truncate">DePIN Node</span>
           </span>
-          <ArrowRight size={13} className="text-zinc-500" />
+          <ArrowRight size={14} className="shrink-0 text-slate-500" />
         </Link>
       </nav>
     </div>

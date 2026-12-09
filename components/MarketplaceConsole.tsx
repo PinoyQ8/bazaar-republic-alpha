@@ -63,7 +63,7 @@ export default function MarketplaceConsole({
   const [sortBy, setSortBy] = useState<CatalogSortOption>("DEFAULT");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusMsg, setStatusMsg] = useState<string>(
-    "🛡️ MESH Connected under Protocol 26.1. Ready for zk-circuit transaction."
+    "MESH Connected under Protocol 26.1. Ready for zk-circuit transaction."
   );
 
   const effectiveTier = normalizeTierLevel(governanceTier ?? pioneer?.tier ?? 1);
@@ -94,8 +94,8 @@ export default function MarketplaceConsole({
     setMarketplaceMode(nextMode);
     setStatusMsg(
       nextMode === "lan"
-        ? "📶 Switched to LAN Mode: local Wi-Fi / store intranet routing active."
-        : "🌐 Switched to Web Mode: HTTPS / remote settlement routing active."
+        ? "Switched to LAN Mode: local Wi-Fi / store intranet routing active."
+        : "Switched to Web Mode: HTTPS / remote settlement routing active."
     );
   };
 
@@ -148,7 +148,7 @@ export default function MarketplaceConsole({
     if (!activeBuyerUid || effectiveFrozen) return;
     setIsLoading(true);
     setStatusMsg(
-      `🛡️ Executing Protocol 25.2.2 zk-Circuit Transaction (${mode.toUpperCase()})...`
+      `Executing Protocol 25.2.2 zk-Circuit Transaction (${mode.toUpperCase()})...`
     );
 
     const res = await executeMarketTransaction(activeBuyerUid, merchantId, pricePi);
@@ -156,14 +156,14 @@ export default function MarketplaceConsole({
 
     if (payload?.success && payload?.receipt) {
       setStatusMsg(
-        `✅ TX SECURED: ${payload.receipt.grossTotal.toFixed(2)} mBZR TOTAL. ` +
-          `Breakdown ➔ [Unit Price: ${payload.receipt.unitPrice.toFixed(2)} | ` +
-          `DAO Ops: ${payload.receipt.daoOperations.toFixed(2)} | ` +
-          `Shield: ${payload.receipt.republicShield.toFixed(2)} | ` +
-          `e-VAT: ${payload.receipt.eVat.toFixed(2)}]`
+        `TX SECURED: ${payload.receipt.grossTotal.toFixed(2)} mBZR TOTAL. ` +
+          `Breakdown: Unit ${payload.receipt.unitPrice.toFixed(2)} | ` +
+          `DAO Ops ${payload.receipt.daoOperations.toFixed(2)} | ` +
+          `Shield ${payload.receipt.republicShield.toFixed(2)} | ` +
+          `e-VAT ${payload.receipt.eVat.toFixed(2)}`
       );
     } else {
-      setStatusMsg(`🚨 TX REJECTED: ${payload?.message || "Unknown Error"}`);
+      setStatusMsg(`TX REJECTED: ${payload?.message || "Unknown Error"}`);
     }
 
     setIsLoading(false);
@@ -171,65 +171,67 @@ export default function MarketplaceConsole({
   };
 
   return (
-    <section className="min-h-screen bg-black text-emerald-400 p-4 pb-24 font-mono selection:bg-emerald-500 selection:text-black">
+    <section className="w-full min-w-0 space-y-4 text-slate-100">
       {/* Header, RBAC Tier Badge & LAN / Web Switch */}
-      <div className="flex flex-col gap-3 mb-5 border-b border-emerald-900 pb-4">
+      <header className="flex flex-col gap-3 border-b border-slate-800 pb-4">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-[10px] tracking-widest text-emerald-500 uppercase flex items-center gap-1.5">
-              <Store className="h-3.5 w-3.5" />
-              PROTOCOL 26.1 // SECURE GATEWAY
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">PROTOCOL 26.1 // SECURE GATEWAY</span>
             </div>
-            <h1 className="text-lg font-bold text-white tracking-wider mt-1">
-              E-NETWORK MARKETPLACE
+            <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-1">
+              E-Network Marketplace
             </h1>
-            <p className="text-[11px] text-emerald-600 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Quad-Ledger Taxation & zk-Circuit Verification Active
             </p>
           </div>
 
           <span
-            className={`shrink-0 rounded border px-2 py-0.5 text-[9px] font-bold ${tierMeta.badgeClass}`}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
           >
             {tierMeta.shortLabel}
           </span>
         </div>
 
         {/* Merged LAN Mode / Web Mode Toggle */}
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-900/70 bg-emerald-950/15 p-2">
-          <div className="grid grid-cols-2 gap-1.5 flex-1">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-2">
+          <div className="grid grid-cols-2 gap-1.5 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => handleModeSwitch("lan")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+              aria-pressed={isLan}
+              className={`min-h-[40px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 isLan
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50"
-                  : "bg-black/60 text-emerald-700 border border-emerald-950 hover:text-emerald-400"
+                  ? "bg-emerald-950/70 text-emerald-200 border border-emerald-700/70"
+                  : "bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200"
               }`}
             >
-              <Wifi className="h-3.5 w-3.5" />
-              <span>LAN Mode</span>
+              <Wifi className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">LAN Mode</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleModeSwitch("web")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+              aria-pressed={isWeb}
+              className={`min-h-[40px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 isWeb
-                  ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/50"
-                  : "bg-black/60 text-emerald-700 border border-emerald-950 hover:text-cyan-300"
+                  ? "bg-cyan-950/70 text-cyan-200 border border-cyan-700/70"
+                  : "bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200"
               }`}
             >
-              <Globe className="h-3.5 w-3.5" />
-              <span>Web Mode</span>
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Web Mode</span>
             </button>
           </div>
 
           <span
-            className={`shrink-0 rounded px-2 py-1 text-[9px] font-bold uppercase ${
+            className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 font-mono text-[10px] font-semibold uppercase border ${
               canRunOnChainEscrow
-                ? "bg-cyan-950/80 text-cyan-300 border border-cyan-800/70"
-                : "bg-amber-950/80 text-amber-300 border border-amber-800/70"
+                ? "bg-cyan-950/70 text-cyan-300 border-cyan-800/70"
+                : "bg-amber-950/70 text-amber-300 border-amber-800/70"
             }`}
           >
             {isSecureContext ? "HTTPS" : "LAN HTTP"}
@@ -237,64 +239,73 @@ export default function MarketplaceConsole({
         </div>
 
         {/* Market Catalog vs. Gated Inventory */}
-        <div className="grid grid-cols-2 gap-2">
+        <div role="tablist" aria-label="Marketplace sections" className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "MARKET"}
             onClick={() => setActiveTab("MARKET")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-bold cursor-pointer transition-colors ${
+            className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
               activeTab === "MARKET"
-                ? "border-emerald-500 bg-emerald-950/70 text-emerald-300"
-                : "border-emerald-900/60 bg-black text-emerald-600 hover:border-emerald-700"
+                ? "border-emerald-700/80 bg-emerald-950/60 text-emerald-200"
+                : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
             }`}
           >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            Market Catalog
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Market Catalog</span>
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "INVENTORY"}
             onClick={() => setActiveTab("INVENTORY")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-bold cursor-pointer transition-colors ${
+            className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
               activeTab === "INVENTORY"
                 ? inventoryAccess.allowed
-                  ? "border-cyan-500 bg-cyan-950/60 text-cyan-300"
-                  : "border-rose-700 bg-rose-950/40 text-rose-300"
-                : "border-emerald-900/60 bg-black text-emerald-600 hover:border-emerald-700"
+                  ? "border-cyan-700/80 bg-cyan-950/60 text-cyan-200"
+                  : "border-rose-800/80 bg-rose-950/50 text-rose-200"
+                : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
             }`}
           >
-            <Package className="h-3.5 w-3.5" />
-            Inventory
-            {!inventoryAccess.allowed && <Lock className="h-3 w-3 text-amber-400" />}
+            <Package className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Inventory</span>
+            {!inventoryAccess.allowed && (
+              <Lock className="h-3 w-3 shrink-0 text-amber-400" />
+            )}
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Telemetry Banner */}
-      <div className="bg-emerald-950/20 border border-emerald-800/80 p-3.5 rounded-lg mb-5 text-xs text-emerald-300 flex items-start gap-2.5">
-        <span className="w-2 h-2 mt-1 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-        <div className="leading-relaxed">
-          <span className="font-bold text-white uppercase tracking-wider">
+      <div className="bg-slate-900 border border-slate-800 p-3 rounded-2xl text-xs text-slate-300 flex items-start gap-2.5">
+        <span
+          aria-hidden="true"
+          className="w-2 h-2 mt-1.5 rounded-full bg-emerald-400 shrink-0"
+        />
+        <div className="min-w-0 leading-relaxed break-words">
+          <span className="font-mono font-semibold text-slate-100 uppercase tracking-wider text-[11px]">
             Telemetry Adjudicator:
           </span>{" "}
-          {statusMsg}
+          <span>{statusMsg}</span>
         </div>
       </div>
 
       {activeTab === "MARKET" ? (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {/* Pull-Down Category & Sort Controls */}
-          <div className="rounded-xl border border-emerald-900/70 bg-emerald-950/15 p-3 space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-wider text-emerald-500 flex items-center gap-1">
-                  <Filter className="h-3 w-3" />
-                  Catalog Category
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                  <Filter className="h-3 w-3 shrink-0 text-emerald-400" />
+                  <span className="truncate">Catalog Category</span>
                 </span>
-                <div className="relative">
+                <div className="relative min-w-0">
                   <select
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full appearance-none rounded-lg border border-emerald-800/80 bg-black px-3 py-2 pr-8 text-xs text-emerald-200 focus:border-emerald-400 focus:outline-none cursor-pointer"
+                    className="w-full min-w-0 min-h-[40px] appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
                     {categoryOptions.map((category) => (
                       <option key={category} value={category}>
@@ -306,39 +317,39 @@ export default function MarketplaceConsole({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-emerald-400" />
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 </div>
               </label>
 
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-wider text-cyan-400">
+              <label className="flex flex-col gap-1 min-w-0">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
                   Sort Valuation
                 </span>
-                <div className="relative">
+                <div className="relative min-w-0">
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
-                    className="w-full appearance-none rounded-lg border border-emerald-900/80 bg-black px-3 py-2 pr-8 text-xs text-emerald-200 focus:border-cyan-400 focus:outline-none cursor-pointer"
+                    className="w-full min-w-0 min-h-[40px] appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
                     <option value="DEFAULT">Newest First</option>
-                    <option value="PRICE_ASC">Price: Low → High (Pi)</option>
-                    <option value="PRICE_DESC">Price: High → Low (Pi)</option>
-                    <option value="MBZR_DESC">Fuel Value: High → Low (mBZR)</option>
+                    <option value="PRICE_ASC">Price: Low to High (Pi)</option>
+                    <option value="PRICE_DESC">Price: High to Low (Pi)</option>
+                    <option value="MBZR_DESC">Fuel: High to Low (mBZR)</option>
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-emerald-400" />
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 </div>
               </label>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-emerald-600" />
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter by title, listing ID, or node..."
-                  className="w-full rounded-lg border border-emerald-900/80 bg-black pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-emerald-700 focus:border-emerald-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-[40px] rounded-xl border border-slate-800 bg-slate-950 pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
                 />
               </div>
 
@@ -350,7 +361,7 @@ export default function MarketplaceConsole({
                     setSortBy("DEFAULT");
                     setSearchQuery("");
                   }}
-                  className="shrink-0 rounded-lg border border-emerald-800 px-2.5 py-1.5 text-[10px] font-bold uppercase text-emerald-300 hover:bg-emerald-950/60 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-[40px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] font-semibold uppercase text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
                 >
                   Reset
                 </button>
@@ -359,15 +370,15 @@ export default function MarketplaceConsole({
           </div>
 
           {/* Active Listings */}
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-3">
             {filteredListings.length === 0 ? (
-              <div className="text-center py-10 px-4 border border-dashed border-emerald-900/60 rounded-lg text-emerald-600 text-xs space-y-2">
-                <p>
+              <div className="text-center py-8 px-4 border border-dashed border-slate-800 rounded-2xl bg-slate-900/50 text-slate-300 text-xs space-y-1.5">
+                <p className="font-mono font-semibold text-slate-200">
                   {listings.length === 0
                     ? "NO ACTIVE LISTINGS FOUND ON THE MESH."
                     : "NO LISTINGS MATCH THE SELECTED FILTER."}
                 </p>
-                <p className="text-[10px] text-emerald-700">
+                <p className="text-[11px] text-slate-400">
                   {listings.length === 0
                     ? inventoryAccess.allowed
                       ? 'Open the "Inventory" tab to seed or publish listings.'
@@ -377,26 +388,34 @@ export default function MarketplaceConsole({
               </div>
             ) : (
               filteredListings.map((item) => (
-                <div
+                <article
                   key={item.listingId}
-                  className="bg-emerald-950/10 border border-emerald-900/60 p-4 rounded-lg flex flex-col justify-between hover:border-emerald-700/60 transition-all"
+                  className="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between gap-3 hover:border-slate-700 transition-colors duration-150"
                 >
-                  <div>
-                    <div className="text-[10px] text-emerald-500 tracking-wider uppercase mb-1">
-                      {item.serviceCategory} // ID: {item.listingId}
+                  <div className="min-w-0 space-y-1">
+                    <div
+                      className="font-mono text-[10px] text-slate-400 tracking-wider uppercase truncate"
+                      title={`${item.serviceCategory} // ID: ${item.listingId}`}
+                    >
+                      <span className="text-emerald-400">{item.serviceCategory}</span>{" "}
+                      // ID: {item.listingId}
                     </div>
-                    <h3 className="text-base font-bold text-white mb-1.5">{item.title}</h3>
-                    <p className="text-xs text-emerald-300/70 mb-4 leading-relaxed">
+                    <h2 className="text-sm sm:text-base font-semibold text-slate-50 leading-snug">
+                      {item.title}
+                    </h2>
+                    <p className="text-xs text-slate-400 leading-relaxed">
                       {item.description}
                     </p>
                   </div>
 
-                  <div className="border-t border-emerald-900/50 pt-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[9px] text-emerald-500 uppercase">Valuation</div>
-                      <div className="text-sm font-bold text-white">
+                  <div className="border-t border-slate-800 pt-3 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] text-slate-400 uppercase">
+                        Valuation
+                      </div>
+                      <div className="font-mono text-sm font-semibold text-slate-50 tabular-nums">
                         {item.pricePi} Pi{" "}
-                        <span className="text-[10px] text-emerald-400 font-normal">
+                        <span className="text-[11px] text-emerald-300 font-normal">
                           ({(item.pricePi * 1000).toLocaleString()} mBZR)
                         </span>
                       </div>
@@ -406,46 +425,46 @@ export default function MarketplaceConsole({
                       type="button"
                       disabled={isLoading || effectiveFrozen}
                       onClick={() => handlePurchase(item.providerId, item.pricePi)}
-                      className="bg-emerald-500 hover:bg-emerald-400 text-black px-3.5 py-2 rounded text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-md shadow-emerald-500/10 shrink-0"
+                      className="shrink-0 whitespace-nowrap min-h-[42px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3.5 py-2 rounded-xl font-mono text-xs font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      ⚡ EXECUTE CONTRACT
+                      EXECUTE CONTRACT
                     </button>
                   </div>
-                </div>
+                </article>
               ))
             )}
           </div>
         </div>
       ) : !inventoryAccess.allowed ? (
-        <div className="rounded-xl border border-rose-900/60 bg-rose-950/20 p-5 space-y-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-bold text-rose-400 uppercase tracking-wider">
-              <Lock className="h-4 w-4 shrink-0" />
-              No Access to Inventory
+        <div className="rounded-2xl border border-rose-800/70 bg-rose-950/25 p-4 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-mono font-semibold text-rose-300 uppercase tracking-wider">
+              <Lock className="h-4 w-4 shrink-0 text-rose-400" />
+              <span>No Access to Inventory</span>
             </span>
-            <span className="rounded border border-amber-700/70 bg-amber-950/70 px-2 py-0.5 text-[9px] font-bold text-amber-300">
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-800/70 bg-amber-950/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
               {inventoryAccess.requiredTierLabel}
             </span>
           </div>
-          <p className="text-[11px] text-slate-300 leading-relaxed">
+          <p className="text-xs text-slate-300 leading-relaxed">
             {inventoryAccess.reason ??
               "Users with no active role or Tier 1 (Citizen) cannot access merchant inventory."}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-xl border border-cyan-900/60 bg-cyan-950/20 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-cyan-300 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5" />
-                Merchant Inventory & Seeder
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs font-semibold uppercase text-cyan-300 flex items-center gap-1.5 min-w-0">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Merchant Inventory & Seeder</span>
               </span>
-              <span className="text-[10px] text-emerald-400">
+              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-emerald-300">
                 Active Listings: {listings.length}
               </span>
             </div>
 
-            <p className="text-[11px] text-zinc-300 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               Manage storefront inventory or seed sandbox listings into the MESH ledger.
             </p>
 
@@ -454,15 +473,15 @@ export default function MarketplaceConsole({
               disabled={effectiveFrozen}
               onClick={async () => {
                 setStatusMsg(
-                  "🌱 Seeding Virtual Market & Injecting 1M mBZR into Node..."
+                  "Seeding Virtual Market & Injecting 1M mBZR into Node..."
                 );
                 const res = await seedVirtualMarket();
                 setStatusMsg(res.message);
                 await fetchMarketData();
               }}
-              className="w-full bg-emerald-950/80 border border-emerald-500 text-emerald-400 hover:bg-emerald-400 hover:text-black px-4 py-2.5 rounded text-xs font-bold transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2.5 rounded-xl font-mono text-xs font-semibold transition-colors duration-150 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             >
-              ⚡ SEED VIRTUAL MARKET (1M mBZR)
+              SEED VIRTUAL MARKET (1M mBZR)
             </button>
           </div>
         </div>
