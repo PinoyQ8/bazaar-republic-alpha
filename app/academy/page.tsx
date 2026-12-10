@@ -153,7 +153,7 @@ export default function AcademyPage() {
 
   useEffect(() => {
     syncAcademyAndSorting();
-  }, [syncAcademyAndSorting]);
+  }, [syncAcademyAndSorting, pioneer?.status]);
 
   // Combine real backend completed module keys across /api/academy/progress and /api/sorting-hat
   const completedModules = useMemo<AcademyModuleKey[]>(() => {
@@ -801,6 +801,7 @@ export default function AcademyPage() {
         walletAddress={pioneer?.publicKey || null}
         tierLevel={effectiveTierLevel}
         isFounder={Boolean(isFounder)}
+        onResetComplete={syncAcademyAndSorting}
       />
 
       {/* 5. Community Support Note */}

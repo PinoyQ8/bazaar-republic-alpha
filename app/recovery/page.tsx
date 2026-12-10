@@ -3,16 +3,39 @@
 import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ShieldCheck, AlertTriangle } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ShieldCheck,
+  AlertTriangle,
+  KeyRound,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { safePiAuthenticate } from "@/app/utils/safePi";
 
 type RecoveryPhase = "SELECT" | "CONFIRM" | "RESOLUTION";
 type RecoveryVector = "PIONEER_RECLAIM" | "HEIR_TRANSFER" | null;
 
 function AccountRecoveryContent() {
-  const { pioneer, accessToken, syncSessionFromServer } = useAuth();
+  const { pioneer, accessToken, login, syncSessionFromServer } = useAuth();
   const searchParams = useSearchParams();
-  const citizenUID = (searchParams.get("uid") || pioneer?.uid || "").trim();
+
+  const [freshToken, setFreshToken] = useState<string>("");
+  const [verifiedUid, setVerifiedUid] = useState<string>("");
+  const [isVerifyingPi, setIsVerifyingPi] = useState(false);
+
+  const citizenUID = (
+    verifiedUid ||
+    searchParams.get("uid") ||
+    pioneer?.uid ||
+    ""
+  ).trim();
+  const activeToken = (
+    freshToken ||
+    accessToken ||
+    pioneer?.accessToken ||
+    ""
+  ).trim();
 
   const [phase, setPhase] = useState<RecoveryPhase>("SELECT");
   const [vector, setVector] = useState<RecoveryVector>(null);
@@ -23,6 +46,42 @@ function AccountRecoveryContent() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  const handleVerifyWithPiBrowser = async (): Promise<{
+    token: string;
+    uid: string;
+  } | null> => {
+    setIsVerifyingPi(true);
+    setErrorMessage(null);
+    try {
+      // Authenticate directly via Pi SDK so frozen accounts can still prove live Pi identity
+      const authResult = await safePiAuthenticate(["username"]);
+      const nextToken = (authResult?.accessToken || "").trim();
+      const nextUid = (authResult?.user?.uid || "").trim();
+      if (!nextToken || !nextUid) {
+        throw new Error(
+          "Pi Browser did not return a verified session token."
+        );
+      }
+      setFreshToken(nextToken);
+      setVerifiedUid(nextUid);
+      login({
+        uid: nextUid,
+        username: authResult.user.username || pioneer?.username,
+        accessToken: nextToken,
+      });
+      return { token: nextToken, uid: nextUid };
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Open this page inside Pi Browser to verify your live Pi session."
+      );
+      return null;
+    } finally {
+      setIsVerifyingPi(false);
+    }
+  };
+
   const handleVectorSelect = (selectedVector: RecoveryVector) => {
     setVector(selectedVector);
     setConfirmedSafe(false);
@@ -31,10 +90,6 @@ function AccountRecoveryContent() {
   };
 
   const executeVerification = async () => {
-    if (!citizenUID) {
-      setErrorMessage("Sign in with Pi Browser first so your account UID is verified.");
-      return;
-    }
     if (!confirmedSafe) {
       setErrorMessage("Confirm the safety check before continuing.");
       return;
@@ -44,19 +99,42 @@ function AccountRecoveryContent() {
     setErrorMessage(null);
 
     try {
+      let resolvedUid = citizenUID;
+      let resolvedToken = activeToken;
+
+      if (
+        !resolvedToken &&
+        typeof window !== "undefined" &&
+        (window as { Pi?: unknown }).Pi
+      ) {
+        const refreshed = await handleVerifyWithPiBrowser();
+        if (refreshed) {
+          resolvedToken = refreshed.token;
+          if (!resolvedUid) resolvedUid = refreshed.uid;
+        }
+      }
+
+      if (!resolvedUid) {
+        setErrorMessage(
+          "Verify your live session with Pi Browser first so your account UID is confirmed."
+        );
+        return;
+      }
+
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      const token = (accessToken || pioneer?.accessToken || "").trim();
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
+      if (resolvedToken) {
+        headers.Authorization = `Bearer ${resolvedToken}`;
+      } else if (process.env.NODE_ENV !== "production") {
+        headers["x-pioneer-local"] = "1";
       }
 
       const response = await fetch("/api/lift-stasis", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          citizen_uid: citizenUID,
+          citizen_uid: resolvedUid,
           vector,
         }),
       });
@@ -66,7 +144,7 @@ function AccountRecoveryContent() {
         throw new Error(data?.message || "Recovery verification failed.");
       }
 
-      await syncSessionFromServer(citizenUID);
+      await syncSessionFromServer(data?.uid || resolvedUid);
       setStatusMessage(
         data?.message ||
           (vector === "HEIR_TRANSFER"
@@ -74,8 +152,12 @@ function AccountRecoveryContent() {
             : "Account safety lock lifted and normal access restored.")
       );
       setPhase("RESOLUTION");
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Could not reach recovery service.");
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Could not reach recovery service."
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -108,6 +190,33 @@ function AccountRecoveryContent() {
         <p className="leading-relaxed">
           Bazaar Republic never asks for your 24-word wallet passphrase. Recovery uses your signed Pi Browser session and sealed on-ledger heir records.
         </p>
+      </div>
+
+      {/* Live Pi Browser Session Verification Card (works even when account is FROZEN) */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div className="min-w-0 space-y-0.5">
+          <div className="font-mono text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>Pi Session Verification</span>
+          </div>
+          <p className="text-[11px] text-slate-400 truncate">
+            {activeToken
+              ? `Verified session ready (${citizenUID || "Pi Account"})`
+              : "Verify with Pi Browser if your frozen session needs a fresh token."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleVerifyWithPiBrowser()}
+          disabled={isVerifyingPi || isProcessing}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-cyan-800/70 bg-cyan-950/40 hover:bg-cyan-900/40 text-cyan-200 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+        >
+          {isVerifyingPi
+            ? "Verifying..."
+            : activeToken
+            ? "Refresh Pi Session"
+            : "Verify with Pi Browser"}
+        </button>
       </div>
 
       {errorMessage && (
@@ -153,7 +262,9 @@ function AccountRecoveryContent() {
               <div className="flex justify-between gap-2">
                 <span className="text-slate-400">Recovery Action</span>
                 <span className="font-mono text-cyan-300">
-                  {vector === "HEIR_TRANSFER" ? "Heir Succession" : "Account Reclaim"}
+                  {vector === "HEIR_TRANSFER"
+                    ? "Heir Succession"
+                    : "Account Reclaim"}
                 </span>
               </div>
             </div>
@@ -172,11 +283,13 @@ function AccountRecoveryContent() {
 
             <button
               type="button"
-              onClick={executeVerification}
+              onClick={() => void executeVerification()}
               disabled={isProcessing || !confirmedSafe}
               className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
             >
-              {isProcessing ? "Verifying Session..." : "Verify & Execute Recovery"}
+              {isProcessing
+                ? "Verifying Session..."
+                : "Verify & Execute Recovery"}
             </button>
 
             <button

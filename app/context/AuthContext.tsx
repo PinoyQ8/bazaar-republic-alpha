@@ -199,7 +199,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             publicKey: node.walletAddress ?? prev.publicKey,
             tier: (node.tier as NodeTier) || prev.tier,
             role: node.assignedChamber || prev.role,
-            status: (node.status as NodeStatus) || prev.status || "ACTIVE",
+            status: (node.isFrozen
+              ? "FROZEN"
+              : (node.status as NodeStatus) || prev.status || "ACTIVE") as NodeStatus,
             trustScore: node.trustScore ?? prev.trustScore ?? 100,
             isAuthenticated: true,
             isHydrated: true,

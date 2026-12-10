@@ -16,11 +16,15 @@ import {
   Terminal,
   MessageSquare,
   BookOpen,
+  RotateCcw,
 } from "lucide-react";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
 import HeirRegistryConsole from "@/components/HeirRegistryConsole";
 import HeirSuccessionPanel from "@/app/components/dashboard/HeirSuccessionPanel";
 import AssetFreezeLock from "@/app/components/AssetFreezeLock";
+import GenesisTesterResetCard, {
+  isGenesisTesterResetEnabledClient,
+} from "@/components/academy/GenesisTesterResetCard";
 import type { GovernanceTierLevel } from "@/app/lib/governance/tierRbac";
 
 interface AdvancedProtectionDrawerProps {
@@ -29,9 +33,10 @@ interface AdvancedProtectionDrawerProps {
   walletAddress?: string | null;
   tierLevel: GovernanceTierLevel;
   isFounder: boolean;
+  onResetComplete?: () => Promise<void> | void;
 }
 
-type ActiveSubTool = "hardening" | "heirs" | "deadman" | "tools" | null;
+type ActiveSubTool = "hardening" | "heirs" | "deadman" | "tools" | "testnet-reset" | null;
 
 export default function AdvancedProtectionDrawer({
   uid,
@@ -39,10 +44,13 @@ export default function AdvancedProtectionDrawer({
   walletAddress,
   tierLevel,
   isFounder,
+  onResetComplete,
 }: AdvancedProtectionDrawerProps) {
   // Hidden / collapsed by default to keep initial Academy onboarding clean
   const [isExpanded, setIsExpanded] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveSubTool>(null);
+  const showGenesisTestnetReset =
+    isGenesisTesterResetEnabledClient() && (isFounder || tierLevel >= 5);
 
   const toggleSubTool = (tool: Exclude<ActiveSubTool, null>) => {
     setActiveTool((prev) => (prev === tool ? null : tool));
@@ -282,6 +290,36 @@ export default function AdvancedProtectionDrawer({
               </div>
             )}
           </div>
+
+          {/* 5. Testnet-Only Genesis Tester Reset (Hidden by Default) */}
+          {showGenesisTestnetReset && (
+            <div className="rounded-xl border border-amber-800/60 bg-slate-900 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSubTool("testnet-reset")}
+                aria-expanded={activeTool === "testnet-reset"}
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2 text-xs font-semibold text-amber-300 min-w-0">
+                  <RotateCcw className="w-4 h-4 shrink-0 text-amber-400" />
+                  <span className="truncate">Genesis Tester Reset (Testnet Only)</span>
+                </span>
+                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                  {activeTool === "testnet-reset" ? "Close" : "Open"}
+                </span>
+              </button>
+
+              {activeTool === "testnet-reset" && (
+                <div className="border-t border-slate-800 p-3">
+                  <GenesisTesterResetCard
+                    tierLevel={tierLevel}
+                    isFounder={isFounder}
+                    onResetComplete={onResetComplete}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
