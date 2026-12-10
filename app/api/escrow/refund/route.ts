@@ -1,12 +1,20 @@
+// Location: app/api/escrow/refund/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
-import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
-import { resolveServerRbacContext } from "@/app/lib/governance/serverRbac";
+import {
+  bazaarVaultService,
+  BAZAAR_VAULT_CONTRACT_ID,
+} from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
+import {
+  verifyEscrowCaller,
+  isBuyerOrSteward,
+  recordEscrowAuditLog,
+} from "@/lib/escrow/escrowAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +44,10 @@ export async function POST(req: NextRequest) {
         : typeof body?.consumerAddress === "string"
         ? body.consumerAddress.trim()
         : "";
+    const reason =
+      typeof body?.reason === "string" && body.reason.trim()
+        ? body.reason.trim().slice(0, 240)
+        : "48h timelock refund requested";
 
     if (!rawEscrowId) {
       return NextResponse.json(
@@ -56,120 +68,178 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rbacCtx = await resolveServerRbacContext(req, body);
-    if (rbacCtx?.isFrozen) {
+    // 1. Verify authenticated, non-frozen/non-quarantined caller
+    const authRes = await verifyEscrowCaller(req, body);
+    if (!authRes.ok) {
       return NextResponse.json(
-        { success: false, error: "FROZEN_ACCOUNT: Frozen or suspended accounts cannot trigger escrow refunds." },
-        { status: 403 }
+        { success: false, error: authRes.error },
+        { status: authRes.status }
       );
     }
-
-    const rawSecret = resolveServerSignerSecret();
-    if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
-      console.error("[REFUND_ERROR] Server signer secret is missing or invalid.");
-      return NextResponse.json(
-        { success: false, error: "SERVER_SIGNER_NOT_CONFIGURED" },
-        { status: 500 }
-      );
-    }
-
-    const signer = Keypair.fromSecret(rawSecret);
+    const { caller } = authRes;
 
     const db = prisma as any;
     const matchIds = Array.from(new Set([escrowId, rawEscrowId]));
-    if (db?.escrowLock) {
-      const existing = await db.escrowLock
-        .findFirst({ where: { escrowId: { in: matchIds } } })
-        .catch(() => null);
+    const existing = db?.escrowLock
+      ? await db.escrowLock
+          .findFirst({ where: { escrowId: { in: matchIds } } })
+          .catch(() => null)
+      : null;
 
-      if (existing) {
-        const statusUpper = String(existing.status || "").toUpperCase();
-        if (statusUpper === "REFUNDED") {
-          return NextResponse.json({
-            success: true,
-            alreadyRefunded: true,
-            escrowId,
-            asset: "PI",
-            txHash: existing.sorobanTxHash || existing.txid || "ALREADY_REFUNDED",
-            status: "REFUNDED",
-          });
-        }
-        if (statusUpper === "RELEASED" || statusUpper === "DISPUTED") {
-          return NextResponse.json(
-            {
-              success: false,
-              error: `ESCROW_STATE_BLOCKED: Cannot refund escrow in status '${statusUpper}'.`,
-            },
-            { status: 409 }
-          );
-        }
+    if (existing) {
+      const statusUpper = String(existing.status || "").toUpperCase();
+      if (statusUpper === "REFUNDED") {
+        return NextResponse.json({
+          success: true,
+          alreadyRefunded: true,
+          escrowId,
+          asset: "PI",
+          txHash: existing.sorobanTxHash || existing.txid || "ALREADY_REFUNDED",
+          status: "REFUNDED",
+        });
+      }
+      if (statusUpper === "RELEASED" || statusUpper === "DISPUTED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `ESCROW_STATE_BLOCKED: Cannot refund escrow in status '${statusUpper}'.`,
+          },
+          { status: 409 }
+        );
       }
     }
 
-    // Authoritative on-chain state & timelock expiry verification
-    const liveVault = await bazaarVaultService.getVault(escrowId);
-    if (!liveVault) {
+    // 2. Query authoritative on-chain vault state
+    const liveVault = await bazaarVaultService
+      .getVault(escrowId)
+      .catch(() => null);
+
+    if (!liveVault && !existing) {
       return NextResponse.json(
-        { success: false, error: `Escrow '${escrowId}' not found on-chain.` },
+        {
+          success: false,
+          error: `Escrow '${escrowId}' not found on-chain or in bzr-db.`,
+        },
         { status: 404 }
       );
     }
 
-    const onChainStatus = String(liveVault.status || "").toUpperCase();
-    if (onChainStatus !== "LOCKED") {
+    // 3. Enforce buyer/steward ownership
+    const authorized = isBuyerOrSteward(caller, {
+      dbConsumerUid: existing?.consumerUid ?? null,
+      onChainConsumer: liveVault?.consumer ?? null,
+    });
+    if (!authorized) {
       return NextResponse.json(
         {
           success: false,
-          error: `ESCROW_STATE_BLOCKED: On-chain escrow status is '${liveVault.status}' (expected Locked).`,
+          error:
+            "UNAUTHORIZED_CALLER: Only the escrow buyer or a Founding Elder may request a refund.",
         },
-        { status: 409 }
+        { status: 403 }
       );
     }
 
-    const onChainExpiresAt = liveVault.expires_at ? BigInt(liveVault.expires_at) : 0n;
-    const nowUnix = BigInt(Math.floor(Date.now() / 1000));
-    if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+    // 4. Enforce DB timelock expiry (when present)
+    if (
+      existing?.timelockExpiresAt &&
+      Date.now() < new Date(existing.timelockExpiresAt).getTime()
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: `TIMELOCK_ACTIVE: On-chain timelock expires at ${new Date(
-            Number(onChainExpiresAt) * 1000
+          error: `TIMELOCK_ACTIVE: 48h timelock expires at ${new Date(
+            existing.timelockExpiresAt
           ).toISOString()}.`,
         },
         { status: 409 }
       );
     }
 
-    const onChainConsumer = String(liveVault.consumer || "").trim();
-    const initiatorAddress =
-      rawInitiator && StrKey.isValidEd25519PublicKey(rawInitiator)
-        ? rawInitiator
-        : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
-        ? onChainConsumer
-        : signer.publicKey();
+    let txHash = "";
+    let settlementMode: "ON_CHAIN" | "LEDGER_ONLY" = "ON_CHAIN";
 
-    if (
-      onChainConsumer &&
-      StrKey.isValidEd25519PublicKey(onChainConsumer) &&
-      initiatorAddress !== onChainConsumer &&
-      initiatorAddress !== signer.publicKey()
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "UNAUTHORIZED_CALLER: Initiator address is not authorized to refund this escrow.",
-        },
-        { status: 403 }
+    if (liveVault) {
+      const onChainStatus = String(liveVault.status || "").toUpperCase();
+      if (onChainStatus !== "LOCKED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `ESCROW_STATE_BLOCKED: On-chain escrow status is '${liveVault.status}' (expected Locked).`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const onChainExpiresAt = liveVault.expires_at
+        ? BigInt(liveVault.expires_at)
+        : 0n;
+      const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+      if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `TIMELOCK_ACTIVE: On-chain timelock expires at ${new Date(
+              Number(onChainExpiresAt) * 1000
+            ).toISOString()}.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const rawSecret = resolveServerSignerSecret();
+      if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
+        console.error("[REFUND_ERROR] Server signer secret is missing or invalid.");
+        return NextResponse.json(
+          { success: false, error: "SERVER_SIGNER_NOT_CONFIGURED" },
+          { status: 500 }
+        );
+      }
+
+      const signer = Keypair.fromSecret(rawSecret);
+      const onChainConsumer = String(liveVault.consumer || "").trim();
+      const initiatorAddress =
+        rawInitiator && StrKey.isValidEd25519PublicKey(rawInitiator)
+          ? rawInitiator
+          : caller.walletAddress &&
+            StrKey.isValidEd25519PublicKey(caller.walletAddress)
+          ? caller.walletAddress
+          : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+          ? onChainConsumer
+          : signer.publicKey();
+
+      if (
+        onChainConsumer &&
+        StrKey.isValidEd25519PublicKey(onChainConsumer) &&
+        initiatorAddress !== onChainConsumer &&
+        initiatorAddress !== signer.publicKey() &&
+        !caller.isSteward
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "UNAUTHORIZED_CALLER: Initiator address is not authorized to refund this escrow.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const effectiveCallerAddr =
+        onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+          ? onChainConsumer
+          : initiatorAddress;
+
+      const txResult: any = await bazaarVaultService.refundFunds(
+        escrowId,
+        effectiveCallerAddr,
+        signer
       );
+      txHash = txResult?.hash || txResult?.txHash || "SETTLED_ON_CHAIN";
+    } else {
+      settlementMode = "LEDGER_ONLY";
+      txHash = `LEDGER_REFUND_${Date.now().toString(16)}`;
     }
-
-    const txResult: any = await bazaarVaultService.refundFunds(
-      escrowId,
-      initiatorAddress,
-      signer
-    );
-
-    const txHash = txResult?.hash || txResult?.txHash || "SETTLED_ON_CHAIN";
 
     let dbSynced = false;
     if (db?.escrowLock) {
@@ -191,12 +261,26 @@ export async function POST(req: NextRequest) {
       dbSynced = Boolean(updated && updated.count > 0);
     }
 
+    await recordEscrowAuditLog({
+      action: "ESCROW_REFUNDED",
+      nodeId: caller.uid,
+      payload: {
+        escrowId,
+        initiatedByUid: caller.uid,
+        txHash,
+        settlementMode,
+        reason,
+        refundedAt: new Date().toISOString(),
+      },
+    });
+
     return NextResponse.json({
       success: true,
       escrowId,
       asset: "PI",
       txHash,
       status: "REFUNDED",
+      settlementMode,
       dbSynced,
     });
   } catch (err: any) {

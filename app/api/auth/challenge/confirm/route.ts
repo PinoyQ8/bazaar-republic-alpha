@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { POST as executeEscrowRelease } from "@/app/api/escrow/release/route";
+import { POST as executeEscrowRefund } from "@/app/api/escrow/refund/route";
+import { POST as executeEscrowDispute } from "@/app/api/escrow/dispute/route";
 
 export const dynamic = "force-dynamic";
 
@@ -296,13 +299,96 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Approve challenge
+    // 4. For ESCROW_ACTION, actually execute the canonical escrow mutation before marking APPROVED
+    let escrowTxHash: string | null = null;
+    if (challenge.purpose === "ESCROW_ACTION") {
+      const action = String(challenge.escrowAction || "").trim().toUpperCase();
+      const targetEscrowId = String(challenge.escrowId || "").trim();
+
+      if (!targetEscrowId || !["RELEASE", "REFUND", "DISPUTE"].includes(action)) {
+        await db.qrAuthChallenge
+          .update({
+            where: { id: challenge.id },
+            data: {
+              status: "REJECTED",
+              errorMessage: "UNSUPPORTED_ESCROW_ACTION",
+            },
+          })
+          .catch(() => null);
+        return NextResponse.json(
+          { success: false, error: "UNSUPPORTED_ESCROW_ACTION" },
+          { status: 400 }
+        );
+      }
+
+      const routePath =
+        action === "RELEASE"
+          ? "/api/escrow/release"
+          : action === "REFUND"
+          ? "/api/escrow/refund"
+          : "/api/escrow/dispute";
+
+      const forwardedReq = new NextRequest(new URL(routePath, req.url), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${accessToken}`,
+          "x-pioneer-uid": verifiedUid,
+        },
+        body: JSON.stringify({
+          escrowId: targetEscrowId,
+          initiatorUid: verifiedUid,
+          reason: `Approved via SoloHost QR handoff (${action})`,
+        }),
+      });
+
+      const execRes =
+        action === "RELEASE"
+          ? await executeEscrowRelease(forwardedReq)
+          : action === "REFUND"
+          ? await executeEscrowRefund(forwardedReq)
+          : await executeEscrowDispute(forwardedReq);
+
+      const execData = (await execRes.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        txHash?: string | null;
+      };
+
+      if (!execRes.ok || execData?.success === false) {
+        const errMsg = execData?.error || `ESCROW_${action}_FAILED`;
+        await db.qrAuthChallenge
+          .update({
+            where: { id: challenge.id },
+            data: {
+              status: "REJECTED",
+              verifiedUid,
+              verifiedUsername: resolvedUsername,
+              errorMessage: errMsg,
+            },
+          })
+          .catch(() => null);
+
+        return NextResponse.json(
+          { success: false, error: errMsg },
+          { status: execRes.status || 400 }
+        );
+      }
+
+      escrowTxHash =
+        typeof execData?.txHash === "string" && execData.txHash.trim()
+          ? execData.txHash.trim()
+          : null;
+    }
+
+    // 5. Approve challenge
     const updated = await db.qrAuthChallenge.update({
       where: { id: challenge.id },
       data: {
         status: "APPROVED",
         verifiedUid,
         verifiedUsername: resolvedUsername,
+        ...(escrowTxHash ? { txHash: escrowTxHash } : {}),
         approvedAt: now,
       },
     });
@@ -314,6 +400,9 @@ export async function POST(req: NextRequest) {
         challengeId: updated.challengeId,
         shortCode: updated.shortCode,
         status: updated.status,
+        escrowId: updated.escrowId ?? null,
+        action: updated.escrowAction ?? null,
+        txHash: updated.txHash ?? escrowTxHash,
         pioneer: {
           uid: verifiedUid,
           username: resolvedUsername,

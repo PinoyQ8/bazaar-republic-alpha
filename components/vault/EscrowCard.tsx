@@ -2,14 +2,23 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useBazaarVault } from '@/hooks/useBazaarVault';
+import { useBazaarVault, type EscrowDetails } from '@/hooks/useBazaarVault';
 import { EscrowStatus } from '@/types/bazaar-vault';
-import { RefreshCw, Search, QrCode } from 'lucide-react';
+import {
+  RefreshCw,
+  Search,
+  QrCode,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+} from 'lucide-react';
 import {
   SoloHostQrModal,
   type EscrowChallengeInput,
   type ApprovedChallengeResult,
 } from '@/components/auth/SoloHostQrModal';
+import { useAuth } from '@/context/AuthContext';
+import { safePiAuthenticate } from '@/app/utils/safePi';
 
 export interface VaultLookupCacheEntry {
   found: boolean;
@@ -18,35 +27,95 @@ export interface VaultLookupCacheEntry {
   fetchedAt: number;
 }
 
+export type EscrowApprovalMode = 'auto' | 'direct' | 'qr';
+type PendingDirectAction = 'RELEASE' | 'DISPUTE' | 'REFUND' | null;
+
 export interface EscrowCardProps {
   initialEscrowId?: string;
   defaultTokenContract?: string;
   cachedVault?: VaultLookupCacheEntry;
   onRequestVaultLookup?: (force?: boolean) => Promise<VaultLookupCacheEntry>;
+  onEscrowMutated?: () => Promise<void> | void;
+  approvalMode?: EscrowApprovalMode;
+  /** Optional legacy override: true forces QR handoff, false forces direct execution. */
   requireQrApproval?: boolean;
   nodeId?: string;
 }
 
+function detectDirectCapableEnvironment(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent || '';
+  const hasNativePi = Boolean((window as unknown as { Pi?: unknown }).Pi);
+  if (/PiBrowser/i.test(ua) || hasNativePi) {
+    return true;
+  }
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const isCoarsePointer =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  return isMobileUa || isCoarsePointer;
+}
+
+function extractCachedEscrowDetails(
+  cachedVault?: VaultLookupCacheEntry
+): EscrowDetails | null {
+  if (!cachedVault?.found || !cachedVault.data) return null;
+  const rawVault = (cachedVault.data as { vault?: unknown }).vault;
+  if (!rawVault || typeof rawVault !== 'object') return null;
+  const v = rawVault as Record<string, unknown>;
+  if (typeof v.status !== 'string') return null;
+  return {
+    consumer: String(v.consumer || ''),
+    provider: String(v.provider || ''),
+    amount: (v.amount as string | number | bigint) ?? '0',
+    status: v.status as EscrowStatus,
+    protocol_version: Number(v.protocol_version ?? 30),
+    token_contract:
+      typeof v.token_contract === 'string' ? v.token_contract : undefined,
+    expires_at:
+      v.expires_at !== undefined && v.expires_at !== null
+        ? (v.expires_at as string | number)
+        : null,
+  };
+}
+
 export function EscrowCard({
   initialEscrowId = '',
-  defaultTokenContract = process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT ||
-    'CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ',
   cachedVault,
   onRequestVaultLookup,
-  requireQrApproval = true,
+  onEscrowMutated,
+  approvalMode = 'auto',
+  requireQrApproval,
   nodeId,
 }: EscrowCardProps) {
+  const { pioneer, accessToken, login } = useAuth();
   const [escrowId, setEscrowId] = useState(initialEscrowId);
-  const [verifying, setVerifying] = useState(false);
-  const [verifyStatus, setVerifyStatus] = useState<string | null>(null);
-  const [qrChallenge, setQrChallenge] = useState<EscrowChallengeInput | null>(null);
+  const [executing, setExecuting] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [actionTxHash, setActionTxHash] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingDirectAction>(null);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [qrChallenge, setQrChallenge] = useState<EscrowChallengeInput | null>(
+    null
+  );
+  const [isDirectDevice, setIsDirectDevice] = useState(false);
+  const [forceQrOverride, setForceQrOverride] = useState(false);
 
   const vault = useBazaarVault();
-  const { escrow, loading, error, txHash, disputeEscrow, refundFunds } = vault;
+  const { escrow: fetchedEscrow, loading, error, txHash: hookTxHash } = vault;
 
   const syncVault = useMemo(() => {
     return vault.fetchVault || vault.fetchEscrow;
   }, [vault.fetchVault, vault.fetchEscrow]);
+
+  useEffect(() => {
+    setIsDirectDevice(detectDirectCapableEnvironment());
+  }, []);
 
   useEffect(() => {
     if (initialEscrowId) {
@@ -71,6 +140,38 @@ export function EscrowCard({
       void syncVault(targetId);
     }
   }, [initialEscrowId, cachedVault, onRequestVaultLookup]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cachedEscrow = useMemo(
+    () => extractCachedEscrowDetails(cachedVault),
+    [cachedVault]
+  );
+  const escrow = fetchedEscrow ?? cachedEscrow;
+  const displayTxHash = actionTxHash || hookTxHash;
+
+  const isFrozenAccount = useMemo(() => {
+    const st = String(pioneer?.status || '').toUpperCase();
+    return st === 'FROZEN' || st === 'SUSPENDED' || st === 'QUARANTINED';
+  }, [pioneer?.status]);
+
+  const effectiveMode: 'direct' | 'qr' = useMemo(() => {
+    if (forceQrOverride) return 'qr';
+    if (requireQrApproval === true || approvalMode === 'qr') return 'qr';
+    if (requireQrApproval === false || approvalMode === 'direct') return 'direct';
+    const hasSession = Boolean(pioneer?.isAuthenticated && pioneer?.uid);
+    const hasNativePi =
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { Pi?: unknown }).Pi);
+    return isDirectDevice && (hasNativePi || hasSession) ? 'direct' : 'qr';
+  }, [
+    approvalMode,
+    forceQrOverride,
+    isDirectDevice,
+    pioneer?.isAuthenticated,
+    pioneer?.uid,
+    requireQrApproval,
+  ]);
+
+  const useQrHandoff = effectiveMode === 'qr';
 
   const handleManualSync = useCallback(
     async (force = true) => {
@@ -126,82 +227,192 @@ export function EscrowCard({
 
   const openEscrowQr = (action: 'RELEASE' | 'REFUND' | 'DISPUTE') => {
     if (!escrow) return;
+    setActionFeedback(null);
+    setPendingAction(null);
     const normalizedId = escrowId.trim().replace(/-/g, '_');
     const stroops =
-      escrow.amount !== undefined && escrow.amount !== null ? String(escrow.amount) : '0';
+      escrow.amount !== undefined && escrow.amount !== null
+        ? String(escrow.amount)
+        : '0';
 
     setQrChallenge({
       escrowId: normalizedId,
       action,
       amountStroops: stroops,
       nonce: String(Date.now()),
-      counterpartyAddress: action === 'RELEASE' ? escrow.provider : escrow.consumer,
+      counterpartyAddress:
+        action === 'RELEASE' ? escrow.provider : escrow.consumer,
     });
   };
 
-  const handleVerifyAndSettle = async () => {
-    if (!escrow) return;
-    if (requireQrApproval) {
-      openEscrowQr('RELEASE');
+  const resolveBearerSession = useCallback(async (): Promise<{
+    token: string;
+    uid: string;
+  }> => {
+    let uid = (
+      pioneer?.uid ||
+      (typeof window !== 'undefined'
+        ? window.localStorage.getItem('mesh_pioneer_uid') || ''
+        : '')
+    ).trim();
+    let token = (
+      accessToken ||
+      pioneer?.accessToken ||
+      (typeof window !== 'undefined'
+        ? window.localStorage.getItem('pi_access_token') || ''
+        : '')
+    ).trim();
+
+    if (
+      !token &&
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { Pi?: unknown }).Pi)
+    ) {
+      const authRes = await safePiAuthenticate(['username']);
+      if (authRes?.accessToken) {
+        token = authRes.accessToken.trim();
+        if (!uid && authRes.user?.uid) {
+          uid = authRes.user.uid.trim();
+        }
+        login({
+          ...(uid ? { uid } : {}),
+          ...(authRes.user?.username
+            ? { username: authRes.user.username }
+            : {}),
+          accessToken: token,
+        });
+      }
+    }
+
+    return { token, uid };
+  }, [accessToken, login, pioneer?.accessToken, pioneer?.uid]);
+
+  const executeDirectEscrowAction = async (
+    action: Exclude<PendingDirectAction, null>
+  ) => {
+    if (!escrow || executing) return;
+    if (isFrozenAccount) {
+      setActionFeedback({
+        type: 'err',
+        text: 'Account safety lock is active. Lift Vault Stasis on /recovery before executing escrow actions.',
+      });
       return;
     }
 
-    setVerifying(true);
-    setVerifyStatus('Generating E-Network proof verification...');
+    const targetId = escrowId.trim().replace(/-/g, '_');
+    if (!targetId) return;
+
+    setExecuting(true);
+    setActionFeedback(null);
 
     try {
-      const mockProof = {
-        escrowId,
-        tokenContract: defaultTokenContract,
-        proofHash:
-          'a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0',
-        providerSignature: 'SIG_BZR_VERIFIED_NODE_77',
-        consumerAddress: escrow.consumer,
-        protocolNonce: Date.now(),
+      const { token, uid } = await resolveBearerSession();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (uid) headers['x-pioneer-uid'] = uid;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      } else if (process.env.NODE_ENV !== 'production') {
+        headers['x-pioneer-local'] = '1';
+      }
+
+      const endpoint =
+        action === 'RELEASE'
+          ? '/api/escrow/release'
+          : action === 'REFUND'
+          ? '/api/escrow/refund'
+          : '/api/escrow/dispute';
+
+      const payload: Record<string, unknown> = {
+        escrowId: targetId,
+        ...(uid ? { initiatorUid: uid } : {}),
+        ...(pioneer?.publicKey ? { consumerAddress: pioneer.publicKey } : {}),
       };
 
-      const res = await fetch('/api/mesh/verify-settle', {
+      if (action === 'DISPUTE') {
+        payload.reason =
+          disputeReason.trim() || 'Escrow dispute opened directly via Pi session';
+      } else if (action === 'REFUND') {
+        payload.reason = '48h timelock refund requested via Pi session';
+      }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mockProof),
+        headers,
+        body: JSON.stringify(payload),
       });
 
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        const text = await res.text();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
         throw new Error(
-          `Server returned non-JSON response (${res.status}): ${text.slice(0, 60)}`
+          data?.error || data?.message || `Escrow ${action.toLowerCase()} failed (HTTP ${res.status}).`
         );
       }
 
-      const data = await res.json();
-      if (!data.success) {
-        throw new Error(data.error || 'Verification settlement failed');
+      if (typeof data?.txHash === 'string' && data.txHash.trim()) {
+        setActionTxHash(data.txHash.trim());
       }
 
-      setVerifyStatus(
-        `Settled on-chain: ${data.txHash ? data.txHash.slice(0, 10) : 'SUCCESS'}...`
-      );
+      const successText =
+        action === 'DISPUTE'
+          ? `Dispute opened (${Array.isArray(data?.selectedElders) ? data.selectedElders.length : 5}-Elder panel assigned).`
+          : action === 'REFUND'
+          ? '48h timelock refund executed and synced to ledger.'
+          : 'Escrow funds released and settled to merchant.';
+
+      setActionFeedback({ type: 'ok', text: successText });
+      setPendingAction(null);
+      setDisputeReason('');
+
       await handleManualSync(true);
-    } catch (err: any) {
-      setVerifyStatus(`Error: ${err.message}`);
+      if (onEscrowMutated) {
+        await onEscrowMutated();
+      }
+    } catch (err: unknown) {
+      setActionFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : `Failed to execute escrow ${action.toLowerCase()}.`,
+      });
     } finally {
-      setVerifying(false);
+      setExecuting(false);
     }
+  };
+
+  const handleActionTrigger = (action: Exclude<PendingDirectAction, null>) => {
+    if (!escrow) return;
+    if (useQrHandoff) {
+      openEscrowQr(action);
+      return;
+    }
+    setActionFeedback(null);
+    setPendingAction((prev) => (prev === action ? null : action));
   };
 
   const handleQrEscrowApproved = useCallback(
     async (result: ApprovedChallengeResult) => {
       if (result.purpose !== 'ESCROW_ACTION') return;
       setQrChallenge(null);
-      setVerifyStatus(
-        `Approved via phone (${result.escrow?.action || 'ESCROW'})${
-          result.escrow?.txHash ? ` · tx: ${result.escrow.txHash.slice(0, 12)}...` : ''
-        }`
-      );
+      if (result.escrow?.txHash) {
+        setActionTxHash(result.escrow.txHash);
+      }
+      setActionFeedback({
+        type: 'ok',
+        text: `Executed via phone QR (${result.escrow?.action || 'ESCROW'})${
+          result.escrow?.txHash
+            ? ` · tx: ${result.escrow.txHash.slice(0, 12)}...`
+            : ''
+        }`,
+      });
       await handleManualSync(true);
+      if (onEscrowMutated) {
+        await onEscrowMutated();
+      }
     },
-    [handleManualSync]
+    [handleManualSync, onEscrowMutated]
   );
 
   const isOffChainOrMissingVault =
@@ -222,7 +433,7 @@ export function EscrowCard({
           </span>
         </div>
         <span className="shrink-0 whitespace-nowrap text-[10px] text-slate-400">
-          Protocol 28
+          {useQrHandoff ? 'QR Handoff' : 'Direct Pi Session'}
         </span>
       </div>
 
@@ -248,11 +459,14 @@ export function EscrowCard({
         </div>
         <button
           type="submit"
-          disabled={loading || verifying}
+          disabled={loading || executing}
           className="shrink-0 whitespace-nowrap min-h-[44px] px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
-            <RefreshCw size={13} className="animate-spin motion-reduce:animate-none" />
+            <RefreshCw
+              size={13}
+              className="animate-spin motion-reduce:animate-none"
+            />
           ) : (
             <span>SYNC</span>
           )}
@@ -265,15 +479,26 @@ export function EscrowCard({
         </div>
       )}
 
-      {verifyStatus && (
-        <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-800/60 text-amber-200 text-[11px] break-all">
-          [E-NETWORK]: {verifyStatus}
+      {actionFeedback && (
+        <div
+          className={`p-2.5 rounded-xl border text-[11px] break-words flex items-start gap-2 ${
+            actionFeedback.type === 'ok'
+              ? 'bg-emerald-950/35 border-emerald-800/70 text-emerald-200'
+              : 'bg-rose-950/40 border-rose-800/70 text-rose-200'
+          }`}
+        >
+          {actionFeedback.type === 'ok' ? (
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-400 mt-0.5" />
+          ) : (
+            <AlertTriangle size={14} className="shrink-0 text-rose-400 mt-0.5" />
+          )}
+          <span className="min-w-0 leading-snug">{actionFeedback.text}</span>
         </div>
       )}
 
-      {txHash && (
+      {displayTxHash && (
         <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 text-emerald-200 text-[11px] break-all">
-          [BZR-NODE-TX]: {txHash}
+          [BZR-NODE-TX]: {displayTxHash}
         </div>
       )}
 
@@ -286,12 +511,15 @@ export function EscrowCard({
                 escrow.status
               )}`}
             >
-              {escrow.status} {isExpired && escrow.status === 'Locked' ? '(EXPIRED)' : ''}
+              {escrow.status}{' '}
+              {isExpired && escrow.status === 'Locked' ? '(EXPIRED)' : ''}
             </span>
           </div>
 
           <div className="flex justify-between items-center gap-2">
-            <span className="shrink-0 text-slate-400 text-[11px]">LOCKED AMOUNT</span>
+            <span className="shrink-0 text-slate-400 text-[11px]">
+              LOCKED AMOUNT
+            </span>
             <span className="text-sm font-bold text-amber-300 tabular-nums truncate">
               {formatAmount(escrow.amount)}{' '}
               <span className="text-[10px] text-slate-400 font-normal">PI</span>
@@ -300,14 +528,20 @@ export function EscrowCard({
 
           <div className="flex justify-between items-center gap-2 text-[11px]">
             <span className="shrink-0 text-slate-400">CONSUMER</span>
-            <span className="text-slate-200 min-w-0 truncate" title={escrow.consumer}>
+            <span
+              className="text-slate-200 min-w-0 truncate"
+              title={escrow.consumer}
+            >
               {formatAddress(escrow.consumer)}
             </span>
           </div>
 
           <div className="flex justify-between items-center gap-2 text-[11px]">
             <span className="shrink-0 text-slate-400">PROVIDER</span>
-            <span className="text-slate-200 min-w-0 truncate" title={escrow.provider}>
+            <span
+              className="text-slate-200 min-w-0 truncate"
+              title={escrow.provider}
+            >
               {formatAddress(escrow.provider)}
             </span>
           </div>
@@ -333,19 +567,22 @@ export function EscrowCard({
               {!isExpired && (
                 <button
                   type="button"
-                  onClick={() => void handleVerifyAndSettle()}
-                  disabled={loading || verifying}
+                  onClick={() => handleActionTrigger('RELEASE')}
+                  disabled={loading || executing || isFrozenAccount}
                   className="w-full min-h-[44px] px-3 py-2.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  {verifying ? (
-                    <span>VERIFYING PROOF...</span>
-                  ) : requireQrApproval ? (
+                  {executing && pendingAction === 'RELEASE' ? (
+                    <span>RELEASING FUNDS...</span>
+                  ) : useQrHandoff ? (
                     <>
                       <QrCode size={14} className="shrink-0" />
-                      <span>QR APPROVE & RELEASE</span>
+                      <span>QR APPROVE &amp; RELEASE</span>
                     </>
                   ) : (
-                    <span>RELEASE & SETTLE</span>
+                    <>
+                      <ShieldCheck size={14} className="shrink-0" />
+                      <span>RELEASE &amp; SETTLE</span>
+                    </>
                   )}
                 </button>
               )}
@@ -353,10 +590,8 @@ export function EscrowCard({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    requireQrApproval ? openEscrowQr('DISPUTE') : void disputeEscrow(escrowId)
-                  }
-                  disabled={loading || verifying}
+                  onClick={() => handleActionTrigger('DISPUTE')}
+                  disabled={loading || executing || isFrozenAccount}
                   className="w-full min-h-[44px] px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                 >
                   OPEN DISPUTE
@@ -364,12 +599,10 @@ export function EscrowCard({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    requireQrApproval ? openEscrowQr('REFUND') : void refundFunds(escrowId)
-                  }
-                  disabled={loading || verifying || !isExpired}
+                  onClick={() => handleActionTrigger('REFUND')}
+                  disabled={loading || executing || !isExpired || isFrozenAccount}
                   className={`w-full min-h-[44px] px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
-                    isExpired
+                    isExpired && !isFrozenAccount
                       ? 'bg-cyan-950/50 hover:bg-cyan-900/50 text-cyan-200 border-cyan-800/70 cursor-pointer'
                       : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
                   }`}
@@ -377,6 +610,89 @@ export function EscrowCard({
                   REQUEST 48H REFUND
                 </button>
               </div>
+
+              {/* Inline Confirmation Drawer for Direct Pi Browser / Mobile Actions */}
+              {!useQrHandoff && pendingAction && (
+                <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-2.5 text-left">
+                  <div className="text-[11px] font-semibold text-slate-100">
+                    {pendingAction === 'DISPUTE'
+                      ? 'Confirm Open Dispute (5-Elder Review)'
+                      : pendingAction === 'REFUND'
+                      ? 'Confirm 48h Timelock Refund'
+                      : 'Confirm Delivery & Release Funds'}
+                  </div>
+
+                  {pendingAction === 'DISPUTE' ? (
+                    <input
+                      type="text"
+                      value={disputeReason}
+                      onChange={(e) => setDisputeReason(e.target.value)}
+                      placeholder="Briefly describe the issue (optional)..."
+                      disabled={executing}
+                      className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-sans text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
+                    />
+                  ) : (
+                    <p className="text-[11px] font-sans text-slate-300 leading-relaxed">
+                      {pendingAction === 'REFUND'
+                        ? 'This submits your verified Pi session to refund this expired escrow back to the buyer.'
+                        : 'This confirms delivery and releases the locked Pi to the merchant.'}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={executing}
+                      onClick={() => {
+                        setPendingAction(null);
+                        setDisputeReason('');
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 text-slate-300 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      CANCEL
+                    </button>
+                    <button
+                      type="button"
+                      disabled={executing}
+                      onClick={() => void executeDirectEscrowAction(pendingAction)}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
+                        pendingAction === 'DISPUTE'
+                          ? 'bg-rose-500 hover:bg-rose-400 text-slate-950'
+                          : pendingAction === 'REFUND'
+                          ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      }`}
+                    >
+                      {executing
+                        ? 'EXECUTING...'
+                        : pendingAction === 'DISPUTE'
+                        ? 'CONFIRM DISPUTE'
+                        : pendingAction === 'REFUND'
+                        ? 'CONFIRM REFUND'
+                        : 'CONFIRM RELEASE'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Optional mode switcher for cross-device QR handoff */}
+              {approvalMode === 'auto' && requireQrApproval === undefined && isDirectDevice && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingAction(null);
+                    setForceQrOverride((prev) => !prev);
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <QrCode size={12} className="shrink-0" />
+                  <span>
+                    {forceQrOverride
+                      ? 'Switch Back to Direct Pi Execution'
+                      : 'Use QR Handoff (Another Device)'}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -386,7 +702,7 @@ export function EscrowCard({
                 Escrow In DAO Arbitration
               </span>
               <span className="text-[10px] text-slate-400 font-sans block">
-                Settlement & Clawbacks frozen pending 5-Elder VRF adjudication.
+                Settlement &amp; Refunds frozen pending 5-Elder VRF adjudication.
               </span>
             </div>
           )}
@@ -401,7 +717,7 @@ export function EscrowCard({
         )
       )}
 
-      {(loading || verifying) && (
+      {(loading || executing) && (
         <div className="text-center text-amber-300 text-[11px]">
           Processing MESH Cryptographic Pipeline...
         </div>
