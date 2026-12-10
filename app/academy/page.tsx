@@ -18,9 +18,12 @@ import {
   getLaymanSortingStatusLabel,
   getLaymanStepStatusLabel,
   getLaymanTierMeta,
+  NEW_AND_NON_PIONEER_MODULE,
   normalizeCompletedModuleList,
+  PI_NETWORK_CURRICULUM,
   TOTAL_ACADEMY_PHASES,
   type AcademyModuleKey,
+  type PiCurriculumTopicId,
 } from '@/lib/governance/academyCurriculum';
 import {
   Loader2,
@@ -35,6 +38,17 @@ import {
   Sparkles,
   HeartHandshake,
   ShieldCheck,
+  ShieldAlert,
+  BookOpen,
+  Compass,
+  Smartphone,
+  Users,
+  Cpu,
+  Flame,
+  BarChart3,
+  Wallet,
+  CheckSquare,
+  Clock,
 } from 'lucide-react';
 import AdvancedProtectionDrawer from '@/components/academy/AdvancedProtectionDrawer';
 
@@ -71,6 +85,8 @@ export default function AcademyPage() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [selectedPhaseNum, setSelectedPhaseNum] = useState<1 | 2 | 3 | 4>(1);
   const [hasUserPickedStep, setHasUserPickedStep] = useState(false);
+  const [selectedCurriculumId, setSelectedCurriculumId] =
+    useState<PiCurriculumTopicId>('kyc-mainnet-migration');
   const [progressRemote, setProgressRemote] =
     useState<AcademyRemoteProgress | null>(null);
   const [sortingRemote, setSortingRemote] =
@@ -280,6 +296,30 @@ export default function AcademyPage() {
   );
   const activeStepStatus = statuses[activePhase.moduleKey];
   const progressPct = Math.round((completedCount / TOTAL_ACADEMY_PHASES) * 100);
+  const activeCurriculumLesson = useMemo(
+    () =>
+      PI_NETWORK_CURRICULUM.find(
+        (lesson) => lesson.id === selectedCurriculumId
+      ) ?? PI_NETWORK_CURRICULUM[0],
+    [selectedCurriculumId]
+  );
+
+  const renderCurriculumIcon = (id: PiCurriculumTopicId) => {
+    switch (id) {
+      case 'mining':
+        return <Smartphone className="w-3.5 h-3.5 shrink-0" />;
+      case 'security-circles':
+        return <Users className="w-3.5 h-3.5 shrink-0" />;
+      case 'kyc-mainnet-migration':
+        return <ShieldCheck className="w-3.5 h-3.5 shrink-0" />;
+      case 'pi-node':
+        return <Cpu className="w-3.5 h-3.5 shrink-0" />;
+      case 'fireside':
+        return <Flame className="w-3.5 h-3.5 shrink-0" />;
+      case 'datalab':
+        return <BarChart3 className="w-3.5 h-3.5 shrink-0" />;
+    }
+  };
 
   const handleStep1QuickUpgrade = async () => {
     if (!activeUid) {
@@ -794,7 +834,373 @@ export default function AcademyPage() {
         </div>
       </section>
 
-      {/* 4. Advanced Account Protection (Collapsed / Hidden by Default) */}
+      {/* 4. New & Non-Pioneer Module */}
+      <section
+        aria-label="New and Non-Pioneer Module"
+        className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-cyan-300">
+              <Compass className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+              <span>{NEW_AND_NON_PIONEER_MODULE.badge}</span>
+            </span>
+            <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
+              {NEW_AND_NON_PIONEER_MODULE.title}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+              {NEW_AND_NON_PIONEER_MODULE.intro}
+            </p>
+          </div>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-cyan-800/70 bg-cyan-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-cyan-300">
+            Start Here
+          </span>
+        </div>
+
+        {/* Newcomer Onboarding Steps */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {NEW_AND_NON_PIONEER_MODULE.onboardingSteps.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-1 min-w-0"
+            >
+              <span className="inline-block text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+                {item.tag}
+              </span>
+              <h3 className="text-xs font-semibold text-slate-100 leading-snug">
+                {item.title}
+              </h3>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                {item.summary}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* KYC & Mainnet Migration Quick Summary inside New & Non-Pioneer Module */}
+        <div className="rounded-xl border border-emerald-800/60 bg-emerald-950/25 p-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-xs sm:text-sm font-semibold text-emerald-200 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.title}</span>
+              </h3>
+              <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.summary}
+              </p>
+            </div>
+          </div>
+
+          <ul className="space-y-1.5 text-[11px] text-slate-200 leading-relaxed">
+            {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.highlights.map(
+              (highlight) => (
+                <li key={highlight} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words">{highlight}</span>
+                </li>
+              )
+            )}
+          </ul>
+
+          <div className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-rose-200">
+            <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span className="min-w-0 leading-snug font-medium">
+              {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.antiScamNote}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCurriculumId('kyc-mainnet-migration');
+              const target = document.getElementById('pi-network-curriculum');
+              target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+          >
+            <span>Read Full KYC &amp; Mainnet Migration Lesson</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+          </button>
+        </div>
+      </section>
+
+      {/* 5. Pi Network Curriculum (Mining, Security Circles, KYC & Mainnet Migration, Pi Node, Fireside, DataLab) */}
+      <section
+        id="pi-network-curriculum"
+        aria-label="Pi Network Curriculum"
+        className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4 scroll-mt-4"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+              <BookOpen className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+              <span>Pi Network Curriculum</span>
+            </span>
+            <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
+              Core Ecosystem Pillars &amp; Mainnet Readiness
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+              Explore Mining, Security Circles, KYC &amp; Mainnet Migration, Pi Node, Fireside, and DataLab.
+            </p>
+          </div>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 text-[10px] font-mono font-semibold text-slate-300 tabular-nums">
+            {PI_NETWORK_CURRICULUM.length} Lessons
+          </span>
+        </div>
+
+        {/* 6-Topic Selector Tabs */}
+        <div
+          className="grid grid-cols-2 sm:grid-cols-3 gap-1.5"
+          role="tablist"
+          aria-label="Pi Network Curriculum Topics"
+        >
+          {PI_NETWORK_CURRICULUM.map((lesson) => {
+            const isSelected = lesson.id === activeCurriculumLesson.id;
+            const isKyc = lesson.id === 'kyc-mainnet-migration';
+
+            return (
+              <button
+                key={lesson.id}
+                id={`curriculum-tab-${lesson.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls={`curriculum-panel-${lesson.id}`}
+                onClick={() => setSelectedCurriculumId(lesson.id)}
+                className={`min-h-[44px] min-w-0 rounded-xl border px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs transition-colors duration-150 cursor-pointer ${
+                  isSelected
+                    ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200 font-semibold'
+                    : isKyc
+                    ? 'border-cyan-800/80 bg-slate-950 text-cyan-200 hover:border-cyan-600 font-medium'
+                    : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                {renderCurriculumIcon(lesson.id)}
+                <span className="truncate">{lesson.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Curriculum Lesson Panel */}
+        <article
+          id={`curriculum-panel-${activeCurriculumLesson.id}`}
+          role="tabpanel"
+          aria-labelledby={`curriculum-tab-${activeCurriculumLesson.id}`}
+          className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+                {activeCurriculumLesson.badge}
+              </span>
+              <h3 className="mt-0.5 text-base font-semibold text-slate-50 leading-snug">
+                {activeCurriculumLesson.title}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {activeCurriculumLesson.subtitle}
+              </p>
+            </div>
+            {activeCurriculumLesson.featured && (
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-300">
+                Priority Track
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {activeCurriculumLesson.summary}
+          </p>
+
+          {/* Off-Chain Mobile Mining Balance vs. Migrated Mainnet Wallet Balance */}
+          {activeCurriculumLesson.balanceComparison && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>Off-Chain Mining vs. Migrated Mainnet Wallet</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-amber-800/50 bg-amber-950/20 p-3 space-y-1.5">
+                  <div className="text-xs font-semibold text-amber-200">
+                    {activeCurriculumLesson.balanceComparison.offChainTitle}
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                    {activeCurriculumLesson.balanceComparison.offChainPoints.map(
+                      (point) => (
+                        <li key={point}>{point}</li>
+                      )
+                    )}
+                  </ul>
+                </div>
+                <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3 space-y-1.5">
+                  <div className="text-xs font-semibold text-emerald-200">
+                    {activeCurriculumLesson.balanceComparison.mainnetTitle}
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                    {activeCurriculumLesson.balanceComparison.mainnetPoints.map(
+                      (point) => (
+                        <li key={point}>{point}</li>
+                      )
+                    )}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Standard KYC vs. Fast Track KYC */}
+          {activeCurriculumLesson.kycPathways && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Standard KYC vs. Fast Track KYC</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {activeCurriculumLesson.kycPathways.map((pathway) => (
+                  <div
+                    key={pathway.name}
+                    className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1.5 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-100">
+                        {pathway.name}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap rounded border border-cyan-800/70 bg-cyan-950/50 px-1.5 py-0.5 text-[10px] font-mono text-cyan-300">
+                        {pathway.appLocation}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      {pathway.summary}
+                    </p>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <span className="font-semibold text-slate-200">Best for:</span>{' '}
+                      {pathway.bestFor}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* KYC Statuses */}
+          {activeCurriculumLesson.kycStatuses && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Understanding Your KYC Status</span>
+              </h4>
+              <div className="space-y-2">
+                {activeCurriculumLesson.kycStatuses.map((item) => {
+                  const statusToneClass =
+                    item.tone === 'emerald'
+                      ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
+                      : item.tone === 'cyan'
+                      ? 'border-cyan-800/70 bg-cyan-950/60 text-cyan-300'
+                      : 'border-amber-800/70 bg-amber-950/60 text-amber-300';
+
+                  return (
+                    <div
+                      key={item.status}
+                      className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${statusToneClass}`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        {item.meaning}
+                      </p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        <span className="font-semibold text-slate-200">Next step:</span>{' '}
+                        {item.nextStep}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Mainnet Checklist Essentials */}
+          {activeCurriculumLesson.mainnetChecklist && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Mainnet Checklist Essentials</span>
+              </h4>
+              <ol className="space-y-1.5">
+                {activeCurriculumLesson.mainnetChecklist.map((step, index) => (
+                  <li
+                    key={step}
+                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed"
+                  >
+                    <span className="w-5 h-5 rounded-md border border-emerald-800/70 bg-emerald-950/60 text-emerald-300 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 break-words">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {/* Standard Lesson Subsections (for Mining, Security Circles, Pi Node, Fireside, DataLab) */}
+          {activeCurriculumLesson.sections &&
+            activeCurriculumLesson.sections.map((section) => (
+              <div
+                key={section.heading}
+                className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1.5"
+              >
+                <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-cyan-300">
+                  {section.heading}
+                </h4>
+                <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                  {section.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+
+          {/* Key Takeaways */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
+            <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
+              Key Takeaways
+            </h4>
+            <ul className="space-y-1 text-[11px] text-slate-200 leading-relaxed">
+              {activeCurriculumLesson.keyTakeaways.map((takeaway) => (
+                <li key={takeaway} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words">{takeaway}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Strict Anti-Scam Warning */}
+          {activeCurriculumLesson.antiScamWarning && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-700/80 bg-rose-950/45 p-3.5 space-y-2"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-rose-200">
+                <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{activeCurriculumLesson.antiScamWarning.title}</span>
+              </div>
+              <ul className="space-y-1.5 text-[11px] text-rose-100 leading-relaxed list-disc pl-4">
+                {activeCurriculumLesson.antiScamWarning.points.map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </article>
+      </section>
+
+      {/* 6. Advanced Account Protection (Collapsed / Hidden by Default) */}
       <AdvancedProtectionDrawer
         uid={activeUid}
         accessToken={accessToken || pioneer?.accessToken || null}

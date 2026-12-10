@@ -568,3 +568,350 @@ export function getLaymanGateGuidance(params: {
       "Build 85+ Trust Score, 50+ Pi staked, and 90%+ uptime to qualify for Founding Elder.",
   };
 }
+
+// ============================================================================
+// New & Non-Pioneer Module + Pi Network Curriculum (Additive Knowledge Tracks)
+// ============================================================================
+
+export type PiCurriculumTopicId =
+  | "mining"
+  | "security-circles"
+  | "kyc-mainnet-migration"
+  | "pi-node"
+  | "fireside"
+  | "datalab";
+
+export interface PiCurriculumSubSection {
+  heading: string;
+  items: readonly string[];
+}
+
+export interface KycPathwayComparison {
+  name: string;
+  appLocation: string;
+  summary: string;
+  bestFor: string;
+}
+
+export interface KycStatusDefinition {
+  status: "Review in progress" | "Tentative approval" | "KYC passed";
+  tone: "amber" | "cyan" | "emerald";
+  meaning: string;
+  nextStep: string;
+}
+
+export interface PiCurriculumLesson {
+  id: PiCurriculumTopicId;
+  shortLabel: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  summary: string;
+  featured?: boolean;
+  keyTakeaways: readonly string[];
+  balanceComparison?: {
+    offChainTitle: string;
+    offChainPoints: readonly string[];
+    mainnetTitle: string;
+    mainnetPoints: readonly string[];
+  };
+  kycPathways?: readonly KycPathwayComparison[];
+  kycStatuses?: readonly KycStatusDefinition[];
+  mainnetChecklist?: readonly string[];
+  sections?: readonly PiCurriculumSubSection[];
+  antiScamWarning?: {
+    title: string;
+    points: readonly string[];
+  };
+}
+
+export interface NewPioneerGuideItem {
+  id: string;
+  title: string;
+  summary: string;
+  tag: string;
+}
+
+export interface NewAndNonPioneerModuleDefinition {
+  id: "NEW_AND_NON_PIONEER";
+  badge: string;
+  title: string;
+  subtitle: string;
+  intro: string;
+  kycMigrationSummary: {
+    title: string;
+    summary: string;
+    highlights: readonly string[];
+    antiScamNote: string;
+  };
+  onboardingSteps: readonly NewPioneerGuideItem[];
+}
+
+export const NEW_AND_NON_PIONEER_MODULE: NewAndNonPioneerModuleDefinition = {
+  id: "NEW_AND_NON_PIONEER",
+  badge: "New & Non-Pioneer Module",
+  title: "Start Here: Pi Network & MESH Basics",
+  subtitle: "Plain-language onboarding for first-time visitors and new Pioneers",
+  intro:
+    "New to Pi Network or visiting Bazaar MESH for the first time? Learn how mobile mining works, how real-world Security Circles build trust, and how KYC and Mainnet Migration turn in-app balances into real on-chain Mainnet Pi.",
+  kycMigrationSummary: {
+    title: "KYC & Mainnet Migration at a Glance",
+    summary:
+      "Your mobile Pi app balance is tracked off-chain until you verify your identity and finish the Mainnet Checklist. Only migrated Pi in your self-custodial Pi Wallet can be used on Mainnet.",
+    highlights: [
+      "Off-chain mobile mining balances vs. migrated Mainnet wallet balances: mined Pi stays in-app until KYC approval and Mainnet migration move transferable Pi on-chain.",
+      "Two official KYC paths: Standard KYC (Pi Browser KYC app) for full balance migration, or Fast Track KYC (Pi Wallet app) for early Mainnet wallet activation.",
+      "Track three KYC statuses: Review in progress, Tentative approval (complete follow-up liveness checks promptly), and KYC passed.",
+      "Finish the Mainnet Checklist—create your Pi Wallet, save your 24-word passphrase offline, confirm your wallet address, set lockup & token terms, complete 2FA, and wait out the 14-day post-migration pending period.",
+    ],
+    antiScamNote:
+      "Never share your 24-word passphrase with anyone and never pay third parties to speed up KYC or Mainnet migration.",
+  },
+  onboardingSteps: [
+    {
+      id: "install-and-mine",
+      tag: "1 · Start Mining",
+      title: "Download Pi App & Pi Browser",
+      summary:
+        "Install the official Pi Network app and Pi Browser, create your Pioneer account with your real legal name (matching your ID for future KYC), and tap once every 24 hours to mine.",
+    },
+    {
+      id: "build-security-circle",
+      tag: "2 · Build Trust",
+      title: "Add 3–5 Trusted People to Your Security Circle",
+      summary:
+        "Only add real people you know and trust. Your Security Circle secures the network consensus graph and boosts your mining rate—and their KYC completion unlocks bonus Pi.",
+    },
+    {
+      id: "complete-kyc-migration",
+      tag: "3 · KYC & Mainnet",
+      title: "Pass KYC & Complete the Mainnet Checklist",
+      summary:
+        "Use Standard KYC in the Pi Browser KYC app (or Fast Track KYC in Pi Wallet for early wallet activation), back up your 24-word passphrase offline, complete 2FA, and migrate transferable Pi to Mainnet.",
+    },
+    {
+      id: "explore-ecosystem",
+      tag: "4 · Ecosystem Utility",
+      title: "Use Pi Node, Fireside, DataLab & Bazaar MESH",
+      summary:
+        "Participate in real utility across Fireside Forum, DataLab insights, desktop Pi Nodes, and Bazaar MESH Academy steps to earn community trust and stewardship roles.",
+    },
+  ],
+} as const;
+
+export const KYC_MAINNET_MIGRATION_LESSON: PiCurriculumLesson = {
+  id: "kyc-mainnet-migration",
+  shortLabel: "KYC & Mainnet",
+  badge: "Essential Milestone",
+  title: "KYC & Mainnet Migration",
+  subtitle:
+    "How identity verification and the Mainnet Checklist move Pi from mobile mining to your on-chain wallet",
+  summary:
+    "KYC (Know Your Customer) confirms one real human per account, while Mainnet Migration transfers your verified, transferable Pi onto the live Pi Mainnet blockchain inside your self-custodial Pi Wallet.",
+  featured: true,
+  keyTakeaways: [
+    "In-app mobile mining balances are off-chain records—only migrated Mainnet wallet balances are live on the Pi blockchain.",
+    "Standard KYC runs in the Pi Browser KYC app; Fast Track KYC enables early Mainnet wallet activation inside the Pi Wallet app.",
+    "Know your status: Review in progress, Tentative approval (requires liveness follow-ups), or KYC passed.",
+    "Every Mainnet Checklist step—including offline 24-word passphrase storage, 2FA verification, and the 14-day pending period—protects your migrated Pi.",
+  ],
+  balanceComparison: {
+    offChainTitle: "Off-Chain Mobile Mining Balance",
+    offChainPoints: [
+      "Tracked inside the Pi mobile app as you mine daily (Unverified Balance + Transferable Balance).",
+      "Cannot be spent directly in Mainnet apps or sent on-chain until KYC passes and migration runs.",
+      "Referral and Security Circle bonus portions remain unverified until those teammates also pass KYC.",
+    ],
+    mainnetTitle: "Migrated Mainnet Wallet Balance",
+    mainnetPoints: [
+      "Lives directly on the Pi Mainnet blockchain inside your non-custodial Pi Wallet in Pi Browser.",
+      "Controlled strictly by your private 24-word passphrase (no central party can recover or reset it).",
+      "Usable for Mainnet transactions and ecosystem apps once the 14-day pending period and any lockup expire.",
+    ],
+  },
+  kycPathways: [
+    {
+      name: "Standard KYC",
+      appLocation: "Pi Browser → KYC App",
+      summary:
+        "Full identity and liveness verification submitted through the official Pi KYC application inside Pi Browser.",
+      bestFor:
+        "Migrating your mined mobile Transferable Balance to Mainnet and unlocking full Pioneer Mainnet status.",
+    },
+    {
+      name: "Fast Track KYC",
+      appLocation: "Pi Browser → Pi Wallet App",
+      summary:
+        "Streamlined verification path inside the official Pi Wallet app that enables early Mainnet wallet activation without waiting for full mobile mining eligibility.",
+      bestFor:
+        "New or non-migrated Pioneers who want an activated Mainnet wallet early to engage with Mainnet apps and utility.",
+    },
+  ],
+  kycStatuses: [
+    {
+      status: "Review in progress",
+      tone: "amber",
+      meaning:
+        "Your submitted ID and liveness data are actively being processed by automated verification and human KYC validators.",
+      nextStep:
+        "Check back inside the official Pi Browser KYC app—do not create duplicate accounts or pay anyone to expedite review.",
+    },
+    {
+      status: "Tentative approval",
+      tone: "cyan",
+      meaning:
+        "Initial KYC checks succeeded, but your account requires additional automated liveness follow-up checks before final clearance.",
+      nextStep:
+        "Watch for liveness prompts in the Pi app and complete each follow-up promptly in good lighting to transition to full approval.",
+    },
+    {
+      status: "KYC passed",
+      tone: "emerald",
+      meaning:
+        "Your identity verification is fully approved, clearing the KYC gate required for Mainnet Migration.",
+      nextStep:
+        "Confirm all remaining Mainnet Checklist steps are green so your transferable balance can enter the migration queue.",
+    },
+  ],
+  mainnetChecklist: [
+    "Create your official Pi Wallet inside Pi Browser.",
+    "Write down your 24-word passphrase offline on paper or durable physical storage—never store it in cloud notes, screenshots, or chat apps.",
+    "Confirm your Pi Wallet public address inside the Mainnet Checklist so migrated Pi routes to the exact wallet you control.",
+    "Review and commit your Lockup choice (percentage and duration)—once migrated, lockup duration cannot be shortened.",
+    "Read and sign the Token Acknowledgment / Terms before migration executes.",
+    "Complete 2FA (two-factor authentication / trusted email wallet confirmation) verification when prompted to protect your migration wallet.",
+    "Wait through the 14-day post-migration pending period: migrated Pi stays pending on-chain for 14 days before you can move unlocked funds to Available Balance.",
+  ],
+  antiScamWarning: {
+    title: "Strict Anti-Scam Warning — Protect Your Wallet & Identity",
+    points: [
+      "NEVER share your 24-word passphrase with anyone—not even someone claiming to be Pi Core Team, MESH Academy support, or a KYC validator. Anyone with those 24 words can permanently steal your migrated Pi.",
+      "NEVER pay third parties, brokers, or unofficial websites for KYC approval, tentative-approval clearance, or faster Mainnet migration. Official KYC and migration only happen inside the official Pi app and Pi Browser.",
+    ],
+  },
+} as const;
+
+export const PI_NETWORK_CURRICULUM: readonly PiCurriculumLesson[] = [
+  {
+    id: "mining",
+    shortLabel: "Mining",
+    badge: "Core Pillar 1",
+    title: "Mobile Mining & Rate Boosts",
+    subtitle: "Energy-light daily participation and meritocratic Pi distribution",
+    summary:
+      "Pi Network distributes Pi through daily 24-hour mobile mining sessions without draining battery or requiring specialized hardware. Your effective mining rate combines the monthly base rate with active utility, Security Circle, lockup, and node rewards.",
+    keyTakeaways: [
+      "Tap once every 24 hours in the official Pi app to keep your mining session active.",
+      "Mobile mining accumulates off-chain balances until KYC and Mainnet Migration move transferable Pi on-chain.",
+      "Base mining rates adjust over time as the network grows—consistent participation and real ecosystem utility strengthen rewards.",
+    ],
+    sections: [
+      {
+        heading: "How Mining Rewards Are Structured",
+        items: [
+          "Base Rate: Network-wide baseline updated periodically according to Pi's declining issuance formula.",
+          "Boosters: Security Circle strength, Mainnet lockup commitment, Pi Browser app usage, and Pi Node uptime.",
+          "Transferable vs. Unverified: Self-mined Pi becomes transferable once you pass KYC; referral and Security Circle bonuses unlock as those members pass KYC.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "security-circles",
+    shortLabel: "Security Circles",
+    badge: "Core Pillar 2",
+    title: "Security Circles & Trust Graph",
+    subtitle: "How 3–5 real-world connections secure consensus",
+    summary:
+      "A Security Circle is a group of 3 to 5 trusted Pioneers you personally know. Collectively, millions of overlapping Security Circles form Pi's global trust graph—helping the network distinguish real people from bots and dishonest actors.",
+    keyTakeaways: [
+      "Add 3 to 5 genuine people you know offline—reaching 5 active trusted members maximizes your Security Circle boost.",
+      "Security Circles feed the Stellar Consensus Protocol (SCP) trust graph that protects the ledger.",
+      "Adding strangers or fake accounts puts bonus Pi at risk if those accounts never pass KYC.",
+    ],
+    sections: [
+      {
+        heading: "Best Practices for a Healthy Circle",
+        items: [
+          "Verify that every person in your circle is a real human actively maintaining their account.",
+          "Help your Security Circle members complete KYC and the Mainnet Checklist so shared mining bonuses become transferable.",
+          "Review your circle periodically and replace inactive or unverified entries with trusted peers.",
+        ],
+      },
+    ],
+  },
+  KYC_MAINNET_MIGRATION_LESSON,
+  {
+    id: "pi-node",
+    shortLabel: "Pi Node",
+    badge: "Core Pillar 4",
+    title: "Pi Node & Ledger Consensus",
+    subtitle: "Desktop software that verifies transactions and strengthens decentralization",
+    summary:
+      "Pi Node runs on desktop computers alongside Docker to validate blockchain state and participate in Stellar Consensus Protocol quorum slices, keeping the Pi ledger decentralized and resilient.",
+    keyTakeaways: [
+      "Anyone with a reliable desktop computer and stable internet can run Pi Node software.",
+      "Consistent uptime and properly configured open ports improve node reliability and node bonus eligibility.",
+      "In Bazaar MESH Academy, Step 4 tracks 90%+ uptime standards for Network Steward and Founding Elder readiness.",
+    ],
+    sections: [
+      {
+        heading: "Node Readiness Essentials",
+        items: [
+          "Keep Docker and the official Pi Node desktop app updated so ledger sync stays healthy.",
+          "Maintain steady uptime and clean port forwarding when running consensus-participating nodes.",
+          "Pair desktop Node participation with strong personal wallet security and verified Mainnet status.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "fireside",
+    shortLabel: "Fireside",
+    badge: "Core Pillar 5",
+    title: "Fireside Forum",
+    subtitle: "Web3 social publishing with token-curated moderation",
+    summary:
+      "Fireside Forum is Pi's native Web3 social platform inside Pi Browser. Instead of relying solely on ad algorithms, Pioneers use Fire tokens to tip quality posts, boost meaningful channels, and discourage spam through decentralized curation.",
+    keyTakeaways: [
+      "Access Fireside directly inside Pi Browser using your Pioneer identity.",
+      "Token-curated mechanics reward constructive posts, local community stories, and educational guides.",
+      "Fireside showcases real Pi utility by aligning community attention with accountable participation.",
+    ],
+    sections: [
+      {
+        heading: "Participating Constructively",
+        items: [
+          "Share verified community updates, merchant showcases, and helpful educational guides.",
+          "Use Fire tokens intentionally to elevate high-signal discussions and drown out scams or misinformation.",
+          "Never trust DMs or comments asking for your 24-word passphrase or offering paid KYC services.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "datalab",
+    shortLabel: "DataLab",
+    badge: "Core Pillar 6",
+    title: "DataLab & Ecosystem Analytics",
+    subtitle: "Data-driven visibility into network utility and community growth",
+    summary:
+      "DataLab equips Pioneers, builders, and stewards with structured ecosystem metrics and community research insights—helping evaluate real app adoption, transaction health, and sustainable utility across Pi Network.",
+    keyTakeaways: [
+      "Track real utility indicators rather than speculation: active apps, merchant settlements, and verified participation.",
+      "Builders and stewards use ecosystem analytics to improve onboarding, retention, and dispute fairness.",
+      "Combine DataLab awareness with MESH governance so community proposals stay grounded in evidence.",
+    ],
+    sections: [
+      {
+        heading: "Applying DataLab Insights in MESH",
+        items: [
+          "Measure real merchant activity, escrow reliability, and community onboarding completion rates.",
+          "Use transparent telemetry to verify network health before voting on governance proposals.",
+          "Share clear, fact-checked educational takeaways with new Pioneers joining the ecosystem.",
+        ],
+      },
+    ],
+  },
+] as const;
+
