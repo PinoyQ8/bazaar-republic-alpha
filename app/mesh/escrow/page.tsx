@@ -588,9 +588,11 @@ export default function MeshEscrowPage() {
                     key={escrowKey}
                     initialEscrowId={escrowKey}
                     cachedVault={vaultCache.get(escrowKey)}
+                    approvalMode="auto"
                     onRequestVaultLookup={(force) =>
                       fetchVaultLookup(escrowKey, { force })
                     }
+                    onEscrowMutated={() => fetchEscrows({ clearVaultCache: true })}
                   />
                 );
               })

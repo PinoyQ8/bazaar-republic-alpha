@@ -2,12 +2,19 @@
 import crypto from "crypto";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
-import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
-import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
+import {
+  bazaarVaultService,
+  BAZAAR_VAULT_CONTRACT_ID,
+} from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
+import {
+  verifyEscrowCaller,
+  isPartyOrSteward,
+  recordEscrowAuditLog,
+} from "@/lib/escrow/escrowAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -164,6 +171,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 0. Verify authenticated, non-frozen/non-quarantined caller
+    const authRes = await verifyEscrowCaller(req, body);
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { success: false, error: authRes.error },
+        { status: authRes.status }
+      );
+    }
+    const { caller } = authRes;
+
     const db = prisma as any;
     if (!db?.escrowLock || !db?.disputeRecord) {
       return NextResponse.json(
@@ -225,25 +242,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const initiatorUid =
-      rawInitiatorUid || String(escrow.consumerUid || "").trim();
-    if (!initiatorUid) {
-      return NextResponse.json(
-        { success: false, error: "MISSING_INITIATOR_UID" },
-        { status: 400 }
-      );
-    }
-
-    const initiatorRbac = await resolveServerRbacByUid(initiatorUid);
-    if (initiatorRbac?.isFrozen) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "FROZEN_ACCOUNT: Frozen or quarantined accounts cannot open disputes.",
-        },
-        { status: 403 }
-      );
-    }
+    const initiatorUid = caller.uid;
 
     // Synchronize on-chain Soroban dispute flag before flipping DB status (fail closed if on-chain lock exists)
     let chainDisputeHash: string | null = null;
@@ -251,6 +250,24 @@ export async function POST(req: NextRequest) {
     const liveVault = normalizedEscrowId
       ? await bazaarVaultService.getVault(normalizedEscrowId).catch(() => null)
       : null;
+
+    // Enforce buyer/seller/steward authorization on this escrow
+    const authorizedParty = await isPartyOrSteward(caller, {
+      dbConsumerUid: escrow.consumerUid ?? null,
+      dbProviderId: escrow.providerId ?? null,
+      onChainConsumer: liveVault?.consumer ?? null,
+      onChainProvider: liveVault?.provider ?? null,
+    });
+    if (!authorizedParty) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "UNAUTHORIZED_CALLER: Only the buyer, merchant, or a Founding Elder may open a dispute on this escrow.",
+        },
+        { status: 403 }
+      );
+    }
 
     if (liveVault) {
       const onChainStatus = String(liveVault.status || "").toUpperCase();
@@ -360,11 +377,27 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await recordEscrowAuditLog({
+      action: "ESCROW_DISPUTE_OPENED",
+      nodeId: caller.uid,
+      payload: {
+        escrowId: escrow.escrowId,
+        disputeId: dispute.id,
+        initiatedByUid: caller.uid,
+        txHash: chainDisputeHash,
+        bondAmount: dispute.bondAmount,
+        selectedElders: dispute.selectedElders,
+        reason: dispute.reason,
+        openedAt: new Date().toISOString(),
+      },
+    });
+
     return NextResponse.json(
       {
         success: true,
         escrowId: escrow.escrowId,
         disputeId: dispute.id,
+        txHash: chainDisputeHash,
         status: "DISPUTED",
         disputeStatus: dispute.status,
         initiatorUid: dispute.initiatorUid,
