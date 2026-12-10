@@ -25,7 +25,7 @@ export default function PioneerAuthGate({
   enablePasskey = false,
   passkeySlot,
 }: PioneerAuthGateProps) {
-  const { pioneer, login } = useAuth();
+  const { pioneer, login, syncSessionFromServer } = useAuth();
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [sdkFailed, setSdkFailed] = useState(false);
@@ -108,10 +108,14 @@ export default function PioneerAuthGate({
 
         if (verifyRes.ok && verifyData?.success && verifiedUid) {
           settledRef.current = true;
+          const serverStatus = verifyData?.pioneer?.isFrozen
+            ? "FROZEN"
+            : verifyData?.pioneer?.status || "ACTIVE";
           login({
             uid: verifiedUid,
             username: verifiedUsername || authResult.user?.username || verifiedUid,
-            status: "ACTIVE",
+            status: serverStatus,
+            accessToken: authResult.accessToken,
           });
           if (onLinkEstablished) {
             onLinkEstablished(verifiedUid);
@@ -218,6 +222,7 @@ export default function PioneerAuthGate({
                 username: result.pioneer.username || result.pioneer.uid,
                 status: "ACTIVE",
               });
+              void syncSessionFromServer(result.pioneer.uid);
               if (onLinkEstablished) {
                 onLinkEstablished(result.pioneer.uid);
               }
