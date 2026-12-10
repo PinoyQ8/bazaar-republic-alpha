@@ -247,6 +247,15 @@ export async function POST(req: NextRequest) {
 
     if (existingNode) {
       if (existingNode.isFrozen || existingNode.status === "FROZEN") {
+        await db.qrAuthChallenge
+          .update({
+            where: { id: challenge.id },
+            data: {
+              status: "REJECTED",
+              errorMessage: "NODE_SANCTIONED_FROZEN",
+            },
+          })
+          .catch(() => null);
         return NextResponse.json(
           { success: false, error: "NODE_SANCTIONED_FROZEN" },
           { status: 403 }

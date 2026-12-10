@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldAlert, Loader2 } from "lucide-react";
+import {
+  FrozenRecoveryCallout,
+  isFrozenSignInError,
+} from "@/components/auth/FrozenRecoveryCallout";
 
 export default function SignInCallbackPage() {
   const router = useRouter();
@@ -112,16 +116,23 @@ export default function SignInCallbackPage() {
   }, [router]);
 
   if (error) {
+    const isFrozenBlocked = isFrozenSignInError(error);
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 font-mono flex items-center justify-center p-4">
-        <div className="max-w-sm w-full bg-slate-900 border border-red-900/50 rounded-xl p-6 text-center space-y-4">
-          <ShieldAlert className="w-9 h-9 text-red-400 mx-auto" />
-          <h1 className="text-sm font-bold text-red-400 uppercase">Pi Sign-In Failed</h1>
-          <p className="text-xs text-slate-400 wrap-anywhere">{error}</p>
+      <main className="min-h-screen bg-slate-950 text-slate-100 font-mono flex items-center justify-center p-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        <div className="max-w-sm w-full bg-slate-900 border border-rose-800/70 rounded-2xl p-5 text-center space-y-4">
+          <ShieldAlert className="w-9 h-9 text-rose-400 mx-auto" />
+          <h1 className="text-sm font-bold text-rose-300 uppercase">
+            {isFrozenBlocked ? "Account Safety Lock Active" : "Pi Sign-In Failed"}
+          </h1>
+          {isFrozenBlocked ? (
+            <FrozenRecoveryCallout errorCode={error} />
+          ) : (
+            <p className="text-xs text-slate-300 wrap-anywhere">{error}</p>
+          )}
           <button
             type="button"
             onClick={() => router.replace("/")}
-            className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase rounded"
+            className="w-full min-h-[44px] py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase rounded-xl transition-colors cursor-pointer"
           >
             Return Home
           </button>

@@ -23,6 +23,10 @@ import {
   SoloHostQrModal,
   type ApprovedChallengeResult,
 } from "@/components/auth/SoloHostQrModal";
+import {
+  FrozenRecoveryCallout,
+  isFrozenSignInError,
+} from "@/components/auth/FrozenRecoveryCallout";
 
 const VALID_TIERS = new Set<NodeTier>([
   "CITIZEN",
@@ -357,9 +361,13 @@ export default function HomePage() {
         )}
 
         {authNotice && !isSigningIn && (
-          <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200 leading-relaxed break-words">
-            {authNotice}
-          </div>
+          isFrozenSignInError(authNotice) ? (
+            <FrozenRecoveryCallout errorCode={authNotice} />
+          ) : (
+            <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200 leading-relaxed break-words">
+              {authNotice}
+            </div>
+          )
         )}
 
         {/* Primary Pi Sign-In + Explicit Secondary SoloHost QR Option */}

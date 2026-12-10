@@ -274,6 +274,7 @@ export async function GET(req: NextRequest) {
         shortCode: challenge.shortCode,
         purpose: challenge.purpose,
         status: challenge.status,
+        errorMessage: challenge.errorMessage ?? null,
         expiresAt: challenge.expiresAt,
         escrow:
           challenge.purpose === 'ESCROW_ACTION'

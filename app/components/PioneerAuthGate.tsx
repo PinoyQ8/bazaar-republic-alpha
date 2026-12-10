@@ -7,6 +7,10 @@ import { safePiAuthenticate, type PiAuthResult } from "@/app/utils/safePi";
 import { ShieldAlert, Fingerprint, QrCode } from "lucide-react";
 import PiAuthGate from "./PiAuthGate";
 import { SoloHostQrModal } from "@/components/auth/SoloHostQrModal";
+import {
+  FrozenRecoveryCallout,
+  isFrozenSignInError,
+} from "@/components/auth/FrozenRecoveryCallout";
 
 export interface PioneerAuthGateProps {
   children: ReactNode;
@@ -29,6 +33,7 @@ export default function PioneerAuthGate({
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [sdkFailed, setSdkFailed] = useState(false);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
 
   const authAttempted = useRef(false);
@@ -68,12 +73,24 @@ export default function PioneerAuthGate({
     const triggerQrFallback = (reason?: unknown) => {
       if (!isMounted || settledRef.current) return;
       settledRef.current = true;
+      const reasonStr =
+        typeof reason === "string"
+          ? reason
+          : reason instanceof Error
+          ? reason.message
+          : reason
+          ? String(reason)
+          : "";
       if (reason) {
         console.warn("[MESH-GATE] Falling back to Phone QR Sign-In:", reason);
       }
+      const frozenBlocked = isFrozenSignInError(reasonStr);
+      setAuthErrorCode(frozenBlocked ? reasonStr : null);
       setSdkFailed(true);
       setIsAuthenticating(false);
-      setQrModalOpen(true);
+      if (!frozenBlocked) {
+        setQrModalOpen(true);
+      }
     };
 
     const hasNativePi =
@@ -174,6 +191,7 @@ export default function PioneerAuthGate({
   }
 
   if (!pioneer.isAuthenticated && sdkFailed) {
+    const isFrozenBlocked = isFrozenSignInError(authErrorCode);
     return (
       <div className="w-full max-w-lg mx-auto min-h-[55dvh] flex flex-col items-center justify-center py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
         <div className="w-full p-5 border border-rose-800/70 bg-slate-900 rounded-2xl text-center space-y-4">
@@ -183,12 +201,18 @@ export default function PioneerAuthGate({
 
           <div className="space-y-1">
             <h2 className="font-mono text-rose-300 text-xs font-semibold uppercase tracking-widest">
-              Mesh Gateway Locked
+              {isFrozenBlocked ? "Account Safety Lock Active" : "Mesh Gateway Locked"}
             </h2>
             <p className="text-slate-300 text-xs leading-relaxed">
-              Scan the QR code with Pi Browser on your phone or use Pi Sign-In below.
+              {isFrozenBlocked
+                ? "Your Pioneer account is currently in Vault Stasis. Lift stasis on the Recovery page to sign back in."
+                : "Scan the QR code with Pi Browser on your phone or use Pi Sign-In below."}
             </p>
           </div>
+
+          {isFrozenBlocked && (
+            <FrozenRecoveryCallout errorCode={authErrorCode} />
+          )}
 
           <div className="pt-3 border-t border-slate-800 space-y-3">
             <button
