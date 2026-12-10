@@ -96,3 +96,39 @@ dialog::backdrop {
   overflow-wrap: break-word;
   word-wrap: break-word;
 }
+
+/* Thermal POS receipt print styles (58mm / 80mm compatible) */
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  .pos-receipt-sheet[data-paper="58mm"] {
+    width: 54mm !important;
+    max-width: 54mm !important;
+    font-size: 10px !important;
+  }
+
+  .pos-receipt-sheet[data-paper="80mm"] {
+    width: 76mm !important;
+    max-width: 76mm !important;
+    font-size: 11px !important;
+  }
+
+  .pos-receipt-sheet {
+    margin: 0 auto !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
