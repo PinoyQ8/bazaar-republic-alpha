@@ -198,6 +198,7 @@ export function canPerformGovernanceAction(
     isFrozen?: boolean;
     hasPassport?: boolean;
     hasRole?: boolean;
+    isFounder?: boolean;
   }
 ): {
   allowed: boolean;
@@ -219,6 +220,16 @@ export function canPerformGovernanceAction(
 
   if (action === "VIEW_MARKETPLACE") {
     return { allowed: true, currentTier, requiredTier };
+  }
+
+  if (action === "ADJUDICATE_ELDER_DISPUTE" && options?.isFounder) {
+    return {
+      allowed: false,
+      currentTier,
+      requiredTier,
+      reason:
+        "Founder (Chamber 1) has read-only dispute oversight and is constitutionally segregated from 5-Elder VRF jury voting.",
+    };
   }
 
   if (action === "MANAGE_INVENTORY") {
@@ -340,10 +351,13 @@ export function canAccessSubSection(
         hasPassport,
         isFrozen,
         hasRole,
+        isFounder: founder,
       });
       return {
         allowed: res.allowed,
-        requiredTierLabel: GOVERNANCE_TIER_META[res.requiredTier].shortLabel,
+        requiredTierLabel: founder
+          ? "Chamber 2 • Genesis Jury"
+          : GOVERNANCE_TIER_META[res.requiredTier].shortLabel,
         reason: res.reason,
       };
     }

@@ -144,7 +144,7 @@ export default function DashboardPage({
   const nodeDisplayId = healthData?.node?.id || "Node-001";
 
   return (
-    <div className="w-full min-w-0 space-y-4 text-slate-100">
+    <div className="w-full min-w-0 space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100">
       {/* Header */}
       <header className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -181,7 +181,7 @@ export default function DashboardPage({
                 ? `Trigger Validator Heartbeat Pulse (${nodeDisplayId})`
                 : nodePulsePerm.reason
             }
-            className="shrink-0 whitespace-nowrap min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             {nodePulsePerm.allowed ? (
               <RefreshCw
@@ -225,7 +225,7 @@ export default function DashboardPage({
                   type="button"
                   onClick={() => setSelectedTier(lvl)}
                   aria-pressed={active}
-                  className={`min-h-[38px] rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
+                  className={`min-h-[44px] rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
                     active
                       ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
                       : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -353,43 +353,100 @@ export default function DashboardPage({
         pioneerUid={activePioneerUid || undefined}
       />
 
-      {/* Tier 5 Genesis / Elder Protocol Clearance Card */}
-      <div
-        className={`rounded-2xl border p-3.5 flex items-center justify-between gap-2.5 ${
-          elderSectionPerm.allowed
+      {/* Tier 5 Genesis / Founder Oversight Clearance Card */}
+      <section
+        aria-label="Tier 5 and Founder Clearance"
+        className={`rounded-2xl border p-3.5 space-y-3 ${
+          isFounder || elderSectionPerm.allowed
             ? "border-amber-800/70 bg-amber-950/25 text-amber-200"
             : "border-slate-800 bg-slate-900 text-slate-400"
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          {elderSectionPerm.allowed ? (
-            <Crown size={16} className="shrink-0 text-amber-400" />
-          ) : (
-            <Lock size={15} className="shrink-0 text-slate-500" />
-          )}
-          <div className="min-w-0">
-            <span className="font-semibold block text-xs text-slate-100 truncate">
-              {elderSectionPerm.allowed
-                ? "Genesis / Elder Protocol Clearance Active"
-                : "Genesis / Elder Controls Locked"}
-            </span>
-            <span className="text-[11px] text-slate-400 block truncate mt-0.5">
-              {elderSectionPerm.allowed
-                ? "5-Elder adjudication, epoch settlement & WASM upgrades"
-                : "Requires Tier 5 · Genesis / Elder clearance"}
-            </span>
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {isFounder || elderSectionPerm.allowed ? (
+              <Crown size={16} className="shrink-0 text-amber-400" />
+            ) : (
+              <Lock size={15} className="shrink-0 text-slate-500" />
+            )}
+            <div className="min-w-0">
+              <span className="font-semibold block text-xs text-slate-100 truncate">
+                {isFounder
+                  ? "Founder Oversight (Chamber 1)"
+                  : elderSectionPerm.allowed
+                  ? "Genesis / Elder Protocol Clearance Active"
+                  : "Genesis / Elder Controls Locked"}
+              </span>
+              <span className="text-[11px] text-slate-300 block leading-snug mt-0.5">
+                {isFounder
+                  ? effectiveTier < 5
+                    ? `Previewing T${effectiveTier}. Chamber 1 has read-only dispute oversight (segregated from 5-Elder VRF jury voting).`
+                    : "Read-only dispute oversight, 72h Hold & Modify, and role testing (segregated from 5-Elder VRF jury voting)."
+                  : elderSectionPerm.allowed
+                  ? "5-Elder VRF dispute adjudication, epoch settlement & core upgrades"
+                  : "Requires Tier 5 · Genesis / Elder clearance"}
+              </span>
+            </div>
           </div>
+          <span
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+              isFounder || elderSectionPerm.allowed
+                ? "border-amber-700/80 bg-amber-950/70 text-amber-300"
+                : "border-slate-700 bg-slate-950 text-slate-400"
+            }`}
+          >
+            {isFounder
+              ? "CHAMBER 1"
+              : elderSectionPerm.allowed
+              ? "T5 UNLOCKED"
+              : "T5 GATE"}
+          </span>
         </div>
-        <span
-          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-            elderSectionPerm.allowed
-              ? "border-amber-700/80 bg-amber-950/70 text-amber-300"
-              : "border-slate-700 bg-slate-950 text-slate-400"
-          }`}
-        >
-          {elderSectionPerm.allowed ? "T5 UNLOCKED" : "T5 GATE"}
-        </span>
-      </div>
+
+        {isFounder ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Link
+              href="/founder"
+              className="min-h-[44px] px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="truncate">Founder Console</span>
+              <ArrowRight size={14} className="shrink-0" />
+            </Link>
+            <Link
+              href="/mesh/escrow"
+              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="truncate">Dispute Oversight</span>
+              <ArrowRight size={14} className="shrink-0" />
+            </Link>
+            {effectiveTier < 5 && (
+              <button
+                type="button"
+                onClick={() => setSelectedTier(5)}
+                className="sm:col-span-2 min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Restore Preview to T5 / Founder
+              </button>
+            )}
+          </div>
+        ) : elderSectionPerm.allowed ? (
+          <Link
+            href="/mesh/escrow"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+          >
+            <span>Open 5-Elder Dispute Portal</span>
+            <ArrowRight size={14} className="shrink-0" />
+          </Link>
+        ) : (
+          <Link
+            href="/academy"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+          >
+            <span>Progress Toward Tier 5 in Academy</span>
+            <ArrowRight size={14} className="shrink-0 text-slate-400" />
+          </Link>
+        )}
+      </section>
 
       {/* Quick Sector Navigation */}
       <nav aria-label="Sector Links" className="grid grid-cols-2 gap-2.5">
