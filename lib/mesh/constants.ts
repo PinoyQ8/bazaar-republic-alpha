@@ -15,20 +15,24 @@ export function mbzrToStroops(mbzr: number): bigint {
   return BigInt(Math.floor(mbzr * STROOP_PRECISION));
 }
 
+import {
+  resolveSorobanRpcUrl,
+  resolveNetworkPassphrase,
+  resolveVaultContractId,
+  resolveStakeContractId,
+  CANONICAL_MESH_TOKEN_CONTRACT_ID,
+} from '../soroban-config';
+
 /**
- * Soroban Network Configuration
+ * Soroban Network Configuration (Pi Testnet canonical defaults)
  */
-export const SOROBAN_RPC_URL =
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL || 'https://soroban-testnet.stellar.org';
+export const SOROBAN_RPC_URL = resolveSorobanRpcUrl();
 
-export const STELLAR_NETWORK_PASSPHRASE =
-  process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015';
+export const STELLAR_NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
-export const BAZAAR_VAULT_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID || 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+export const BAZAAR_VAULT_CONTRACT_ID = resolveVaultContractId();
 
-export const MESH_VAULTS_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID || 'CBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+export const MESH_VAULTS_CONTRACT_ID = resolveStakeContractId();
 
 export const MESH_TOKEN_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_MESH_TOKEN_CONTRACT_ID || 'CCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  process.env.NEXT_PUBLIC_MESH_TOKEN_CONTRACT_ID || CANONICAL_MESH_TOKEN_CONTRACT_ID;

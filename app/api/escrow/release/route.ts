@@ -1,15 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
-import { bazaarVaultService } from "@/services/bazaarVaultService";
+import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
 import { resolveServerRbacContext } from "@/app/lib/governance/serverRbac";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
-    const escrowId =
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const rawEscrowId =
       typeof body?.escrowId === "string" ? body.escrowId.trim() : "";
     const rawCaller =
       typeof body?.callerAddress === "string"
@@ -18,9 +37,21 @@ export async function POST(req: NextRequest) {
         ? body.consumerAddress.trim()
         : "";
 
-    if (!escrowId) {
+    if (!rawEscrowId) {
       return NextResponse.json(
         { success: false, error: "MISSING_ESCROW_ID: escrowId is required." },
+        { status: 400 }
+      );
+    }
+
+    const escrowId = tryNormalizeEscrowSymbol(rawEscrowId);
+    if (!escrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "INVALID_ESCROW_ID: escrowId must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
         { status: 400 }
       );
     }
@@ -33,15 +64,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawSecret = (
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-    )
-      .replace(/["'\r\n]/g, "")
-      .trim();
-
+    const rawSecret = resolveServerSignerSecret();
     if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
       console.error("[RELEASE_ERROR] Server signer secret is missing or invalid.");
       return NextResponse.json(
@@ -52,18 +75,13 @@ export async function POST(req: NextRequest) {
 
     const signer = Keypair.fromSecret(rawSecret);
 
-    // Resolve caller G-address (use valid G-key if provided, otherwise fall back to authorized relayer signer)
-    const callerAddress =
-      rawCaller && StrKey.isValidEd25519PublicKey(rawCaller)
-        ? rawCaller
-        : signer.publicKey();
-
     // Check existing DB state with a 2s fail-fast timeout to prevent duplicate releases
     const db = prisma as any;
+    const matchIds = Array.from(new Set([escrowId, rawEscrowId]));
     if (db?.escrowLock) {
       try {
         const existing = await Promise.race([
-          db.escrowLock.findFirst({ where: { escrowId } }),
+          db.escrowLock.findFirst({ where: { escrowId: { in: matchIds } } }),
           new Promise((_, reject) =>
             setTimeout(() => reject(new Error("DB_TIMEOUT")), 2000)
           ),
@@ -96,6 +114,47 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const liveVault = await bazaarVaultService.getVault(escrowId);
+    if (!liveVault) {
+      return NextResponse.json(
+        { success: false, error: `Escrow '${escrowId}' not found on-chain.` },
+        { status: 404 }
+      );
+    }
+    const onChainStatus = String(liveVault.status || "").toUpperCase();
+    if (onChainStatus !== "LOCKED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `ESCROW_STATE_BLOCKED: On-chain escrow status is '${liveVault.status}' (expected Locked).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const onChainConsumer = String(liveVault.consumer || "").trim();
+    const callerAddress =
+      rawCaller && StrKey.isValidEd25519PublicKey(rawCaller)
+        ? rawCaller
+        : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+        ? onChainConsumer
+        : signer.publicKey();
+
+    if (
+      onChainConsumer &&
+      StrKey.isValidEd25519PublicKey(onChainConsumer) &&
+      callerAddress !== onChainConsumer &&
+      callerAddress !== signer.publicKey()
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNAUTHORIZED_CALLER: Caller address does not match on-chain escrow consumer.",
+        },
+        { status: 403 }
+      );
+    }
+
     const txResult: any = await bazaarVaultService.releaseFunds(
       escrowId,
       callerAddress,
@@ -104,16 +163,24 @@ export async function POST(req: NextRequest) {
 
     const txHash = txResult?.hash || txResult?.txHash || "SETTLED_ON_CHAIN";
 
+    let dbSynced = false;
     if (db?.escrowLock) {
-      await db.escrowLock
+      const updated = await db.escrowLock
         .updateMany({
-          where: { escrowId },
+          where: { escrowId: { in: matchIds } },
           data: {
             status: "RELEASED",
             sorobanTxHash: txHash,
+            txid: txHash,
+            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            updatedAt: new Date(),
           },
         })
-        .catch((e: any) => console.warn("[RELEASE_DB_UPDATE_WARN]", e?.message));
+        .catch((e: any) => {
+          console.warn("[RELEASE_DB_UPDATE_WARN]", e?.message);
+          return null;
+        });
+      dbSynced = Boolean(updated && updated.count > 0);
     }
 
     return NextResponse.json({
@@ -121,7 +188,8 @@ export async function POST(req: NextRequest) {
       escrowId,
       asset: "PI",
       txHash,
-      status: txResult?.status || "RELEASED",
+      status: "RELEASED",
+      dbSynced,
     });
   } catch (err: any) {
     console.error("[RELEASE_ERROR]", err);

@@ -6,6 +6,7 @@ const BASE32_REV: Record<string, number> = Object.fromEntries(
 );
 
 const MAX_SOROBAN_SYMBOL_BYTES = 32;
+const SOROBAN_SYMBOL_CHARSET_RE = /^[a-zA-Z0-9_]+$/;
 export const ML_DSA_65_PUBLIC_KEY_BYTES = 1952;
 export const ML_DSA_65_SIGNATURE_BYTES = 3309;
 
@@ -87,6 +88,11 @@ export function encodeSymbolXdr(symbolText: string): Buffer {
   const trimmed = symbolText.trim();
   if (!trimmed) {
     throw new Error("Soroban Symbol cannot be empty");
+  }
+  if (!SOROBAN_SYMBOL_CHARSET_RE.test(trimmed)) {
+    throw new Error(
+      `Soroban Symbol "${trimmed}" contains invalid characters (allowed: [a-zA-Z0-9_]+)`
+    );
   }
   const strBuf = Buffer.from(trimmed, "utf8");
   if (strBuf.length > MAX_SOROBAN_SYMBOL_BYTES) {

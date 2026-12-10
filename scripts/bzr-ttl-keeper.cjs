@@ -1,39 +1,30 @@
-const { execSync } = require("child_process");
+// Lightweight CommonJS delegate wrapper around canonical scripts/bzr-ttl-keeper.ts.
+// Replaces legacy unconditional 1.0 Pi CLI execution with threshold-checked SDK upkeep,
+// relative ExtendFootprintTTLOp, RestoreFootprintOp, and --dry-run / --once flags.
 
-const CONTRACT_ID = process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID || "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY";
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://rpc.testnet.minepi.com";
-const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || "Pi Testnet";
-const KEY_NAME = "s23-deployer";
-const EXTEND_HORIZON_LEDGERS = 500000; // ~28 days of runway
-const CHECK_INTERVAL_MS = 60 * 60 * 1000; // Run hourly
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
 
-console.log("🛡️ [BZR-TTL-KEEPER] Initializing Sentinel Daemon...");
-console.log(`• Monitored Contract : ${CONTRACT_ID}`);
-console.log(`• RPC Target         : ${RPC_URL}`);
-console.log(`• Target Passphrase  : ${NETWORK_PASSPHRASE}`);
+const repoRoot = path.resolve(__dirname, "..");
+const keeperTsPath = path.resolve(__dirname, "bzr-ttl-keeper.ts");
+const forwardedArgs = process.argv.slice(2);
 
-async function extendFootprint() {
-  try {
-    const timestamp = new Date().toISOString();
-    console.log(`\n[${timestamp}] 🔄 Probing contract footprint & extending TTL...`);
-
-    const cmd = `stellar contract extend --id ${CONTRACT_ID} --ledgers-to-extend ${EXTEND_HORIZON_LEDGERS} --source-account ${KEY_NAME} --rpc-url "${RPC_URL}" --network-passphrase "${NETWORK_PASSPHRASE}" --inclusion-fee 10000000`;
-    
-    const output = execSync(cmd, { encoding: "utf8" });
-    console.log(`✅ [TTL-SUCCESS] Extension confirmed on-chain:\n${output.trim()}`);
-  } catch (err) {
-    // If the TTL is already near maximum runway, Soroban simulation will exit cleanly
-    const msg = err.stdout || err.stderr || err.message;
-    if (msg.includes("within safe operational limits") || msg.includes("already")) {
-      console.log("ℹ️ [TTL-HEALTHY] Footprint is already at maximum ledger threshold.");
-    } else {
-      console.warn("⚠️ [TTL-WARN] Contract extend response:", msg.trim());
-    }
-  }
+let tsxCli;
+try {
+  tsxCli = require.resolve("tsx/cli", { paths: [repoRoot] });
+} catch {
+  tsxCli = path.resolve(repoRoot, "node_modules", "tsx", "dist", "cli.mjs");
 }
 
-// Initial cycle
-extendFootprint();
+const result = spawnSync(process.execPath, [tsxCli, keeperTsPath, ...forwardedArgs], {
+  stdio: "inherit",
+  cwd: repoRoot,
+  env: process.env,
+});
 
-// Recurring timer
-setInterval(extendFootprint, CHECK_INTERVAL_MS);
+if (result.error) {
+  console.error("❌ [BZR-TTL-KEEPER.CJS] Failed to delegate to bzr-ttl-keeper.ts:", result.error.message);
+  process.exit(1);
+}
+
+process.exit(typeof result.status === "number" ? result.status : 0);

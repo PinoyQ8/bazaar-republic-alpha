@@ -3,6 +3,7 @@
 
 import { useState, useCallback } from 'react';
 import { VaultEscrowRecord } from '@/types/bazaar-vault';
+import { normalizeEscrowSymbol } from '@/lib/soroban-config';
 
 export function useVault() {
   const [escrow, setEscrow] = useState<VaultEscrowRecord | null>(null);
@@ -17,7 +18,8 @@ export function useVault() {
     setError(null);
 
     try {
-      const res = await fetch(`/api/vault?escrowId=${encodeURIComponent(escrowId)}`);
+      const cleanId = normalizeEscrowSymbol(escrowId);
+      const res = await fetch(`/api/vault?escrowId=${encodeURIComponent(cleanId)}`);
       const data = await res.json();
 
       if (!res.ok || !data.found) {
@@ -39,20 +41,20 @@ export function useVault() {
 
   // 2. Execute On-Chain Release Action
   const releaseFunds = useCallback(
-    async (escrowId: string, consumerAddress: string, secretKey?: string) => {
+    async (escrowId: string, consumerAddress: string) => {
       setIsLoading(true);
       setError(null);
       setTxHash(null);
 
       try {
+        const cleanId = normalizeEscrowSymbol(escrowId);
         const res = await fetch('/api/vault', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'RELEASE',
-            escrowId,
+            escrowId: cleanId,
             consumerAddress,
-            secretKey,
           }),
         });
 

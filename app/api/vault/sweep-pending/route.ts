@@ -6,18 +6,49 @@ import {
   SAC_TOKEN_CONTRACT,
   BAZAAR_VAULT_CONTRACT_ID,
 } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_MERCHANT_WALLET =
-  "GA7UMIANNCXSZK5NQ7GCAWL3BP3GOBGVRHLSRYY5WI2KZG4SRFLZSARW";
-
-function normalizeGAddress(candidate: unknown, fallback: string): string {
+async function resolvePartyWallet(db: any, candidate: unknown): Promise<string | null> {
   const val = typeof candidate === "string" ? candidate.trim() : "";
+  if (!val) return null;
   if (val.startsWith("G") && val.length === 56 && StrKey.isValidEd25519PublicKey(val)) {
     return val;
   }
-  return fallback;
+  if (db?.pioneerNode) {
+    const node = await db.pioneerNode
+      .findFirst({
+        where: { OR: [{ uid: val }, { username: val }] },
+        select: { walletAddress: true },
+      })
+      .catch(() => null);
+    const wallet = String(node?.walletAddress || "").trim();
+    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+  }
+  if (db?.serviceProvider && /^[0-9a-fA-F]{24}$/.test(val)) {
+    const prov = await db.serviceProvider
+      .findUnique({ where: { id: val }, select: { providerUid: true } })
+      .catch(() => null);
+    const pUid = String(prov?.providerUid || "").trim();
+    if (pUid) {
+      if (StrKey.isValidEd25519PublicKey(pUid)) return pUid;
+      if (db?.pioneerNode) {
+        const pNode = await db.pioneerNode
+          .findFirst({
+            where: { OR: [{ uid: pUid }, { username: pUid }] },
+            select: { walletAddress: true },
+          })
+          .catch(() => null);
+        const wallet = String(pNode?.walletAddress || "").trim();
+        if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+      }
+    }
+  }
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -29,9 +60,8 @@ export async function POST(req: NextRequest) {
         : null;
     const limit = Math.min(Math.max(Number(body?.limit) || 10, 1), 25);
 
-    const secretKey =
-      process.env.STELLAR_DEPLOYER_SECRET || process.env.STELLAR_VAULT_SEED;
-    if (!secretKey || !secretKey.trim().startsWith("S")) {
+    const secretKey = resolveServerSignerSecret();
+    if (!secretKey || !StrKey.isValidEd25519SecretSeed(secretKey)) {
       return NextResponse.json(
         {
           success: false,
@@ -83,8 +113,15 @@ export async function POST(req: NextRequest) {
     const results: Array<Record<string, any>> = [];
 
     for (const doc of pendingDocs) {
-      const escrowId = String(doc.escrowId || "").replace(/-/g, "_");
-      if (!escrowId) continue;
+      const escrowId = tryNormalizeEscrowSymbol(String(doc.escrowId || ""));
+      if (!escrowId) {
+        results.push({
+          escrowId: String(doc.escrowId || ""),
+          status: "SKIPPED",
+          reason: "Invalid Soroban Symbol escrowId",
+        });
+        continue;
+      }
 
       try {
         // Skip if already present on-chain
@@ -157,14 +194,21 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        const consumerAddress = normalizeGAddress(
-          doc.consumerUid,
-          relayerPublicKey
+        const consumerAddress = await resolvePartyWallet(db, doc.consumerUid);
+        const providerAddress = await resolvePartyWallet(
+          db,
+          doc.providerId?.$oid || doc.providerId
         );
-        const providerAddress = normalizeGAddress(
-          doc.providerId?.$oid || doc.providerId,
-          DEFAULT_MERCHANT_WALLET
-        );
+
+        if (!consumerAddress || !providerAddress || consumerAddress === providerAddress) {
+          results.push({
+            escrowId,
+            status: "SKIPPED",
+            reason:
+              "Unresolved or non-distinct consumer/provider Stellar G-addresses (refusing to substitute relayer wallet).",
+          });
+          continue;
+        }
 
         const txResponse = await bazaarVaultService.lockFunds(
           {

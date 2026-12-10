@@ -3,18 +3,48 @@ import { NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
-import { bazaarVaultService } from "@/services/bazaarVaultService";
+import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const escrowId = String(body?.escrowId || "").trim();
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+    const rawEscrowId = String(body?.escrowId || "").trim();
     const initiatorUid = String(body?.initiatorUid || "").trim();
     const reason = String(body?.reason || "48h timelock refund requested").trim();
 
-    if (!escrowId || !initiatorUid) {
+    if (!rawEscrowId || !initiatorUid) {
       return NextResponse.json(
         { success: false, error: "Missing required parameters." },
+        { status: 400 }
+      );
+    }
+
+    const escrowId = tryNormalizeEscrowSymbol(rawEscrowId);
+    if (!escrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "INVALID_ESCROW_ID: escrowId must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
         { status: 400 }
       );
     }
@@ -27,8 +57,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const lock = await prisma.escrowLock.findUnique({
-      where: { escrowId },
+    const matchIds = Array.from(new Set([escrowId, rawEscrowId]));
+    const lock = await prisma.escrowLock.findFirst({
+      where: { escrowId: { in: matchIds } },
     });
 
     if (!lock || lock.status !== "LOCKED") {
@@ -66,38 +97,76 @@ export async function POST(req: Request) {
     }
 
     let onChainTxHash: string | null = null;
-    const rawSecret = (
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-    )
-      .replace(/["'\r\n]/g, "")
-      .trim();
+    const liveVault = await bazaarVaultService.getVault(escrowId).catch(() => null);
 
-    if (rawSecret && StrKey.isValidEd25519SecretSeed(rawSecret)) {
-      try {
-        const signer = Keypair.fromSecret(rawSecret);
-        const callerAddr = StrKey.isValidEd25519PublicKey(lock.consumerUid)
-          ? lock.consumerUid
-          : signer.publicKey();
-        const chainRes: any = await bazaarVaultService.refundFunds(
-          escrowId,
-          callerAddr,
-          signer
+    if (liveVault) {
+      const onChainStatus = String(liveVault.status || "").toUpperCase();
+      if (onChainStatus === "RELEASED" || onChainStatus === "DISPUTED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `ONCHAIN_STATE_BLOCKED: Cannot refund on-chain escrow in status '${liveVault.status}'.`,
+          },
+          { status: 409 }
         );
-        onChainTxHash = chainRes?.hash || chainRes?.txHash || null;
-      } catch (chainErr: any) {
-        console.warn("[MESH_REFUND_CHAIN_WARN]:", chainErr?.message || chainErr);
+      }
+
+      if (onChainStatus === "LOCKED") {
+        const onChainExpiresAt = liveVault.expires_at ? BigInt(liveVault.expires_at) : 0n;
+        const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+        if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `TIMELOCK_ACTIVE: On-chain refund unlocks after ${new Date(
+                Number(onChainExpiresAt) * 1000
+              ).toISOString()}.`,
+            },
+            { status: 409 }
+          );
+        }
+
+        const rawSecret = resolveServerSignerSecret();
+        if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
+          return NextResponse.json(
+            { success: false, error: "SERVER_SIGNER_NOT_CONFIGURED" },
+            { status: 503 }
+          );
+        }
+
+        try {
+          const signer = Keypair.fromSecret(rawSecret);
+          const callerAddr = StrKey.isValidEd25519PublicKey(liveVault.consumer)
+            ? liveVault.consumer
+            : StrKey.isValidEd25519PublicKey(lock.consumerUid)
+            ? lock.consumerUid
+            : signer.publicKey();
+          const chainRes: any = await bazaarVaultService.refundFunds(
+            escrowId,
+            callerAddr,
+            signer
+          );
+          onChainTxHash = chainRes?.hash || chainRes?.txHash || null;
+        } catch (chainErr: any) {
+          console.error("[MESH_REFUND_CHAIN_ERROR]:", chainErr?.message || chainErr);
+          return NextResponse.json(
+            {
+              success: false,
+              error: `ONCHAIN_REFUND_FAILED: ${chainErr?.message || "On-chain refund failed."}`,
+            },
+            { status: 502 }
+          );
+        }
       }
     }
 
     const refundTx = await prisma.$transaction([
       prisma.escrowLock.update({
-        where: { escrowId },
+        where: { id: lock.id },
         data: {
           status: "REFUNDED",
-          ...(onChainTxHash ? { sorobanTxHash: onChainTxHash } : {}),
+          contractId: BAZAAR_VAULT_CONTRACT_ID,
+          ...(onChainTxHash ? { sorobanTxHash: onChainTxHash, txid: onChainTxHash } : {}),
           updatedAt: new Date(),
         },
       }),

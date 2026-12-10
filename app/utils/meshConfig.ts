@@ -9,14 +9,22 @@ export const MESH_PROTOCOL_VERSION = "2.8.0";
 export const NEO_PROTOCOL_VERSION = "1.2.0";
 export const PROTOCOL_HORIZON = "28";
 
-const DEFAULT_TESTNET_RPC_URL = "https://rpc.testnet.minepi.com";
-const DEFAULT_TESTNET_SOROBAN_RPC_URL = "https://soroban-testnet.stellar.org";
-const DEFAULT_TESTNET_PASSPHRASE = "Pi Testnet";
-const DEFAULT_TESTNET_STELLAR_PASSPHRASE = "Test SDF Network ; September 2015";
-const DEFAULT_TESTNET_CONTRACT_ID =
-  "CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ";
-const DEFAULT_TESTNET_VAULT_CONTRACT_ID =
-  "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV";
+import {
+  CANONICAL_PI_TESTNET_RPC_URL,
+  CANONICAL_PI_TESTNET_PASSPHRASE,
+  CANONICAL_PI_TOKEN_CONTRACT_ID,
+  CANONICAL_VAULT_CONTRACT_ID,
+  resolveSorobanRpcUrl,
+  resolveNetworkPassphrase,
+  resolveVaultContractId,
+} from "@/lib/soroban-config";
+
+const DEFAULT_TESTNET_RPC_URL = CANONICAL_PI_TESTNET_RPC_URL;
+const DEFAULT_TESTNET_SOROBAN_RPC_URL = CANONICAL_PI_TESTNET_RPC_URL;
+const DEFAULT_TESTNET_PASSPHRASE = CANONICAL_PI_TESTNET_PASSPHRASE;
+const DEFAULT_TESTNET_STELLAR_PASSPHRASE = CANONICAL_PI_TESTNET_PASSPHRASE;
+const DEFAULT_TESTNET_CONTRACT_ID = CANONICAL_PI_TOKEN_CONTRACT_ID;
+const DEFAULT_TESTNET_VAULT_CONTRACT_ID = CANONICAL_VAULT_CONTRACT_ID;
 
 export interface MasterMeshConfig {
   deployment: DeploymentMode;
@@ -62,23 +70,14 @@ export function getMasterMeshConfig(): MasterMeshConfig {
       neoVersion: NEO_PROTOCOL_VERSION,
       protocolHorizon: PROTOCOL_HORIZON,
       apiBaseUrl: "",
-      rpcUrl: process.env.NEXT_PUBLIC_PI_RPC_URL || DEFAULT_TESTNET_RPC_URL,
-      networkPassphrase:
-        process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-        DEFAULT_TESTNET_PASSPHRASE,
-      sorobanRpcUrl:
-        process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-        DEFAULT_TESTNET_SOROBAN_RPC_URL,
-      stellarPassphrase:
-        process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-        DEFAULT_TESTNET_STELLAR_PASSPHRASE,
+      rpcUrl: resolveSorobanRpcUrl(),
+      networkPassphrase: resolveNetworkPassphrase(),
+      sorobanRpcUrl: resolveSorobanRpcUrl(),
+      stellarPassphrase: resolveNetworkPassphrase(),
       contractId:
         process.env.NEXT_PUBLIC_MESH_CONTRACT_ID ||
         DEFAULT_TESTNET_CONTRACT_ID,
-      vaultContractId:
-        process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-        process.env.NEXT_PUBLIC_VAULT_CONTRACT_ID ||
-        DEFAULT_TESTNET_VAULT_CONTRACT_ID,
+      vaultContractId: resolveVaultContractId(),
       isSandbox: envSandbox,
     };
   }
@@ -125,10 +124,7 @@ export function getMasterMeshConfig(): MasterMeshConfig {
           process.env.NEXT_PUBLIC_SOROBAN_MAINNET_RPC_URL ||
           "https://mainnet.sorobanrpc.com"
         ).trim()
-      : (
-          process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-          DEFAULT_TESTNET_SOROBAN_RPC_URL
-        ).trim();
+      : resolveSorobanRpcUrl();
 
   const stellarPassphrase =
     network === "MAINNET"
@@ -136,10 +132,7 @@ export function getMasterMeshConfig(): MasterMeshConfig {
           process.env.NEXT_PUBLIC_STELLAR_MAINNET_PASSPHRASE ||
           "Public Global Stellar Network ; July 2015"
         ).trim()
-      : (
-          process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-          DEFAULT_TESTNET_STELLAR_PASSPHRASE
-        ).trim();
+      : resolveNetworkPassphrase();
 
   const contractId =
     network === "MAINNET"

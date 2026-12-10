@@ -3,7 +3,11 @@ import crypto from "crypto";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
-import { bazaarVaultService } from "@/services/bazaarVaultService";
+import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
@@ -120,6 +124,20 @@ async function selectVrfElders(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
     const rawEscrowId =
       typeof body?.escrowId === "string" ? body.escrowId.trim() : "";
     const rawDisputeId =
@@ -159,6 +177,12 @@ export async function POST(req: NextRequest) {
     if (isHexObjectId(targetKey)) {
       escrow = await db.escrowLock
         .findUnique({ where: { id: targetKey } })
+        .catch(() => null);
+    }
+    const normalizedTargetSymbol = tryNormalizeEscrowSymbol(targetKey);
+    if (!escrow && normalizedTargetSymbol) {
+      escrow = await db.escrowLock
+        .findUnique({ where: { escrowId: normalizedTargetSymbol } })
         .catch(() => null);
     }
     if (!escrow) {
@@ -221,30 +245,61 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Attempt on-chain Soroban dispute flag when server signer is available
+    // Synchronize on-chain Soroban dispute flag before flipping DB status (fail closed if on-chain lock exists)
     let chainDisputeHash: string | null = null;
-    const rawSecret = (
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-    )
-      .replace(/["'\r\n]/g, "")
-      .trim();
-    if (rawSecret && StrKey.isValidEd25519SecretSeed(rawSecret)) {
-      try {
-        const signer = Keypair.fromSecret(rawSecret);
-        const claimantAddr = StrKey.isValidEd25519PublicKey(escrow.consumerUid)
-          ? escrow.consumerUid
-          : signer.publicKey();
-        const chainRes: any = await bazaarVaultService.disputeEscrow(
-          escrow.escrowId,
-          claimantAddr,
-          signer
+    const normalizedEscrowId = tryNormalizeEscrowSymbol(escrow.escrowId);
+    const liveVault = normalizedEscrowId
+      ? await bazaarVaultService.getVault(normalizedEscrowId).catch(() => null)
+      : null;
+
+    if (liveVault) {
+      const onChainStatus = String(liveVault.status || "").toUpperCase();
+      if (onChainStatus === "RELEASED" || onChainStatus === "REFUNDED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `ONCHAIN_ESCROW_ALREADY_FINALIZED_${onChainStatus}`,
+            escrowId: escrow.escrowId,
+            status: onChainStatus,
+          },
+          { status: 409 }
         );
-        chainDisputeHash = chainRes?.hash || chainRes?.txHash || null;
-      } catch (chainErr: any) {
-        console.warn("[API_ESCROW_DISPUTE_CHAIN_WARN]:", chainErr?.message || chainErr);
+      }
+
+      if (onChainStatus === "LOCKED") {
+        const rawSecret = resolveServerSignerSecret();
+        if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "SERVER_SIGNER_NOT_CONFIGURED: Cannot flag active on-chain escrow as DISPUTED.",
+            },
+            { status: 503 }
+          );
+        }
+        try {
+          const signer = Keypair.fromSecret(rawSecret);
+          const claimantAddr = StrKey.isValidEd25519PublicKey(liveVault.consumer)
+            ? liveVault.consumer
+            : StrKey.isValidEd25519PublicKey(escrow.consumerUid)
+            ? escrow.consumerUid
+            : signer.publicKey();
+          const chainRes: any = await bazaarVaultService.disputeEscrow(
+            normalizedEscrowId!,
+            claimantAddr,
+            signer
+          );
+          chainDisputeHash = chainRes?.hash || chainRes?.txHash || null;
+        } catch (chainErr: any) {
+          console.error("[API_ESCROW_DISPUTE_CHAIN_ERROR]:", chainErr?.message || chainErr);
+          return NextResponse.json(
+            {
+              success: false,
+              error: `ONCHAIN_DISPUTE_FAILED: ${chainErr?.message || "Failed to flag escrow DISPUTED on Soroban."}`,
+            },
+            { status: 502 }
+          );
+        }
       }
     }
 
@@ -300,6 +355,7 @@ export async function POST(req: NextRequest) {
       where: { id: escrow.id },
       data: {
         status: "DISPUTED",
+        contractId: BAZAAR_VAULT_CONTRACT_ID,
         ...(chainDisputeHash ? { sorobanTxHash: chainDisputeHash } : {}),
       },
     });

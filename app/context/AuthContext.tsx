@@ -366,11 +366,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
+        // Dedicated staking vault contract: kept isolated from buyer escrow vault
         const targetContractId = (
           process.env.NEXT_PUBLIC_STAKE_CONTRACT_ID ||
+          process.env.NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID ||
+          "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY"
+        ).trim();
+        const buyerEscrowContractId = (
           process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
           "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV"
         ).trim();
+        if (targetContractId === buyerEscrowContractId) {
+          throw new Error(
+            "MESH-SCAN: Staking contract must be isolated from buyer escrow vault contract. Configure NEXT_PUBLIC_STAKE_CONTRACT_ID."
+          );
+        }
 
         const targetMethod = (
           process.env.NEXT_PUBLIC_STAKE_METHOD || "lock_funds"
@@ -415,12 +425,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         const rpcUrl = (
           process.env.NEXT_PUBLIC_PI_RPC_URL ||
-          process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
           "https://rpc.testnet.minepi.com"
         ).trim();
         const networkPassphrase = (
           process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-          process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
           "Pi Testnet"
         ).trim();
 

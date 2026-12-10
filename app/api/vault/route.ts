@@ -4,6 +4,10 @@ import {
   bazaarVaultService,
   BAZAAR_VAULT_CONTRACT_ID,
 } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 import { prisma } from "@/lib/prisma";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 
@@ -30,14 +34,7 @@ function isValidAddress(value: unknown): value is string {
 }
 
 function resolveServerSigner(): Keypair | null {
-  const rawSecret = String(
-    process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-  )
-    .replace(/["'\r\n]/g, "")
-    .trim();
+  const rawSecret = resolveServerSignerSecret();
 
   if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
     return null;
@@ -167,6 +164,7 @@ async function syncEscrowLockRecord(params: {
           ...(status === "LOCKED" ? { timelockExpiresAt } : {}),
           txid: txHash,
           sorobanTxHash: txHash,
+          contractId: BAZAAR_VAULT_CONTRACT_ID,
           updatedAt: now,
         },
       });
@@ -192,6 +190,7 @@ async function syncEscrowLockRecord(params: {
           params.description || `Project Bazaar Vault Escrow (${escrowId})`,
         txid: txHash,
         sorobanTxHash: txHash,
+        contractId: BAZAAR_VAULT_CONTRACT_ID,
         createdAt: now,
         updatedAt: now,
       },
@@ -245,6 +244,19 @@ export async function GET(req: NextRequest) {
         targetEscrowId = dbRecord.escrowId;
       }
     }
+
+    const normalizedTargetId = tryNormalizeEscrowSymbol(targetEscrowId);
+    if (!normalizedTargetId) {
+      return NextResponse.json(
+        {
+          found: false,
+          error:
+            "Invalid escrowId format: Soroban Symbol requires 1-32 chars matching [a-zA-Z0-9_]+.",
+        },
+        { status: 400 }
+      );
+    }
+    targetEscrowId = normalizedTargetId;
 
     const vault: any = await bazaarVaultService.getVault(targetEscrowId);
 
@@ -367,10 +379,14 @@ export async function POST(req: NextRequest) {
       providerAddress,
       amount,
       durationSecs,
+      timelockHours,
       pioneerUid,
       description,
       adminAddress,
       payoutToAddress,
+      nonce,
+      contractId,
+      amountStroops,
       itemCategory,
       merchantCountry,
       settlementRail,
@@ -395,13 +411,23 @@ export async function POST(req: NextRequest) {
     }
 
     const normalizedAction = String(action || "").trim().toUpperCase();
-    const normalizedEscrowId = String(escrowId || "")
-      .trim()
-      .replace(/-/g, "_");
+    const rawEscrowId = String(escrowId || "").trim();
 
-    if (!normalizedAction || !normalizedEscrowId) {
+    if (!normalizedAction || !rawEscrowId) {
       return NextResponse.json(
         { success: false, error: "Missing action or escrowId." },
+        { status: 400 }
+      );
+    }
+
+    const normalizedEscrowId = tryNormalizeEscrowSymbol(rawEscrowId);
+    if (!normalizedEscrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Invalid escrowId: must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
         { status: 400 }
       );
     }
@@ -529,6 +555,12 @@ export async function POST(req: NextRequest) {
 
         const trimmedConsumer = consumerAddress.trim();
         const trimmedProvider = providerAddress.trim();
+        const effectiveDurationSecs =
+          durationSecs !== undefined && durationSecs !== null && String(durationSecs).trim() !== ""
+            ? durationSecs
+            : timelockHours !== undefined && Number.isFinite(Number(timelockHours)) && Number(timelockHours) > 0
+              ? Math.round(Number(timelockHours) * 3600)
+              : undefined;
 
         txResponse = await bazaarVaultService.lockFunds(
           {
@@ -536,7 +568,9 @@ export async function POST(req: NextRequest) {
             consumerAddress: trimmedConsumer,
             providerAddress: trimmedProvider,
             amount: validAmount,
-            ...(durationSecs !== undefined ? { durationSecs } : {}),
+            ...(effectiveDurationSecs !== undefined
+              ? { durationSecs: effectiveDurationSecs }
+              : {}),
           },
           signer
         );
@@ -647,6 +681,24 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        if (normalizedAction === "REFUND") {
+          const onChainExpiresAt = liveVault.expires_at
+            ? BigInt(liveVault.expires_at)
+            : 0n;
+          const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+          if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `TIMELOCK_ACTIVE: On-chain escrow timelock expires at ${new Date(
+                  Number(onChainExpiresAt) * 1000
+                ).toISOString()}.`,
+              },
+              { status: 409 }
+            );
+          }
+        }
+
         txResponse =
           normalizedAction === "RELEASE"
             ? await bazaarVaultService.releaseFunds(
@@ -699,8 +751,30 @@ export async function POST(req: NextRequest) {
       }
 
       case "DISPUTE": {
+        const liveVault = await bazaarVaultService.getVault(normalizedEscrowId);
+        if (!liveVault) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Escrow '${normalizedEscrowId}' not found on-chain.`,
+            },
+            { status: 404 }
+          );
+        }
+
+        const onChainStatus = String(liveVault.status || "").toUpperCase();
+        if (onChainStatus !== "LOCKED") {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Escrow '${normalizedEscrowId}' is in on-chain status '${liveVault.status}' (expected Locked).`,
+            },
+            { status: 409 }
+          );
+        }
+
         const claimant = String(
-          consumerAddress || signer.publicKey()
+          consumerAddress || liveVault.consumer || signer.publicKey()
         ).trim();
         if (!isValidAddress(claimant)) {
           return NextResponse.json(
@@ -729,10 +803,45 @@ export async function POST(req: NextRequest) {
           escrowId: normalizedEscrowId,
           status: "DISPUTED",
           txHash,
-          consumerUid: callerUid || claimant,
-          providerId: String(dbEscrow?.providerId || "UNKNOWN_PROVIDER"),
+          consumerUid: callerUid || dbEscrow?.consumerUid || claimant,
+          providerId: String(dbEscrow?.providerId || liveVault.provider || "UNKNOWN_PROVIDER"),
+          amountPi: computeAmountPi(liveVault.amount),
           description,
         });
+
+        // Keep DisputeRecord synchronized with DISPUTED EscrowLock
+        if (db?.disputeRecord && db?.escrowLock) {
+          const syncedLock = await db.escrowLock
+            .findUnique({ where: { escrowId: normalizedEscrowId } })
+            .catch(() => dbEscrow);
+          if (syncedLock?.id) {
+            await db.disputeRecord
+              .upsert({
+                where: { escrowId: normalizedEscrowId },
+                update: {
+                  status: "VOTING",
+                  reason: description || "Escrow disputed via vault API",
+                },
+                create: {
+                  escrowId: normalizedEscrowId,
+                  escrowLockId: syncedLock.id,
+                  initiatorUid: callerUid || syncedLock.consumerUid || claimant,
+                  bondAmount: Math.max(
+                    Number((computeAmountPi(liveVault.amount) * 1000 * 0.1).toFixed(2)),
+                    100
+                  ),
+                  selectedElders: [],
+                  votesForConsumer: 0,
+                  votesForMerchant: 0,
+                  status: "VOTING",
+                  reason: description || "Escrow disputed via vault API",
+                },
+              })
+              .catch((e: any) =>
+                console.warn("[API_VAULT_DISPUTE_RECORD_SYNC_WARN]:", e?.message || e)
+              );
+          }
+        }
 
         return NextResponse.json(
           {
@@ -758,11 +867,31 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        const liveVault = await bazaarVaultService.getVault(normalizedEscrowId);
+        if (!liveVault) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Escrow '${normalizedEscrowId}' not found on-chain.`,
+            },
+            { status: 404 }
+          );
+        }
+
         txResponse = await bazaarVaultService.resolveDispute(
           {
             escrowId: normalizedEscrowId,
             adminAddress: adminAddress.trim(),
             payoutToAddress: payoutToAddress.trim(),
+            ...(nonce !== undefined && nonce !== null && String(nonce).trim() !== ""
+              ? { nonce }
+              : {}),
+            ...(typeof contractId === "string" && contractId.trim()
+              ? { contractId: contractId.trim() }
+              : {}),
+            ...(amountStroops !== undefined && amountStroops !== null
+              ? { amountStroops }
+              : {}),
           },
           signer
         );
@@ -775,11 +904,16 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        const resolvedStatus: "RELEASED" | "REFUNDED" =
-          dbEscrow?.consumerUid &&
-          payoutToAddress.trim() === String(dbEscrow.consumerUid).trim()
-            ? "REFUNDED"
-            : "RELEASED";
+        const onChainConsumer = String(liveVault.consumer || "").trim();
+        const isConsumerRefund =
+          (onChainConsumer && payoutToAddress.trim() === onChainConsumer) ||
+          (dbEscrow?.consumerUid &&
+            isValidAddress(dbEscrow.consumerUid) &&
+            payoutToAddress.trim() === String(dbEscrow.consumerUid).trim());
+
+        const resolvedStatus: "RELEASED" | "REFUNDED" = isConsumerRefund
+          ? "REFUNDED"
+          : "RELEASED";
 
         const syncResult = await syncEscrowLockRecord({
           db,
@@ -787,10 +921,28 @@ export async function POST(req: NextRequest) {
           escrowId: normalizedEscrowId,
           status: resolvedStatus,
           txHash,
-          consumerUid: callerUid || dbEscrow?.consumerUid || "UNKNOWN_CONSUMER",
-          providerId: String(dbEscrow?.providerId || "UNKNOWN_PROVIDER"),
+          consumerUid: callerUid || dbEscrow?.consumerUid || onChainConsumer || "UNKNOWN_CONSUMER",
+          providerId: String(dbEscrow?.providerId || liveVault.provider || "UNKNOWN_PROVIDER"),
+          amountPi: computeAmountPi(liveVault.amount),
           description,
         });
+
+        if (db?.disputeRecord) {
+          const finalDisputeStatus = isConsumerRefund
+            ? "RESOLVED_CONSUMER"
+            : "RESOLVED_MERCHANT";
+          await db.disputeRecord
+            .updateMany({
+              where: { escrowId: normalizedEscrowId },
+              data: {
+                status: finalDisputeStatus,
+                updatedAt: new Date(),
+              },
+            })
+            .catch((e: any) =>
+              console.warn("[API_VAULT_DISPUTE_RESOLVE_SYNC_WARN]:", e?.message || e)
+            );
+        }
 
         return NextResponse.json(
           {

@@ -8,12 +8,15 @@ import {
     Keypair,
     rpc 
 } from '@stellar/stellar-sdk';
+import { resolveSorobanRpcUrl, resolveNetworkPassphrase } from './soroban-config';
 
-// Solohost Local Configuration
-const RPC_ENDPOINT = 'http://localhost:31401';
-const NETWORK_PASSPHRASE = 'Test SDF Network ; September 2015'; // Testnet2 Passphrase
+// Canonical Pi Testnet Soroban RPC configuration
+const RPC_ENDPOINT = resolveSorobanRpcUrl();
+const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
-const rpcClient = new rpc.Server(RPC_ENDPOINT);
+const rpcClient = new rpc.Server(RPC_ENDPOINT, {
+    allowHttp: RPC_ENDPOINT.startsWith('http://'),
+});
 
 export async function submitContractCall(
     contractId: string,
@@ -30,19 +33,23 @@ export async function submitContractCall(
         
         // 3. Prepare Transaction
         const tx = new TransactionBuilder(account, {
-            fee: "100",
+            fee: "100000",
             networkPassphrase: NETWORK_PASSPHRASE,
         })
         .addOperation(contract.call(method, ...args))
         .setTimeout(30)
         .build();
 
-        // 4. Simulate for Authorization
+        // 4. Simulate & Assemble Authorization / Footprint
         const simulated = await rpcClient.simulateTransaction(tx);
+        if (rpc.Api.isSimulationError(simulated)) {
+            throw new Error(`SOROBAN_SIMULATION_ERROR: ${simulated.error}`);
+        }
+        const assembled = rpc.assembleTransaction(tx, simulated).build();
         
         // 5. Sign and Send
-        tx.sign(signer);
-        const result = await rpcClient.sendTransaction(tx);
+        assembled.sign(signer);
+        const result = await rpcClient.sendTransaction(assembled);
         
         return { success: true, hash: result.hash };
     } catch (error) {

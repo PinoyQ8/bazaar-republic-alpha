@@ -1,15 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
-import { bazaarVaultService } from "@/services/bazaarVaultService";
+import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
 import { resolveServerRbacContext } from "@/app/lib/governance/serverRbac";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
-    const escrowId =
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const rawEscrowId =
       typeof body?.escrowId === "string" ? body.escrowId.trim() : "";
     const rawInitiator =
       typeof body?.initiatorAddress === "string"
@@ -18,9 +37,21 @@ export async function POST(req: NextRequest) {
         ? body.consumerAddress.trim()
         : "";
 
-    if (!escrowId) {
+    if (!rawEscrowId) {
       return NextResponse.json(
         { success: false, error: "MISSING_ESCROW_ID: escrowId is required." },
+        { status: 400 }
+      );
+    }
+
+    const escrowId = tryNormalizeEscrowSymbol(rawEscrowId);
+    if (!escrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "INVALID_ESCROW_ID: escrowId must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
         { status: 400 }
       );
     }
@@ -33,15 +64,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawSecret = (
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      ""
-    )
-      .replace(/["'\r\n]/g, "")
-      .trim();
-
+    const rawSecret = resolveServerSignerSecret();
     if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
       console.error("[REFUND_ERROR] Server signer secret is missing or invalid.");
       return NextResponse.json(
@@ -52,15 +75,11 @@ export async function POST(req: NextRequest) {
 
     const signer = Keypair.fromSecret(rawSecret);
 
-    const initiatorAddress =
-      rawInitiator && StrKey.isValidEd25519PublicKey(rawInitiator)
-        ? rawInitiator
-        : signer.publicKey();
-
     const db = prisma as any;
+    const matchIds = Array.from(new Set([escrowId, rawEscrowId]));
     if (db?.escrowLock) {
       const existing = await db.escrowLock
-        .findFirst({ where: { escrowId } })
+        .findFirst({ where: { escrowId: { in: matchIds } } })
         .catch(() => null);
 
       if (existing) {
@@ -84,21 +103,64 @@ export async function POST(req: NextRequest) {
             { status: 409 }
           );
         }
-        if (
-          existing.timelockExpiresAt &&
-          Date.now() < new Date(existing.timelockExpiresAt).getTime()
-        ) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: `TIMELOCK_ACTIVE: 48-hour hold expires at ${new Date(
-                existing.timelockExpiresAt
-              ).toISOString()}.`,
-            },
-            { status: 409 }
-          );
-        }
       }
+    }
+
+    // Authoritative on-chain state & timelock expiry verification
+    const liveVault = await bazaarVaultService.getVault(escrowId);
+    if (!liveVault) {
+      return NextResponse.json(
+        { success: false, error: `Escrow '${escrowId}' not found on-chain.` },
+        { status: 404 }
+      );
+    }
+
+    const onChainStatus = String(liveVault.status || "").toUpperCase();
+    if (onChainStatus !== "LOCKED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `ESCROW_STATE_BLOCKED: On-chain escrow status is '${liveVault.status}' (expected Locked).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const onChainExpiresAt = liveVault.expires_at ? BigInt(liveVault.expires_at) : 0n;
+    const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+    if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `TIMELOCK_ACTIVE: On-chain timelock expires at ${new Date(
+            Number(onChainExpiresAt) * 1000
+          ).toISOString()}.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const onChainConsumer = String(liveVault.consumer || "").trim();
+    const initiatorAddress =
+      rawInitiator && StrKey.isValidEd25519PublicKey(rawInitiator)
+        ? rawInitiator
+        : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+        ? onChainConsumer
+        : signer.publicKey();
+
+    if (
+      onChainConsumer &&
+      StrKey.isValidEd25519PublicKey(onChainConsumer) &&
+      initiatorAddress !== onChainConsumer &&
+      initiatorAddress !== signer.publicKey()
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNAUTHORIZED_CALLER: Initiator address is not authorized to refund this escrow.",
+        },
+        { status: 403 }
+      );
     }
 
     const txResult: any = await bazaarVaultService.refundFunds(
@@ -109,19 +171,24 @@ export async function POST(req: NextRequest) {
 
     const txHash = txResult?.hash || txResult?.txHash || "SETTLED_ON_CHAIN";
 
+    let dbSynced = false;
     if (db?.escrowLock) {
-      await db.escrowLock
+      const updated = await db.escrowLock
         .updateMany({
-          where: { escrowId },
+          where: { escrowId: { in: matchIds } },
           data: {
             status: "REFUNDED",
             sorobanTxHash: txHash,
+            txid: txHash,
+            contractId: BAZAAR_VAULT_CONTRACT_ID,
             updatedAt: new Date(),
           },
         })
-        .catch((dbErr: any) =>
-          console.warn("[REFUND_DB_UPDATE_WARN]", dbErr?.message || dbErr)
-        );
+        .catch((dbErr: any) => {
+          console.warn("[REFUND_DB_UPDATE_WARN]", dbErr?.message || dbErr);
+          return null;
+        });
+      dbSynced = Boolean(updated && updated.count > 0);
     }
 
     return NextResponse.json({
@@ -129,7 +196,8 @@ export async function POST(req: NextRequest) {
       escrowId,
       asset: "PI",
       txHash,
-      status: txResult?.status || "REFUNDED",
+      status: "REFUNDED",
+      dbSynced,
     });
   } catch (err: any) {
     console.error("[REFUND_ERROR]", err);

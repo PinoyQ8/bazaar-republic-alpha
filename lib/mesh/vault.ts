@@ -7,6 +7,7 @@ import {
   stroopsToMbzr,
   mbzrToStroops,
 } from './constants';
+import { normalizeEscrowSymbol } from '../soroban-config';
 
 /**
  * Instantiate BazaarVault Soroban client
@@ -24,8 +25,9 @@ export function getBazaarVaultClient(contractId = BAZAAR_VAULT_CONTRACT_ID): Baz
  */
 export async function fetchVaultEscrow(escrowId: string) {
   try {
+    const normalizedId = normalizeEscrowSymbol(escrowId);
     const client = getBazaarVaultClient();
-    const tx = await client.get_vault({ escrow_id: escrowId });
+    const tx = await client.get_vault({ escrow_id: normalizedId });
     return tx.result;
   } catch (err) {
     console.warn(`[MESH:VAULT] On-chain get_vault failed for ${escrowId}, returning null:`, err);
@@ -44,9 +46,10 @@ export async function prepareLockFundsTx(params: {
   amountMbzr: number;
   durationSecs: number;
 }) {
+  const normalizedId = normalizeEscrowSymbol(params.escrowId);
   const client = getBazaarVaultClient();
   return client.lock_funds({
-    escrow_id: params.escrowId,
+    escrow_id: normalizedId,
     token_contract: params.tokenContract,
     consumer: params.consumer,
     provider: params.provider,
@@ -59,9 +62,10 @@ export async function prepareLockFundsTx(params: {
  * Release funds on state channel resolution
  */
 export async function prepareReleaseFundsTx(escrowId: string, consumer: string) {
+  const normalizedId = normalizeEscrowSymbol(escrowId);
   const client = getBazaarVaultClient();
   return client.release_funds({
-    escrow_id: escrowId,
+    escrow_id: normalizedId,
     consumer,
   });
 }
@@ -70,9 +74,10 @@ export async function prepareReleaseFundsTx(escrowId: string, consumer: string) 
  * Dispute an escrow on fraud proof submission
  */
 export async function prepareDisputeEscrowTx(escrowId: string, caller: string) {
+  const normalizedId = normalizeEscrowSymbol(escrowId);
   const client = getBazaarVaultClient();
   return client.dispute_escrow({
-    escrow_id: escrowId,
+    escrow_id: normalizedId,
     caller,
   });
 }

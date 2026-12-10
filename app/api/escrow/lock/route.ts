@@ -7,14 +7,61 @@ import {
   SAC_TOKEN_CONTRACT,
   BAZAAR_VAULT_CONTRACT_ID 
 } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
-function sanitizeEscrowId(rawId?: string): string {
-  if (!rawId) return `ESC_${Math.floor(Math.random() * 900000 + 100000)}`;
-  let clean = rawId.trim().replace(/-/g, "_");
-  if (!clean.startsWith("ESC_")) clean = `ESC_${clean}`;
-  return clean.slice(0, 32);
+function resolveEscrowSymbol(rawId?: unknown): string | null {
+  if (rawId === undefined || rawId === null || String(rawId).trim() === "") {
+    return `ESC_${Math.floor(Math.random() * 900000 + 100000)}`;
+  }
+  return tryNormalizeEscrowSymbol(String(rawId));
+}
+
+async function resolveWalletAddress(db: any, candidate: unknown): Promise<string | null> {
+  const cleaned = String(candidate ?? "").trim();
+  if (!cleaned) return null;
+  if (StrKey.isValidEd25519PublicKey(cleaned)) return cleaned;
+
+  if (db?.pioneerNode) {
+    const node = await db.pioneerNode
+      .findFirst({
+        where: { OR: [{ uid: cleaned }, { username: cleaned }] },
+        select: { walletAddress: true },
+      })
+      .catch(() => null);
+    const wallet = String(node?.walletAddress || "").trim();
+    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+  }
+
+  if (db?.serviceProvider) {
+    const provider = /^[0-9a-fA-F]{24}$/.test(cleaned)
+      ? await db.serviceProvider
+          .findUnique({ where: { id: cleaned }, select: { providerUid: true } })
+          .catch(() => null)
+      : await db.serviceProvider
+          .findFirst({ where: { providerUid: cleaned }, select: { providerUid: true } })
+          .catch(() => null);
+    const providerUid = String(provider?.providerUid || "").trim();
+    if (providerUid) {
+      if (StrKey.isValidEd25519PublicKey(providerUid)) return providerUid;
+      if (db?.pioneerNode) {
+        const providerNode = await db.pioneerNode
+          .findFirst({
+            where: { OR: [{ uid: providerUid }, { username: providerUid }] },
+            select: { walletAddress: true },
+          })
+          .catch(() => null);
+        const wallet = String(providerNode?.walletAddress || "").trim();
+        if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+      }
+    }
+  }
+
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -52,7 +99,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const escrowId = sanitizeEscrowId(body.escrowId);
+    const escrowId = resolveEscrowSymbol(body.escrowId);
+    if (!escrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "INVALID_ESCROW_ID: escrowId must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
+        { status: 400 }
+      );
+    }
     const consumerRaw = body.consumerAddress || body.consumerUid || body.consumer || rbac.ctx.uid;
     const providerRaw = body.providerAddress || body.providerId || body.providerUid || body.provider;
     const rawAmount = body.amount ?? body.amountPi ?? body.piAmount;
@@ -81,15 +138,9 @@ export async function POST(req: NextRequest) {
         ? BigInt(60)
         : BigInt(timelockHours * 3600);
 
-    let secretKey =
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      process.env.KEEPER_SIGNER_SECRET ||
-      "";
+    const secretKey = resolveServerSignerSecret();
 
-    secretKey = secretKey.replace(/["'\r\n]/g, "").trim();
-
-    if (!secretKey || !secretKey.startsWith("S")) {
+    if (!secretKey || !StrKey.isValidEd25519SecretSeed(secretKey)) {
       return NextResponse.json(
         { 
           success: false, 
@@ -100,16 +151,24 @@ export async function POST(req: NextRequest) {
     }
 
     const relayerKeypair = Keypair.fromSecret(secretKey);
-    const relayerPublicKey = relayerKeypair.publicKey();
+    const db = prisma as any;
 
-    const consumerAddress = StrKey.isValidEd25519PublicKey(consumerRaw) ? consumerRaw : relayerPublicKey;
-    const providerAddress = StrKey.isValidEd25519PublicKey(providerRaw) ? providerRaw : relayerPublicKey;
+    // Resolve distinct buyer & provider G-addresses without silently substituting the relayer/admin wallet
+    const consumerAddress = await resolveWalletAddress(db, consumerRaw);
+    const providerAddress = await resolveWalletAddress(db, providerRaw);
 
-    if (
-      StrKey.isValidEd25519PublicKey(consumerRaw) &&
-      StrKey.isValidEd25519PublicKey(providerRaw) &&
-      consumerRaw.trim() === providerRaw.trim()
-    ) {
+    if (!consumerAddress || !providerAddress) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "UNRESOLVED_WALLET_ADDRESS: Valid Stellar G-addresses are required (or bound on PioneerNode/ServiceProvider) for both consumer and provider to keep buyer escrow funds isolated.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (consumerAddress === providerAddress) {
       return NextResponse.json(
         { success: false, error: "Consumer and provider wallet addresses must be distinct." },
         { status: 400 }
@@ -137,7 +196,6 @@ export async function POST(req: NextRequest) {
     // 2. Persist to MongoDB (Strict Schema v2.7.2 compliance)
     let dbRecord = null;
     try {
-      const db = prisma as any;
       if (db?.escrowLock) {
         let validProviderId: string | undefined;
 
@@ -194,7 +252,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Escrow successfully locked on-chain (Protocol 28).",
+      message: "Escrow successfully locked on-chain (Protocol 30).",
       escrowId,
       txHash,
       consumerAddress,

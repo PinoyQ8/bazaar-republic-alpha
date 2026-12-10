@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db"; // Point strictly to your single Prisma client [cite: 144]
 import * as StellarSdk from "@stellar/stellar-sdk";
+import { resolveSorobanRpcUrl, resolveVaultContractId } from "@/lib/soroban-config";
 
 // 🛡️ Force Next.js App Router to execute this dynamically on every S23 Ultra handshake [cite: 121, 165]
 export const dynamic = "force-dynamic";
@@ -55,8 +56,8 @@ export async function GET(request: NextRequest) {
 
     // 🛡️ Step 3: Optional On-Chain Soroban Query (Safeguarded with Try-Catch) [cite: 137, 148]
     try {
-      const contractId = process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID || "CAARGPZZZTBD4UB3GBUABCWYFP6HRHN5NSQEPY2GJCJY7NYC2MWRRVLT";
-      const rpcUrl = process.env.NEXT_PUBLIC_PI_RPC_URL || "https://soroban-testnet.stellar.org";
+      const contractId = resolveVaultContractId();
+      const rpcUrl = resolveSorobanRpcUrl();
       const server = new StellarSdk.rpc.Server(rpcUrl);
       const contract = new StellarSdk.Contract(contractId);
 
