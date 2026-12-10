@@ -1,10 +1,9 @@
 // Location: app/utils/mesh-query.ts
 import { rpc, xdr, Address, StrKey } from "@stellar/stellar-sdk";
+import { resolveSorobanRpcUrl, resolveVaultContractId } from "@/lib/soroban-config";
 
-const RPC_URL =
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL || "https://soroban-testnet.stellar.org";
-const CONTRACT_ID =
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID || "";
+const RPC_URL = resolveSorobanRpcUrl();
+const CONTRACT_ID = resolveVaultContractId();
 
 export interface OnChainEscrow {
   id: string;

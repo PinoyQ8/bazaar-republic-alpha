@@ -1,8 +1,9 @@
 // Location: hooks/useBazaarVault.ts
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 import { EscrowStatus } from '@/types/bazaar-vault';
+import { normalizeEscrowSymbol } from '@/lib/soroban-config';
 
 export interface EscrowDetails {
   consumer: string;
@@ -27,8 +28,8 @@ export function useBazaarVault() {
     setError(null);
 
     try {
-      const cleanId = escrowId.trim().replace(/-/g, '_');
-      const res = await fetch(`/api/vault?escrowId=${cleanId}`);
+      const cleanId = normalizeEscrowSymbol(escrowId);
+      const res = await fetch(`/api/vault?escrowId=${encodeURIComponent(cleanId)}`);
       const data = await res.json();
 
       if (!res.ok || !data.found) {
@@ -57,22 +58,30 @@ export function useBazaarVault() {
     providerAddress: string;
     amount: string | number;
     timelockHours?: number;
-    secretKey?: string;
+    durationSecs?: number | string;
   }) => {
     setLoading(true);
     setError(null);
     try {
+      const cleanId = normalizeEscrowSymbol(params.escrowId);
+      const resolvedDurationSecs =
+        params.durationSecs !== undefined
+          ? Number(params.durationSecs)
+          : params.timelockHours !== undefined
+            ? Math.round(Number(params.timelockHours) * 3600)
+            : undefined;
       const res = await fetch('/api/vault', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'LOCK',
-          escrowId: params.escrowId,
+          escrowId: cleanId,
           consumerAddress: params.consumerAddress,
           providerAddress: params.providerAddress,
           amount: params.amount.toString(),
-          timelockHours: params.timelockHours,
-          secretKey: params.secretKey,
+          ...(resolvedDurationSecs && Number.isFinite(resolvedDurationSecs) && resolvedDurationSecs > 0
+            ? { durationSecs: resolvedDurationSecs }
+            : {}),
         }),
       });
 
@@ -94,12 +103,13 @@ export function useBazaarVault() {
     setLoading(true);
     setError(null);
     try {
+      const cleanId = normalizeEscrowSymbol(escrowId);
       const res = await fetch('/api/vault', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'RELEASE',
-          escrowId,
+          escrowId: cleanId,
           consumerAddress,
         }),
       });
@@ -123,12 +133,13 @@ export function useBazaarVault() {
     setLoading(true);
     setError(null);
     try {
+      const cleanId = normalizeEscrowSymbol(escrowId);
       const res = await fetch('/api/vault', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'REFUND',
-          escrowId,
+          escrowId: cleanId,
           consumerAddress,
         }),
       });
@@ -152,12 +163,13 @@ export function useBazaarVault() {
     setLoading(true);
     setError(null);
     try {
+      const cleanId = normalizeEscrowSymbol(escrowId);
       const res = await fetch('/api/vault', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'DISPUTE',
-          escrowId,
+          escrowId: cleanId,
         }),
       });
 

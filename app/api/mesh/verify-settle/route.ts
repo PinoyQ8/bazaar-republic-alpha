@@ -1,22 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { bazaarVaultService, BAZAAR_VAULT_CONTRACT_ID } from "@/services/bazaarVaultService";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+} from "@/lib/soroban-config";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-function normalizeEscrowId(rawId: string): string {
-  let clean = rawId.trim().replace(/-/g, "_");
-  if (!clean.startsWith("ESC_")) {
-    clean = `ESC_${clean}`;
-  }
-  return clean.slice(0, 32);
-}
-
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { escrowId: inputId, consumerAddress, secretKey } = body || {};
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+    const { escrowId: inputId, consumerAddress } = body || {};
 
     if (!inputId) {
       return NextResponse.json(
@@ -43,7 +53,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const formattedEscrowId = normalizeEscrowId(targetEscrowId);
+    const formattedEscrowId = tryNormalizeEscrowSymbol(targetEscrowId);
+    if (!formattedEscrowId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "INVALID_ESCROW_ID: escrowId must be a valid Soroban Symbol (1-32 chars matching [a-zA-Z0-9_]+).",
+        },
+        { status: 400 }
+      );
+    }
 
     // 2. Pre-flight On-Chain Ledger Verification
     const onChainVault = await bazaarVaultService.getVault(formattedEscrowId).catch(() => null);
@@ -70,7 +90,7 @@ export async function POST(req: NextRequest) {
       if (db?.escrowLock) {
         await db.escrowLock.updateMany({
           where: { OR: [{ escrowId: formattedEscrowId }, { id: inputId }] },
-          data: { status: "RELEASED", txid: mockHash, releasedAt: new Date(), updatedAt: new Date() },
+          data: { status: "RELEASED", txid: mockHash, sorobanTxHash: mockHash, updatedAt: new Date() },
         }).catch(() => null);
       }
 
@@ -103,17 +123,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 4. Resolve Relayer Signer Key
-    const activeSecret = (
-      secretKey ||
-      process.env.OPERATOR_STELLAR_SECRET ||
-      process.env.STELLAR_DEPLOYER_SECRET ||
-      process.env.STELLAR_VAULT_SEED ||
-      process.env.KEEPER_SIGNER_SECRET ||
-      ""
-    ).replace(/["'\r\n]/g, "").trim();
+    // 4. Resolve Relayer Signer Key (server env only)
+    const activeSecret = resolveServerSignerSecret();
 
-    if (!activeSecret || !activeSecret.startsWith("S")) {
+    if (!activeSecret || !StrKey.isValidEd25519SecretSeed(activeSecret)) {
       return NextResponse.json(
         { success: false, error: "Server relayer signing key is missing or invalid in environment." },
         { status: 500 }
@@ -122,7 +135,7 @@ export async function POST(req: NextRequest) {
 
     const signer = Keypair.fromSecret(activeSecret);
 
-    // 5. Broadcast Soroban Release on Pi Testnet Protocol 28
+    // 5. Broadcast Soroban Release on Pi Testnet Protocol 30
     const txResult: any = await bazaarVaultService.releaseFunds(
       formattedEscrowId,
       caller,
@@ -144,7 +157,8 @@ export async function POST(req: NextRequest) {
         data: {
           status: "RELEASED",
           txid: txHash,
-          releasedAt: new Date(),
+          sorobanTxHash: txHash,
+          contractId: BAZAAR_VAULT_CONTRACT_ID,
           updatedAt: new Date(),
         },
       }).catch((e: any) => console.warn("[DB_UPDATE_WARN]", e?.message));
@@ -152,7 +166,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      protocol: "PROTOCOL-28-MESH",
+      protocol: "PROTOCOL-30-MESH",
       escrowId: formattedEscrowId,
       txHash,
       settlementStatus: "RELEASED",

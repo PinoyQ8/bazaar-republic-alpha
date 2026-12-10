@@ -2,6 +2,11 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import { normalizeMbzrBalanceFields } from "@/lib/economics/pioneerBalance";
+import {
+  tryNormalizeEscrowSymbol,
+  resolveServerSignerSecret,
+  resolveVaultContractId,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
@@ -331,15 +336,66 @@ async function creditPioneerMbzrWithLedger(
   await prisma.meshLedger
     .create({
       data: {
-        pioneerUid: uid,
-        type: ledgerType,
-        amountMbzr: Number(deltaMbzr.toFixed(7)),
-        status: "COMPLETED",
+        toUid: uid,
+        txType: ledgerType as any,
+        mbzrAmount: Number(deltaMbzr.toFixed(7)),
+        amount: Number(deltaMbzr.toFixed(7)),
+        status: "CONFIRMED",
         txHash,
-        memo,
+        description: memo,
       },
     })
+    .catch((err: any) => {
+      console.warn("[DISPUTE_MESH_LEDGER_CREDIT_WARN]:", err?.message || err);
+      return null;
+    });
+}
+
+async function debitLoserBondWithLedger(
+  db: any,
+  loserUid: string,
+  bondMbzr: number,
+  memo: string,
+  txHash: string
+): Promise<void> {
+  if (!loserUid || !Number.isFinite(bondMbzr) || bondMbzr <= 0) return;
+
+  const existing = await prisma.pioneerNode
+    .findUnique({ where: { uid: loserUid }, select: { id: true, mbzrBalance: true } })
     .catch(() => null);
+
+  if (existing) {
+    const nextBalance = Math.max(0, Number(existing.mbzrBalance ?? 0) - bondMbzr);
+    const nextFields = normalizeMbzrBalanceFields(nextBalance);
+    await prisma.pioneerNode
+      .update({
+        where: { uid: loserUid },
+        data: {
+          mbzrBalance: nextFields.mbzrBalance,
+          mbzrBalanceSubunits: nextFields.mbzrBalanceSubunits,
+          mbzrBalanceFormatted: nextFields.mbzrBalanceFormatted,
+        },
+      })
+      .catch(() => null);
+  }
+
+  await prisma.meshLedger
+    .create({
+      data: {
+        fromUid: loserUid,
+        txType: "SLASH_PENALTY",
+        mbzrAmount: Number(bondMbzr.toFixed(7)),
+        amount: Number(bondMbzr.toFixed(7)),
+        penaltyApplied: Number(bondMbzr.toFixed(7)),
+        status: "CONFIRMED",
+        txHash,
+        description: memo,
+      },
+    })
+    .catch((err: any) => {
+      console.warn("[DISPUTE_MESH_LEDGER_SLASH_WARN]:", err?.message || err);
+      return null;
+    });
 }
 
 async function resolveProviderUidFromObjectId(
@@ -384,6 +440,9 @@ export async function POST(req: NextRequest) {
       elderUid,
       adminAddress,
       payoutToAddress,
+      nonce,
+      contractId,
+      amountStroops,
     } = body || {};
 
     const targetKey = String(disputeId || escrowId || "").trim();
@@ -671,57 +730,112 @@ export async function POST(req: NextRequest) {
     );
 
     const winnerUid = isFavorConsumer ? consumerUid : providerUid;
+    const loserUid = isFavorConsumer ? providerUid : consumerUid;
 
     let txHash = `0x_vrf_schelling_${Date.now().toString(16)}`;
     let chainSettlement: "ON_CHAIN_VERIFIED" | "LEDGER_ONLY" = "LEDGER_ONLY";
 
-    try {
-      const rawSecret = String(
-        process.env.STELLAR_DEPLOYER_SECRET ||
-          process.env.OPERATOR_STELLAR_SECRET ||
-          process.env.STELLAR_VAULT_SEED ||
-          ""
-      )
-        .replace(/["'\r\n]/g, "")
-        .trim();
+    const normalizedSymbolId = tryNormalizeEscrowSymbol(resolvedEscrowId);
+    const vaultMod: any = await import("@/services/bazaarVaultService").catch(() => null);
+    const vaultService = vaultMod?.bazaarVaultService;
+    const liveVault =
+      vaultService && normalizedSymbolId
+        ? await vaultService.getVault(normalizedSymbolId).catch(() => null)
+        : null;
 
-      const vaultMod: any = await import("@/services/bazaarVaultService").catch(() => null);
-      const vaultService = vaultMod?.bazaarVaultService;
+    if (liveVault) {
+      const onChainStatus = String(liveVault.status || "").toUpperCase();
+      const expectedSettled = isFavorConsumer ? "REFUNDED" : "RELEASED";
 
-      if (
-        vaultService &&
-        typeof vaultService.resolveDispute === "function" &&
-        rawSecret &&
-        StrKey.isValidEd25519SecretSeed(rawSecret)
-      ) {
+      if (onChainStatus === expectedSettled) {
+        chainSettlement = "ON_CHAIN_VERIFIED";
+        txHash = String(rawEscrow?.sorobanTxHash || rawEscrow?.txid || txHash);
+      } else if (onChainStatus === "REFUNDED" || onChainStatus === "RELEASED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `ONCHAIN_STATE_CONFLICT: Escrow '${normalizedSymbolId}' is already finalized on-chain as '${liveVault.status}' (conflicts with ruling '${finalRuling}').`,
+          },
+          { status: 409 }
+        );
+      } else {
+        const rawSecret = resolveServerSignerSecret();
+        if (!rawSecret || !StrKey.isValidEd25519SecretSeed(rawSecret)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "SERVER_SIGNER_NOT_CONFIGURED: Cannot settle active on-chain escrow dispute.",
+            },
+            { status: 503 }
+          );
+        }
+
         const signer = Keypair.fromSecret(rawSecret);
+        const onChainWinnerWallet = isFavorConsumer
+          ? String(liveVault.consumer || "").trim()
+          : String(liveVault.provider || "").trim();
+
         const resolvedWinnerWallet =
           (typeof payoutToAddress === "string" &&
           StrKey.isValidEd25519PublicKey(payoutToAddress.trim())
             ? payoutToAddress.trim()
             : null) ||
-          (await resolvePioneerWalletAddress(db, winnerUid)) ||
-          signer.publicKey();
+          (StrKey.isValidEd25519PublicKey(onChainWinnerWallet)
+            ? onChainWinnerWallet
+            : null) ||
+          (await resolvePioneerWalletAddress(db, winnerUid));
 
-        const chainRes = await vaultService.resolveDispute(
-          {
-            escrowId: resolvedEscrowId,
-            adminAddress:
-              typeof adminAddress === "string" &&
-              StrKey.isValidEd25519PublicKey(adminAddress.trim())
-                ? adminAddress.trim()
-                : signer.publicKey(),
-            payoutToAddress: resolvedWinnerWallet,
-          },
-          signer
-        );
-        if (chainRes?.txHash || chainRes?.hash) {
-          txHash = chainRes.txHash || chainRes.hash;
+        if (!resolvedWinnerWallet) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "UNRESOLVED_PAYOUT_WALLET: Cannot determine winner Stellar G-address for on-chain dispute payout.",
+            },
+            { status: 400 }
+          );
+        }
+
+        try {
+          const chainRes = await vaultService.resolveDispute(
+            {
+              escrowId: normalizedSymbolId!,
+              adminAddress:
+                typeof adminAddress === "string" &&
+                StrKey.isValidEd25519PublicKey(adminAddress.trim())
+                  ? adminAddress.trim()
+                  : signer.publicKey(),
+              payoutToAddress: resolvedWinnerWallet,
+              ...(nonce !== undefined && nonce !== null && String(nonce).trim() !== ""
+                ? { nonce }
+                : {}),
+              ...(typeof contractId === "string" && contractId.trim()
+                ? { contractId: contractId.trim() }
+                : {}),
+              ...(amountStroops !== undefined && amountStroops !== null
+                ? { amountStroops }
+                : {}),
+            },
+            signer
+          );
+          const resolvedHash = chainRes?.txHash || chainRes?.hash;
+          if (!resolvedHash) {
+            throw new Error("On-chain resolveDispute returned no transaction hash.");
+          }
+          txHash = resolvedHash;
           chainSettlement = "ON_CHAIN_VERIFIED";
+        } catch (chainErr: any) {
+          console.error("[DISPUTE_CHAIN_SETTLEMENT_ERROR]:", chainErr?.message || chainErr);
+          return NextResponse.json(
+            {
+              success: false,
+              error: `ONCHAIN_RESOLVE_FAILED: ${chainErr?.message || "Failed to settle dispute on Soroban."}`,
+            },
+            { status: 502 }
+          );
         }
       }
-    } catch (chainErr: any) {
-      console.warn("[DISPUTE_CHAIN_SETTLEMENT_FALLBACK]:", chainErr?.message || chainErr);
     }
 
     const nowIso = new Date().toISOString();
@@ -764,8 +878,9 @@ export async function POST(req: NextRequest) {
               u: {
                 $set: {
                   status: finalEscrowStatus,
+                  contractId: resolveVaultContractId(),
                   ...(chainSettlement === "ON_CHAIN_VERIFIED"
-                    ? { sorobanTxHash: txHash }
+                    ? { sorobanTxHash: txHash, txid: txHash }
                     : {}),
                   updatedAt: { $date: nowIso },
                 },
@@ -776,6 +891,14 @@ export async function POST(req: NextRequest) {
         })
         .catch(() => null);
     }
+
+    await debitLoserBondWithLedger(
+      db,
+      loserUid,
+      totalLoserBondMbzr,
+      `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 100% bond slashed`,
+      txHash
+    );
 
     await creditPioneerMbzrWithLedger(
       db,

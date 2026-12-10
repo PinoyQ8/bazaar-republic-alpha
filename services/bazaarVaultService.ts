@@ -15,34 +15,26 @@ import {
 } from "@stellar/stellar-sdk";
 import { VaultEscrowRecord, LockFundsParams, EscrowStatus } from "@/types/bazaar-vault";
 import { signEscrowAuthWithMlDsa65 } from "@/lib/pqEscrowAuth";
+import {
+  resolveVaultContractId,
+  resolveTokenContractId,
+  resolveSorobanRpcUrl,
+  resolvePiHorizonUrl,
+  resolveNetworkPassphrase,
+  normalizeEscrowSymbol,
+} from "@/lib/soroban-config";
 
 export type VaultTxResponse = StellarRpc.Api.GetTransactionResponse & { hash: string };
 
-export const BAZAAR_VAULT_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID ||
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-  "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY";
+export const BAZAAR_VAULT_CONTRACT_ID = resolveVaultContractId();
 
-export const SAC_TOKEN_CONTRACT =
-  process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT ||
-  "CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ";
+export const SAC_TOKEN_CONTRACT = resolveTokenContractId();
 
-export const SOROBAN_RPC_URL =
-  process.env.PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-  "https://rpc.testnet.minepi.com";
+export const SOROBAN_RPC_URL = resolveSorobanRpcUrl();
 
-export const PI_HORIZON_URL =
-  process.env.PI_HORIZON_URL ||
-  process.env.NEXT_PUBLIC_PI_HORIZON_URL ||
-  "https://api.testnet.minepi.com";
+export const PI_HORIZON_URL = resolvePiHorizonUrl();
 
-export const NETWORK_PASSPHRASE =
-  process.env.PI_NETWORK_PASSPHRASE ||
-  process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-  process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-  "Pi Testnet";
+export const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
 export const PI_BASE_FEE = "1000000"; // 0.1 Test-Pi inclusion buffer
 
@@ -74,11 +66,7 @@ export class BazaarVaultService {
   }
 
   private normalizeAndValidateId(escrowId: string): string {
-    const trimmed = String(escrowId || "").trim();
-    if (!trimmed) {
-      throw new Error("[VAULT-GUARD] escrowId is required.");
-    }
-    return trimmed.replace(/-/g, "_");
+    return normalizeEscrowSymbol(escrowId, "escrowId");
   }
 
   private assertPositiveBigInt(value: bigint, label: string): void {
@@ -296,7 +284,20 @@ export class BazaarVaultService {
     const sanitizedId = this.normalizeAndValidateId(escrowId);
     const trimmedInitiator = String(initiatorAddress || "").trim();
     this.assertValidStellarAddress(trimmedInitiator, "initiatorAddress");
-    await this.assertEscrowInStatus(sanitizedId, trimmedInitiator, ["Locked"], "refundFunds");
+    const vault = await this.assertEscrowInStatus(
+      sanitizedId,
+      trimmedInitiator,
+      ["Locked"],
+      "refundFunds"
+    );
+
+    const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+    if (vault.expires_at !== undefined && vault.expires_at > 0n && nowUnix < vault.expires_at) {
+      const expiresIso = new Date(Number(vault.expires_at) * 1000).toISOString();
+      throw new Error(
+        `[VAULT-GUARD] TIMELOCK_ACTIVE: Cannot refund escrow '${sanitizedId}' before on-chain expiry ${expiresIso} (expires_at=${vault.expires_at.toString()}).`
+      );
+    }
 
     const callOp = this.contract.call(
       "refund_funds",
@@ -338,10 +339,16 @@ export class BazaarVaultService {
     },
     signer: Keypair | ((txXdr: string) => Promise<string>)
   ): Promise<VaultTxResponse> {
+    const resolvedNonce =
+      params.nonce !== undefined &&
+      params.nonce !== null &&
+      String(params.nonce).trim() !== ""
+        ? params.nonce
+        : BigInt(Date.now());
     return this.resolveDisputeWithPq(
       {
         ...params,
-        nonce: params.nonce ?? 1n,
+        nonce: resolvedNonce,
       },
       signer
     );

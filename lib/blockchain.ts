@@ -1,15 +1,16 @@
 // Location: lib/blockchain.ts
 import { rpc, Horizon, Address, xdr } from '@stellar/stellar-sdk';
+import {
+  resolveSorobanRpcUrl,
+  resolvePiHorizonUrl,
+  resolveVaultContractId,
+  resolveTokenContractId,
+} from './soroban-config';
 
 // 📡 NETWORK PROTOCOL ROUTING (PI TESTNET EXCLUSIVE)
-const PI_RPC_URL =
-  process.env.NEXT_PUBLIC_PI_TESTNET_RPC ||
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-  'https://rpc.testnet.minepi.com';
+const PI_RPC_URL = resolveSorobanRpcUrl();
 
-const PI_HORIZON_URL =
-  process.env.NEXT_PUBLIC_PI_HORIZON_URL ||
-  'https://api.testnet.minepi.com';
+const PI_HORIZON_URL = resolvePiHorizonUrl();
 
 // ⚓ SYSTEM CLIENT INITIALIZATION
 export const sorobanServer = new rpc.Server(PI_RPC_URL, {
@@ -20,15 +21,9 @@ export const horizonServer = new Horizon.Server(PI_HORIZON_URL, {
 });
 
 // 🦀 PI TESTNET CONTRACT & TREASURY ANCHORS
-export const MESH_CONTRACT_ID =
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-  process.env.NEXT_PUBLIC_MESH_CONTRACT_ID ||
-  'CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY';
+export const MESH_CONTRACT_ID = resolveVaultContractId();
 
-export const mBZR_TOKEN_WRAPPER_ID =
-  process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT ||
-  process.env.NEXT_PUBLIC_MBZR_TOKEN_CONTRACT ||
-  'CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ';
+export const mBZR_TOKEN_WRAPPER_ID = resolveTokenContractId();
 
 const TREASURY_KEY =
   process.env.PI_ADMIN_PUBLIC_KEY ||

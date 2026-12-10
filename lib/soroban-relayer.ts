@@ -6,9 +6,14 @@ import {
   Keypair,
   rpc,
 } from '@stellar/stellar-sdk';
+import {
+  resolveSorobanRpcUrl,
+  resolveNetworkPassphrase,
+  normalizeEscrowSymbol,
+} from './soroban-config';
 
-const RPC_ENDPOINT = process.env.SOROBAN_RPC_URL || 'https://rpc.testnet.minepi.com';
-const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE || 'Pi Testnet';
+const RPC_ENDPOINT = resolveSorobanRpcUrl();
+const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
 async function rpcRetry<T>(fn: () => Promise<T>, retries = 5, delayMs = 3000): Promise<T> {
   for (let i = 1; i <= retries; i++) {
@@ -37,7 +42,8 @@ function normalizeScValArgs(args: xdr.ScVal[]): xdr.ScVal[] {
             : Buffer.isBuffer(symVal) || symVal instanceof Uint8Array
               ? Buffer.from(symVal).toString('utf8')
               : String(symVal ?? '');
-        return xdr.ScVal.scvSymbol(Buffer.from(symStr, 'utf8'));
+        const validated = normalizeEscrowSymbol(symStr, 'scvSymbol');
+        return xdr.ScVal.scvSymbol(Buffer.from(validated, 'utf8'));
       }
       return rehydrated as xdr.ScVal;
     }

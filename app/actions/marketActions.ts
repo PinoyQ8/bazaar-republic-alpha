@@ -8,6 +8,7 @@ import { TransactionLedger } from "@/models/TransactionLedger";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
+import { resolveVaultContractId } from "@/lib/soroban-config";
 
 function safeRevalidatePath(p: string) {
   try {
@@ -16,7 +17,7 @@ function safeRevalidatePath(p: string) {
     // Ignore outside Next.js request context (e.g., CLI scripts)
   }
 }
-const DEFAULT_VAULT_CONTRACT = process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID || "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY";
+const DEFAULT_VAULT_CONTRACT = resolveVaultContractId();
 
 /**
  * 🛡️ MONGODB CONNECTION GATEWAY

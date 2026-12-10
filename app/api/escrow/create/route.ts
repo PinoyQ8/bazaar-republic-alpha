@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyNodeExecution } from "@/lib/rbac/guard";
 import { Permission } from "@/lib/rbac/permissions";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
+import { normalizeEscrowSymbol, resolveVaultContractId } from "@/lib/soroban-config";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
@@ -95,8 +96,8 @@ export async function POST(req: Request) {
         ? "DUAL_OUSD_PI"
         : "NATIVE_PI_ONLY";
 
-    // 4. Compute Deterministic Escrow Lock
-    const escrowId = `escrow_${crypto.randomBytes(8).toString("hex")}`;
+    // 4. Compute Deterministic Escrow Lock (PENDING_ONCHAIN until settled on Soroban)
+    const escrowId = normalizeEscrowSymbol(`escrow_${crypto.randomBytes(8).toString("hex")}`);
     const timelockExpiresAt = new Date(Date.now() + Number(timelockHours) * 60 * 60 * 1000);
     const railNote =
       effectiveRail === "NATIVE_PI_ONLY" && railDecision.reasons.length > 0
@@ -110,18 +111,19 @@ export async function POST(req: Request) {
     const resolvedTxid =
       typeof txid === "string" && txid.trim()
         ? txid.trim()
-        : `tx_${crypto.randomBytes(12).toString("hex")}`;
+        : null;
 
     const lock = await db.escrowLock.create({
       data: {
         escrowId,
         paymentId: resolvedPaymentId,
-        txid: resolvedTxid,
+        ...(resolvedTxid ? { txid: resolvedTxid } : {}),
+        contractId: resolveVaultContractId(),
         consumerUid,
         providerId: targetProvider.id,
         amount: parseFloat(Number(amount).toFixed(7)),
         token: "PI",
-        status: "LOCKED",
+        status: "PENDING_ONCHAIN",
         timelockExpiresAt,
         serviceDescription: `${serviceDescription || "Mesh Marketplace Escrow Settlement"}${railNote}`,
       },

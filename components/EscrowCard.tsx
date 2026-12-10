@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { useBazaarVault } from '@/hooks/useBazaarVault';
 import { EscrowStatus } from '@/types/bazaar-vault';
 import { ShieldCheck, Lock, AlertCircle, RefreshCw, Scale } from 'lucide-react';
+import { CANONICAL_PI_TOKEN_CONTRACT_ID } from '@/lib/soroban-config';
 
 interface EscrowCardProps {
   initialEscrowId?: string;
@@ -13,7 +14,7 @@ interface EscrowCardProps {
 
 export function EscrowCard({
   initialEscrowId = 'ESC_9159',
-  defaultTokenContract = process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT || 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+  defaultTokenContract = process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT || CANONICAL_PI_TOKEN_CONTRACT_ID,
 }: EscrowCardProps) {
   const [escrowId, setEscrowId] = useState(initialEscrowId);
   const [verifying, setVerifying] = useState(false);
