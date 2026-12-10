@@ -332,9 +332,19 @@ model EscrowLock {
   providerId         String?  @db.ObjectId
   amount             Float // Canonical collateral in Pi
   token              String   @default("PI")
-  status             String   @default("LOCKED") // "LOCKED" | "RELEASED" | "DISPUTED" | "REFUNDED"
+  status             String   @default("LOCKED") // "PENDING_ONCHAIN" | "SWEEPING" | "LOCKED" | "RELEASED" | "DISPUTED" | "REFUNDED" | "EXPIRED" | "NEEDS_REVIEW"
   timelockExpiresAt  DateTime
   serviceDescription String
+
+  // Phase 4: Reconnect sweep lease, backoff & B2B restock metadata
+  sweepLeaseUntil   DateTime?
+  sweepAttemptCount Int       @default(0)
+  nextRetryAt       DateTime?
+  lastSyncError     String?
+  restockSku        String?
+  restockQty        Int?
+  restockCreditedAt DateTime?
+
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -344,6 +354,7 @@ model EscrowLock {
 
   @@index([consumerUid])
   @@index([status])
+  @@index([status, nextRetryAt])
   @@index([txid])
   @@index([paymentId])
 }
@@ -704,4 +715,254 @@ model StakePosition {
   @@index([pioneerUid, status], map: "idx_stake_position_pioneer_status")
   @@index([poolId, status], map: "idx_stake_position_pool_status")
   @@index([unlocksAt, status], map: "idx_stake_position_unlocksAt_status")
+}
+
+// =============================================================
+// SOLOHOST SMB POS, INVENTORY & SHIFT LEDGER (PHASE 2)
+// =============================================================
+
+enum PosSaleMode {
+  INSTANT_POS
+  ESCROW_48H
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+}
+
+enum ProductCategory {
+  BEVERAGE
+  FOOD
+  RETAIL
+  SERVICE
+  CUSTOM
+}
+
+enum StockMovementReason {
+  SALE
+  RESTOCK
+  ADJUSTMENT
+  VOID_RETURN
+  SPOILAGE
+  WHOLESALE_DELIVERY
+}
+
+enum PosShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum PosOrderChannel {
+  COUNTER_POS
+  GUEST_QR_MENU
+  ONLINE_MARKET
+}
+
+enum PosTenderType {
+  PI_QR
+  PI_SDK
+  CASH
+  MIXED
+  ESCROW_48H
+}
+
+enum PosPaymentStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  PAID
+  VOIDED
+  REFUNDED
+}
+
+enum PosOnChainStatus {
+  NOT_REQUIRED
+  PENDING_ONCHAIN
+  SWEEPING
+  ANCHORED
+  NEEDS_REVIEW
+}
+
+model StoreConfig {
+  id               String      @id @default(auto()) @map("_id") @db.ObjectId
+  storeName        String      @default("My Bazaar Store")
+  storeSlug        String      @unique @default("default")
+  fiatCurrency     String      @default("PI")
+  taxRateBps       Int         @default(0)
+  piFiatRate       Float       @default(1.0)
+  defaultSaleMode  PosSaleMode @default(INSTANT_POS)
+  allowOfflineCash Boolean     @default(true)
+  allowOfflineTab  Boolean     @default(false)
+  receiptHeader    String?
+  receiptFooter    String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+model StaffMember {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  displayName    String
+  pioneerUid     String?
+  staffRole      StaffRole @default(CASHIER)
+  pinHash        String
+  maxDiscountBps Int       @default(0)
+  canVoid        Boolean   @default(false)
+  canAdjustStock Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  stockMovements StockMovement[]
+  shiftsOpened   PosShift[]      @relation("ShiftOpenedBy")
+  shiftsClosed   PosShift[]      @relation("ShiftClosedBy")
+  orders         PosOrder[]
+
+  @@index([pioneerUid])
+  @@index([staffRole, isActive])
+}
+
+model Product {
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  sku               String          @unique
+  barcode           String?
+  name              String
+  category          ProductCategory @default(RETAIL)
+  pricePiStroops    String // Exact BigInt stroop string (10^7 stroops = 1 Pi)
+  priceFiatMinor    Int             @default(0)
+  costFiatMinor     Int?
+  trackInventory    Boolean         @default(true)
+  stockQty          Int             @default(0)
+  reservedQty       Int             @default(0)
+  lowStockThreshold Int             @default(5)
+  isActive          Boolean         @default(true)
+  isGuestVisible    Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  stockMovements StockMovement[]
+
+  @@index([barcode])
+  @@index([category, isActive])
+  @@index([trackInventory, stockQty])
+  @@index([isGuestVisible, isActive])
+}
+
+model StockMovement {
+  id           String              @id @default(auto()) @map("_id") @db.ObjectId
+  productId    String              @db.ObjectId
+  deltaQty     Int
+  balanceAfter Int
+  reason       StockMovementReason
+  orderId      String?             @db.ObjectId
+  shiftId      String?             @db.ObjectId
+  actorStaffId String              @db.ObjectId
+  note         String?
+  createdAt    DateTime            @default(now())
+
+  product    Product     @relation(fields: [productId], references: [id])
+  order      PosOrder?   @relation(fields: [orderId], references: [id])
+  shift      PosShift?   @relation(fields: [shiftId], references: [id])
+  actorStaff StaffMember @relation(fields: [actorStaffId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+  @@index([shiftId])
+  @@index([reason])
+}
+
+model PosShift {
+  id                String         @id @default(auto()) @map("_id") @db.ObjectId
+  shiftNumber       String         @unique
+  terminalId        String         @default("COUNTER-1")
+  openedByStaffId   String         @db.ObjectId
+  openedAt          DateTime       @default(now())
+  openingCashMinor  Int            @default(0)
+  closedByStaffId   String?        @db.ObjectId
+  closedAt          DateTime?
+  expectedCashMinor Int            @default(0)
+  countedCashMinor  Int?
+  varianceMinor     Int?
+  totalPiStroops    String         @default("0")
+  totalCashMinor    Int            @default(0)
+  orderCount        Int            @default(0)
+  status            PosShiftStatus @default(OPEN)
+
+  openedBy       StaffMember     @relation("ShiftOpenedBy", fields: [openedByStaffId], references: [id])
+  closedBy       StaffMember?    @relation("ShiftClosedBy", fields: [closedByStaffId], references: [id])
+  orders         PosOrder[]
+  stockMovements StockMovement[]
+
+  @@index([terminalId, status])
+  @@index([status, openedAt])
+}
+
+model PosOrder {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  orderNumber       String           @unique
+  idempotencyKey    String           @unique
+  shiftId           String           @db.ObjectId
+  cashierStaffId    String           @db.ObjectId
+  customerUid       String?
+  channel           PosOrderChannel  @default(COUNTER_POS)
+  items             Json // Array of { productId, sku, name, qty, unitPiStroops, unitFiatMinor, lineTotalPiStroops }
+  subtotalPiStroops String           @default("0")
+  taxPiStroops      String           @default("0")
+  discountPiStroops String           @default("0")
+  totalPiStroops    String           @default("0")
+  totalFiatMinor    Int              @default(0)
+  tenderType        PosTenderType    @default(CASH)
+  cashTenderedMinor Int?
+  changeDueMinor    Int?
+  paymentStatus     PosPaymentStatus @default(DRAFT)
+  onChainStatus     PosOnChainStatus @default(NOT_REQUIRED)
+  qrChallengeId     String?
+  piPaymentId       String?
+  piTxid            String?
+  escrowId          String?
+  receiptToken      String           @unique
+  receiptHash       String
+  settlementBatchId String?          @db.ObjectId
+  sweepAttemptCount Int              @default(0)
+  nextRetryAt       DateTime?
+  lastSyncError     String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  shift           PosShift            @relation(fields: [shiftId], references: [id])
+  cashier         StaffMember         @relation(fields: [cashierStaffId], references: [id])
+  settlementBatch PosSettlementBatch? @relation(fields: [settlementBatchId], references: [id])
+  stockMovements  StockMovement[]
+
+  @@index([shiftId, createdAt])
+  @@index([paymentStatus, onChainStatus])
+  @@index([settlementBatchId])
+  @@index([qrChallengeId])
+  @@index([piPaymentId])
+  @@index([escrowId])
+}
+
+model PosSettlementBatch {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  batchKey          String           @unique
+  shiftId           String?          @db.ObjectId
+  orderIds          String[]
+  orderCount        Int              @default(0)
+  merkleRoot        String // SHA-256 Merkle root of included PosOrder.receiptHash leaves
+  totalPiStroops    String           @default("0")
+  totalCashMinor    Int              @default(0)
+  status            PosOnChainStatus @default(PENDING_ONCHAIN)
+  sweepLeaseUntil   DateTime?
+  sweepAttemptCount Int              @default(0)
+  nextRetryAt       DateTime?
+  lastSyncError     String?
+  anchorTxHash      String?
+  anchoredAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  orders PosOrder[]
+
+  @@index([status, nextRetryAt])
+  @@index([shiftId])
 }

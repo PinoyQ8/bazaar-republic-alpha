@@ -15,6 +15,10 @@ import {
   isBuyerOrSteward,
   recordEscrowAuditLog,
 } from "@/lib/escrow/escrowAuth";
+import {
+  creditWholesaleRestockDeliveryTx,
+  type WholesaleCreditResult,
+} from "@/lib/pos/wholesale-restock";
 
 export const dynamic = "force-dynamic";
 
@@ -242,6 +246,21 @@ export async function POST(req: NextRequest) {
       dbSynced = Boolean(updated && updated.count > 0);
     }
 
+    // If this released escrow is a B2B wholesale restock order, atomically credit Product.stockQty + StockMovement(WHOLESALE_DELIVERY)
+    let wholesaleRestock: WholesaleCreditResult | null = null;
+    if (db?.$transaction && existing?.restockSku && Number(existing?.restockQty || 0) > 0) {
+      try {
+        wholesaleRestock = await db.$transaction(async (tx: any) =>
+          creditWholesaleRestockDeliveryTx(tx, {
+            escrowId,
+            note: `Wholesale delivery released on-chain (${txHash})`,
+          })
+        );
+      } catch (restockErr: any) {
+        console.warn("[RELEASE_WHOLESALE_CREDIT_WARN]", restockErr?.message);
+      }
+    }
+
     await recordEscrowAuditLog({
       action: "ESCROW_RELEASED",
       nodeId: caller.uid,
@@ -251,6 +270,7 @@ export async function POST(req: NextRequest) {
         txHash,
         settlementMode,
         reason,
+        ...(wholesaleRestock ? { wholesaleRestock } : {}),
         releasedAt: new Date().toISOString(),
       },
     });
@@ -263,6 +283,7 @@ export async function POST(req: NextRequest) {
       status: "RELEASED",
       settlementMode,
       dbSynced,
+      ...(wholesaleRestock ? { wholesaleRestock } : {}),
     });
   } catch (err: any) {
     console.error("[RELEASE_ERROR]", err);

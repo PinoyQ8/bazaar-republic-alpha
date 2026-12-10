@@ -2,6 +2,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
+import {
+  resolveChallengeOriginDetails,
+  checkWanReachableCached,
+  parseSoloHostMode,
+  getAuthoritativePioneerByUid,
+  setMeshSessionCookie,
+} from '@/lib/solohost-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,50 +38,18 @@ function parsePaymentMetadata(raw: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function resolveChallengeOrigin(req: NextRequest): string {
-  const configuredBase =
-    process.env.SOLOHOST_PUBLIC_URL?.trim() ||
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    '';
-
-  if (configuredBase) {
-    try {
-      const parsedConfigured = new URL(configuredBase);
-      if (parsedConfigured.hostname !== '0.0.0.0') {
-        return parsedConfigured.origin;
-      }
-    } catch {
-      // Ignore malformed env URL
-    }
-  }
-
-  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const hostHeader = forwardedHost || req.headers.get('host')?.trim() || '';
-
-  let candidateOrigin = req.nextUrl.origin;
-  if (hostHeader) {
-    const protocol = forwardedProto || req.nextUrl.protocol.replace(':', '') || 'http';
-    candidateOrigin = `${protocol}://${hostHeader}`;
-  }
-
-  try {
-    const url = new URL(candidateOrigin);
-    if (url.hostname === '0.0.0.0') {
-      url.hostname = process.env.SOLOHOST_FALLBACK_HOST?.trim() || '127.0.0.1';
-    }
-    return url.origin;
-  } catch {
-    return 'http://127.0.0.1:3000';
-  }
-}
-
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const rawPurpose = typeof body?.purpose === 'string' ? body.purpose.trim().toUpperCase() : 'LOGIN';
+    const rawPurpose =
+      typeof body?.purpose === 'string'
+        ? body.purpose.trim().toUpperCase()
+        : 'LOGIN';
     const purpose = ALLOWED_PURPOSES.has(rawPurpose) ? rawPurpose : 'LOGIN';
-    const nodeId = typeof body?.nodeId === 'string' ? body.nodeId.trim() : null;
+    const nodeId =
+      typeof body?.nodeId === 'string' && body.nodeId.trim()
+        ? body.nodeId.trim()
+        : process.env.NODE_ID?.trim() || null;
 
     let escrowId: string | null = null;
     let escrowAction: string | null = null;
@@ -88,17 +63,24 @@ export async function POST(req: NextRequest) {
     let paymentMetadata: string | null = null;
 
     if (purpose === 'ESCROW_ACTION') {
-      const parsedEscrowId = typeof body?.escrowId === 'string' ? body.escrowId.trim() : '';
-      const parsedAction = typeof body?.action === 'string' ? body.action.trim().toUpperCase() : '';
+      const parsedEscrowId =
+        typeof body?.escrowId === 'string' ? body.escrowId.trim() : '';
+      const parsedAction =
+        typeof body?.action === 'string' ? body.action.trim().toUpperCase() : '';
       const parsedAmountStroops =
         body?.amountStroops !== undefined ? String(body.amountStroops).trim() : '';
 
-      if (!parsedEscrowId || !ALLOWED_ESCROW_ACTIONS.has(parsedAction) || !/^\d+$/.test(parsedAmountStroops)) {
+      if (
+        !parsedEscrowId ||
+        !ALLOWED_ESCROW_ACTIONS.has(parsedAction) ||
+        !/^\d+$/.test(parsedAmountStroops)
+      ) {
         return NextResponse.json(
           {
             success: false,
             error: 'INVALID_ESCROW_CHALLENGE_PARAMS',
-            message: 'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
+            message:
+              'escrowId, valid action (LOCK|RELEASE|REFUND|DISPUTE), and integer amountStroops are required.',
           },
           { status: 400 }
         );
@@ -107,9 +89,14 @@ export async function POST(req: NextRequest) {
       escrowId = parsedEscrowId;
       escrowAction = parsedAction;
       amountStroops = parsedAmountStroops;
-      nonce = typeof body?.nonce === 'string' && body.nonce.trim() ? body.nonce.trim() : crypto.randomUUID();
+      nonce =
+        typeof body?.nonce === 'string' && body.nonce.trim()
+          ? body.nonce.trim()
+          : crypto.randomUUID();
       counterpartyAddress =
-        typeof body?.counterpartyAddress === 'string' ? body.counterpartyAddress.trim() : null;
+        typeof body?.counterpartyAddress === 'string'
+          ? body.counterpartyAddress.trim()
+          : null;
     }
 
     if (purpose === 'PAYMENT') {
@@ -125,7 +112,8 @@ export async function POST(req: NextRequest) {
           {
             success: false,
             error: 'INVALID_PAYMENT_CHALLENGE_PARAMS',
-            message: 'Positive numeric amountPi and non-empty memo are required for PAYMENT challenges.',
+            message:
+              'Positive numeric amountPi and non-empty memo are required for PAYMENT challenges.',
           },
           { status: 400 }
         );
@@ -134,7 +122,10 @@ export async function POST(req: NextRequest) {
       paymentAmountPi = parsedAmount;
       paymentMemo = parsedMemo.slice(0, 120);
       paymentOrderId = parsedOrderId;
-      escrowId = typeof body?.escrowId === 'string' && body.escrowId.trim() ? body.escrowId.trim() : null;
+      escrowId =
+        typeof body?.escrowId === 'string' && body.escrowId.trim()
+          ? body.escrowId.trim()
+          : null;
       if (typeof body?.metadata === 'string') {
         paymentMetadata = body.metadata.trim() || null;
       } else if (body?.metadata && typeof body.metadata === 'object') {
@@ -168,8 +159,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const origin = resolveChallengeOrigin(req);
-    const scanUrl = `${origin}/scan?c=${encodeURIComponent(record.challengeId)}`;
+    const mode = parseSoloHostMode(process.env.SOLOHOST_MODE);
+    const wanProbe = await checkWanReachableCached(mode);
+    const originMeta = resolveChallengeOriginDetails(req, {
+      purpose: record.purpose,
+      mode,
+      wanReachable: wanProbe.reachable,
+    });
+    const scanUrl = `${originMeta.origin}/scan?c=${encodeURIComponent(record.challengeId)}`;
 
     return NextResponse.json(
       {
@@ -177,7 +174,18 @@ export async function POST(req: NextRequest) {
         challengeId: record.challengeId,
         shortCode: record.shortCode,
         purpose: record.purpose,
+        status: record.status,
+        nodeId: record.nodeId ?? null,
         expiresAt: record.expiresAt.toISOString(),
+        mode: originMeta.mode,
+        origin: originMeta.origin,
+        originKind: originMeta.originKind,
+        lanOrigin: originMeta.lanOrigin,
+        publicOrigin: originMeta.publicOrigin,
+        wanAvailable: originMeta.wanAvailable,
+        wanRequired: originMeta.wanRequired,
+        warningCode: originMeta.warningCode,
+        warningMessage: originMeta.warningMessage,
         qrPayload: scanUrl,
         payment:
           record.purpose === 'PAYMENT'
@@ -195,7 +203,11 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('[QR_CHALLENGE_CREATE_ERROR]', error);
     return NextResponse.json(
-      { success: false, error: 'CHALLENGE_CREATE_FAILED', details: error?.message },
+      {
+        success: false,
+        error: 'CHALLENGE_CREATE_FAILED',
+        details: error?.message,
+      },
       { status: 500 }
     );
   }
@@ -205,6 +217,9 @@ export async function GET(req: NextRequest) {
   try {
     const id = req.nextUrl.searchParams.get('id')?.trim() || '';
     const code = req.nextUrl.searchParams.get('code')?.trim().toUpperCase() || '';
+    const isPreview =
+      req.nextUrl.searchParams.get('preview') === '1' ||
+      req.nextUrl.searchParams.get('preview') === 'true';
 
     if (!id && !code) {
       return NextResponse.json(
@@ -225,46 +240,188 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (challenge.status === 'PENDING' && new Date(challenge.expiresAt).getTime() <= Date.now()) {
-      await db.qrAuthChallenge.update({
-        where: { id: challenge.id },
+    if (
+      challenge.status === 'PENDING' &&
+      new Date(challenge.expiresAt).getTime() <= Date.now()
+    ) {
+      await db.qrAuthChallenge.updateMany({
+        where: { id: challenge.id, status: 'PENDING' },
         data: { status: 'EXPIRED' },
       });
       return NextResponse.json(
-        { success: true, status: 'EXPIRED', challengeId: challenge.challengeId },
+        {
+          success: true,
+          status: 'EXPIRED',
+          challengeId: challenge.challengeId,
+          shortCode: challenge.shortCode,
+          purpose: challenge.purpose,
+        },
         { status: 200 }
       );
     }
 
-    if (challenge.purpose === 'LOGIN' && challenge.status === 'APPROVED' && challenge.verifiedUid) {
-      await db.qrAuthChallenge.update({
-        where: { id: challenge.id },
-        data: { status: 'CONSUMED', consumedAt: new Date() },
-      });
+    // Non-preview desktop polling atomically consumes APPROVED -> CONSUMED
+    if (!isPreview && challenge.status === 'APPROVED') {
+      if (challenge.purpose === 'LOGIN' && challenge.verifiedUid) {
+        // Re-verify authoritative PioneerNode standing in MongoDB before minting session
+        const standingRes = await getAuthoritativePioneerByUid(
+          challenge.verifiedUid,
+          challenge.verifiedUsername || undefined
+        );
 
-      const res = NextResponse.json(
-        {
-          success: true,
-          status: 'APPROVED',
-          challengeId: challenge.challengeId,
-          purpose: challenge.purpose,
-          pioneer: {
-            uid: challenge.verifiedUid,
-            username: challenge.verifiedUsername,
+        if (!standingRes.ok) {
+          if (standingRes.status === 403) {
+            await db.qrAuthChallenge
+              .updateMany({
+                where: { id: challenge.id, status: 'APPROVED' },
+                data: {
+                  status: 'REJECTED',
+                  errorMessage: standingRes.error,
+                },
+              })
+              .catch(() => null);
+
+            return NextResponse.json(
+              {
+                success: true,
+                status: 'REJECTED',
+                challengeId: challenge.challengeId,
+                shortCode: challenge.shortCode,
+                purpose: challenge.purpose,
+                errorMessage: standingRes.error,
+                pioneer: null,
+              },
+              { status: 200 }
+            );
+          }
+
+          return NextResponse.json(
+            {
+              success: false,
+              error: standingRes.error,
+            },
+            { status: standingRes.status }
+          );
+        }
+
+        const consumedAt = new Date();
+        const claim = await db.qrAuthChallenge.updateMany({
+          where: { id: challenge.id, status: 'APPROVED' },
+          data: { status: 'CONSUMED', consumedAt },
+        });
+
+        if (claim.count === 0) {
+          // Already consumed by another poll — never re-mint mesh_session
+          return NextResponse.json(
+            {
+              success: true,
+              status: 'CONSUMED',
+              alreadyConsumed: true,
+              challengeId: challenge.challengeId,
+              shortCode: challenge.shortCode,
+              purpose: challenge.purpose,
+              pioneer: null,
+            },
+            { status: 200 }
+          );
+        }
+
+        const res = NextResponse.json(
+          {
+            success: true,
+            status: 'CONSUMED',
+            consumed: true,
+            challengeId: challenge.challengeId,
+            shortCode: challenge.shortCode,
+            purpose: challenge.purpose,
+            nodeId: challenge.nodeId ?? null,
+            consumedAt: consumedAt.toISOString(),
+            pioneer: standingRes.standing,
           },
-        },
-        { status: 200 }
-      );
+          { status: 200 }
+        );
 
-      res.cookies.set('mesh_session', challenge.verifiedUid, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      });
+        setMeshSessionCookie(res, req, standingRes.standing.uid);
+        return res;
+      }
 
-      return res;
+      if (challenge.purpose === 'ESCROW_ACTION' && challenge.verifiedUid) {
+        const standingRes = await getAuthoritativePioneerByUid(
+          challenge.verifiedUid,
+          challenge.verifiedUsername || undefined
+        );
+
+        const consumedAt = new Date();
+        const claim = await db.qrAuthChallenge.updateMany({
+          where: { id: challenge.id, status: 'APPROVED' },
+          data: { status: 'CONSUMED', consumedAt },
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            status: 'CONSUMED',
+            consumed: claim.count === 1,
+            alreadyConsumed: claim.count === 0,
+            challengeId: challenge.challengeId,
+            shortCode: challenge.shortCode,
+            purpose: challenge.purpose,
+            nodeId: challenge.nodeId ?? null,
+            consumedAt: consumedAt.toISOString(),
+            escrow: {
+              escrowId: challenge.escrowId,
+              action: challenge.escrowAction,
+              amountStroops: challenge.amountStroops,
+              nonce: challenge.nonce,
+              txHash: challenge.txHash,
+            },
+            pioneer: standingRes.ok
+              ? standingRes.standing
+              : {
+                  uid: challenge.verifiedUid,
+                  username: challenge.verifiedUsername || challenge.verifiedUid,
+                },
+          },
+          { status: 200 }
+        );
+      }
+
+      if (challenge.purpose === 'PAYMENT') {
+        const consumedAt = new Date();
+        const claim = await db.qrAuthChallenge.updateMany({
+          where: { id: challenge.id, status: 'APPROVED' },
+          data: { status: 'CONSUMED', consumedAt },
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            status: 'CONSUMED',
+            consumed: claim.count === 1,
+            alreadyConsumed: claim.count === 0,
+            challengeId: challenge.challengeId,
+            shortCode: challenge.shortCode,
+            purpose: challenge.purpose,
+            consumedAt: consumedAt.toISOString(),
+            payment: {
+              amountPi: challenge.paymentAmountPi,
+              memo: challenge.paymentMemo,
+              orderId: challenge.paymentOrderId,
+              escrowId: challenge.escrowId,
+              metadata: parsePaymentMetadata(challenge.paymentMetadata),
+              paymentId: challenge.paymentId ?? null,
+              txid: challenge.txHash ?? null,
+            },
+            pioneer: challenge.verifiedUid
+              ? {
+                  uid: challenge.verifiedUid,
+                  username: challenge.verifiedUsername || challenge.verifiedUid,
+                }
+              : null,
+          },
+          { status: 200 }
+        );
+      }
     }
 
     return NextResponse.json(
@@ -274,8 +431,10 @@ export async function GET(req: NextRequest) {
         shortCode: challenge.shortCode,
         purpose: challenge.purpose,
         status: challenge.status,
+        nodeId: challenge.nodeId ?? null,
         errorMessage: challenge.errorMessage ?? null,
         expiresAt: challenge.expiresAt,
+        consumedAt: challenge.consumedAt ?? null,
         escrow:
           challenge.purpose === 'ESCROW_ACTION'
             ? {
@@ -299,7 +458,10 @@ export async function GET(req: NextRequest) {
               }
             : null,
         pioneer: challenge.verifiedUid
-          ? { uid: challenge.verifiedUid, username: challenge.verifiedUsername }
+          ? {
+              uid: challenge.verifiedUid,
+              username: challenge.verifiedUsername || challenge.verifiedUid,
+            }
           : null,
       },
       { status: 200 }
@@ -307,7 +469,11 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error('[QR_CHALLENGE_POLL_ERROR]', error);
     return NextResponse.json(
-      { success: false, error: 'CHALLENGE_POLL_FAILED', details: error?.message },
+      {
+        success: false,
+        error: 'CHALLENGE_POLL_FAILED',
+        details: error?.message,
+      },
       { status: 500 }
     );
   }

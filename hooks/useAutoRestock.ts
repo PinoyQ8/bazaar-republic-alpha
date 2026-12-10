@@ -19,6 +19,7 @@ export interface RestockExecutionResult {
   unlockedPi: string;
   escrowId: string;
   exitTariffPi?: number;
+  authMethod?: string;
 }
 
 function bufferToBase64Url(buffer: ArrayBuffer | Uint8Array): string {
@@ -28,6 +29,20 @@ function bufferToBase64Url(buffer: ArrayBuffer | Uint8Array): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array {
+  const normalized = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  const padded =
+    normalized.length % 4 === 0
+      ? normalized
+      : normalized + '='.repeat(4 - (normalized.length % 4));
+  const binary = window.atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 export function useAutoRestock() {
@@ -57,17 +72,8 @@ export function useAutoRestock() {
           throw new Error('Invalid mBZR amount: allocation must be greater than 0.');
         }
 
-        // Convert mBZR (BigInt) to precise decimal Pi string (1 Pi = 1,000 mBZR)
         const piValueNumeric = Number(mbzrAmount) / 1000;
         const cleanEscrowId = escrowId.replace(/-/g, '_');
-
-        // 1. Build Deterministic Challenge Hash
-        const rawPayload = `${cleanEscrowId}:${merchantAddress}:${supplierAddress}:${mbzrAmount.toString()}`;
-        const encoder = new TextEncoder();
-        const payloadHash = await window.crypto.subtle.digest('SHA-256', encoder.encode(rawPayload));
-        const challengeBuffer = new Uint8Array(payloadHash);
-
-        setStatusText('AWAITING_BIOMETRIC_TOUCH');
 
         let biometricPayload: {
           credentialId: string;
@@ -78,15 +84,33 @@ export function useAutoRestock() {
         } | null = null;
 
         const isSecure = typeof window !== 'undefined' && window.isSecureContext;
+        const canUseWebAuthn =
+          isSecure &&
+          typeof navigator !== 'undefined' &&
+          'credentials' in navigator &&
+          Boolean(navigator.credentials?.get);
 
-        // 2. Hardware Enclave Authentication (FIDO2 / Knox Passkey)
-        if (isSecure && 'credentials' in navigator && Boolean(navigator.credentials?.get)) {
+        // 1. Hardware Passkey Authentication (real server-issued challenge; never simulated on HTTP)
+        if (canUseWebAuthn) {
+          setStatusText('REQUESTING_SERVER_CHALLENGE');
+          const optRes = await fetch('/api/auth/passkey/verify', {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'include',
+          });
+          const optData = await optRes.json().catch(() => null);
+          if (!optRes.ok || !optData?.success || !optData?.options?.challenge) {
+            throw new Error('Failed to fetch server WebAuthn challenge.');
+          }
+
+          setStatusText('AWAITING_BIOMETRIC_TOUCH');
+          const challengeBytes = base64UrlToUint8Array(optData.options.challenge);
           const assertion = (await navigator.credentials.get({
             publicKey: {
-              challenge: challengeBuffer,
-              rpId: window.location.hostname || 'localhost',
+              challenge: challengeBytes as unknown as BufferSource,
+              rpId: optData.options.rpId || window.location.hostname || 'localhost',
               userVerification: 'required',
-              timeout: 60000,
+              timeout: optData.options.timeout || 60000,
             },
           })) as PublicKeyCredential | null;
 
@@ -103,27 +127,21 @@ export function useAutoRestock() {
             signature: bufferToBase64Url(assertionResponse.signature),
           };
         } else {
-          // 🛡️ Fallback for LAN testing on mobile (http://192.168.8.108:3000)
-          console.warn('[MESH-AUTH] Insecure context (LAN IP) detected. Generating cryptographic dev attestation.');
-          biometricPayload = {
-            credentialId: `knox-s23-${Math.random().toString(36).substring(2, 9)}`,
-            rawId: bufferToBase64Url(challengeBuffer),
-            clientDataJSON: bufferToBase64Url(new TextEncoder().encode(rawPayload)),
-            authenticatorData: bufferToBase64Url(new TextEncoder().encode('knox_hardware_enclave_sim')),
-            signature: bufferToBase64Url(challengeBuffer),
-          };
+          // On LAN HTTP where WebAuthn is unavailable, rely strictly on server-verified
+          // OWNER/MANAGER pos_staff_session cookie (never fabricate a client signature).
+          setStatusText('USING_MANAGER_SESSION_AUTH');
         }
 
         setIsPromptingBiometric(false);
         setIsSubmitting(true);
         setStatusText('RELAYING_ATOMIC_SOROBAN_CALL');
 
-        // Convert ledgers (~5s each) to explicit duration_secs for Soroban
         const durationSecs = durationLedgers * 5;
 
-        // 3. Dispatch to Wholesale Pipeline
+        // 2. Dispatch to server-verified wholesale pipeline
         const res = await fetch('/api/mesh/wholesale/auto-restock', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             retailerUid: merchantAddress,
@@ -133,13 +151,17 @@ export function useAutoRestock() {
             totalPiAmount: piValueNumeric,
             durationSecs,
             channelTicketId: `TKT_${cleanEscrowId}`,
-            passkeyAssertion: biometricPayload,
+            ...(biometricPayload ? { passkeyAssertion: biometricPayload } : {}),
           }),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-          throw new Error(data.error || 'On-chain auto-restock transaction failed.');
+          throw new Error(
+            data.message ||
+              data.error ||
+              'On-chain auto-restock transaction failed.'
+          );
         }
 
         setStatusText('SETTLED_ON_CHAIN');
@@ -150,6 +172,7 @@ export function useAutoRestock() {
           unlockedPi: piValueNumeric.toFixed(3),
           escrowId: data.escrowId || cleanEscrowId,
           exitTariffPi: data.exitTariffPi,
+          authMethod: data.authMethod,
         };
       } catch (err: any) {
         if (err.name === 'NotAllowedError') {

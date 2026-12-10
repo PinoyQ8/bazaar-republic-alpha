@@ -61,16 +61,15 @@ export default function BiometricUnlockGate({
   const autoAttemptedRef = useRef(false);
 
   const verifyStoredPasskeyWithServer = useCallback(
-    async (credentialId: string, cachedUid?: string) => {
+    async (credentialId: string) => {
       const res = await fetch("/api/auth/passkey/verify", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          ...(cachedUid ? { "x-pioneer-uid": cachedUid } : {}),
         },
         body: JSON.stringify({
           credentialId,
-          pioneerUid: cachedUid || undefined,
         }),
       });
 
@@ -258,10 +257,7 @@ export default function BiometricUnlockGate({
       window.localStorage.setItem("mesh_passkey_id", activeCredentialId);
 
       setStatusMessage("Verifying passkey & node standing...");
-      const verified = await verifyStoredPasskeyWithServer(
-        activeCredentialId,
-        cachedUid || undefined
-      );
+      const verified = await verifyStoredPasskeyWithServer(activeCredentialId);
 
       if (!verified) {
         setRequiresSignIn(true);

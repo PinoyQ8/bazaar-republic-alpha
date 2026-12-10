@@ -1,57 +1,45 @@
-﻿import { NextRequest, NextResponse } from "next/server";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import prisma from "@/lib/prisma";
+﻿// Location: app/api/vault/sweep-pending/route.ts
+import { NextRequest, NextResponse } from "next/server";
 import {
-  bazaarVaultService,
-  SAC_TOKEN_CONTRACT,
-  BAZAAR_VAULT_CONTRACT_ID,
-} from "@/services/bazaarVaultService";
-import {
-  tryNormalizeEscrowSymbol,
-  resolveServerSignerSecret,
-} from "@/lib/soroban-config";
+  authorizePosAdmin,
+  verifySyncWorkerSecret,
+} from "@/lib/pos/staff-auth";
 
 export const dynamic = "force-dynamic";
 
-async function resolvePartyWallet(db: any, candidate: unknown): Promise<string | null> {
-  const val = typeof candidate === "string" ? candidate.trim() : "";
-  if (!val) return null;
-  if (val.startsWith("G") && val.length === 56 && StrKey.isValidEd25519PublicKey(val)) {
-    return val;
-  }
-  if (db?.pioneerNode) {
-    const node = await db.pioneerNode
-      .findFirst({
-        where: { OR: [{ uid: val }, { username: val }] },
-        select: { walletAddress: true },
-      })
-      .catch(() => null);
-    const wallet = String(node?.walletAddress || "").trim();
-    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
-  }
-  if (db?.serviceProvider && /^[0-9a-fA-F]{24}$/.test(val)) {
-    const prov = await db.serviceProvider
-      .findUnique({ where: { id: val }, select: { providerUid: true } })
-      .catch(() => null);
-    const pUid = String(prov?.providerUid || "").trim();
-    if (pUid) {
-      if (StrKey.isValidEd25519PublicKey(pUid)) return pUid;
-      if (db?.pioneerNode) {
-        const pNode = await db.pioneerNode
-          .findFirst({
-            where: { OR: [{ uid: pUid }, { username: pUid }] },
-            select: { walletAddress: true },
-          })
-          .catch(() => null);
-        const wallet = String(pNode?.walletAddress || "").trim();
-        if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+export async function POST(req: NextRequest) {
+  let isWorker = false;
+
+  // 1. Authorization guard runs first inside an isolated try/catch before any DB, worker, or body parsing.
+  try {
+    isWorker = verifySyncWorkerSecret(req);
+    if (!isWorker) {
+      const admin = await authorizePosAdmin(req);
+      if (!admin.ok) {
+        if (admin.status === 403) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: admin.error || "FORBIDDEN",
+            },
+            { status: 403 }
+          );
+        }
+        return NextResponse.json(
+          { ok: false, error: "UNAUTHORIZED" },
+          { status: 401 }
+        );
       }
     }
+  } catch (authError) {
+    console.warn("[VAULT-SWEEP-AUTH-WARN]", authError);
+    return NextResponse.json(
+      { ok: false, error: "UNAUTHORIZED" },
+      { status: 401 }
+    );
   }
-  return null;
-}
 
-export async function POST(req: NextRequest) {
+  // 2. Parse optional JSON body and execute sweep only after authorization succeeds.
   try {
     const body = await req.json().catch(() => ({}));
     const targetEscrowId =
@@ -59,221 +47,33 @@ export async function POST(req: NextRequest) {
         ? body.escrowId.trim().replace(/-/g, "_")
         : null;
     const limit = Math.min(Math.max(Number(body?.limit) || 10, 1), 25);
+    const rawScope = String(body?.scope || "all")
+      .trim()
+      .toLowerCase();
+    const scope =
+      rawScope === "escrows" || rawScope === "pos_batches" ? rawScope : "all";
 
-    const secretKey = resolveServerSignerSecret();
-    if (!secretKey || !StrKey.isValidEd25519SecretSeed(secretKey)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "CONFIGURATION_ERROR: Missing relayer secret key.",
-        },
-        { status: 500 }
-      );
-    }
+    const [{ runFullReconnectSweep }, { ensureReconnectWorkerStarted }] =
+      await Promise.all([
+        import("@/lib/pos/reconnect-sync"),
+        import("@/lib/pos/reconnect-worker"),
+      ]);
 
-    const relayerKeypair = Keypair.fromSecret(secretKey.trim());
-    const relayerPublicKey = relayerKeypair.publicKey();
-    const db = prisma as any;
+    ensureReconnectWorkerStarted();
 
-    if (!db?.$runCommandRaw) {
-      return NextResponse.json(
-        { success: false, error: "Database raw command interface unavailable." },
-        { status: 500 }
-      );
-    }
-
-    const matchFilter: Record<string, any> = { status: "PENDING_ONCHAIN" };
-    if (targetEscrowId) {
-      matchFilter.escrowId = targetEscrowId;
-    }
-
-    const rawRes: any = await db.$runCommandRaw({
-      aggregate: "EscrowLock",
-      pipeline: [
-        { $match: matchFilter },
-        { $sort: { createdAt: 1 } },
-        { $limit: limit },
-      ],
-      cursor: {},
+    const report = await runFullReconnectSweep({
+      scope,
+      escrowId: targetEscrowId,
+      limit,
+      source: isWorker ? "SYNC_WORKER" : "ADMIN_MANUAL",
     });
 
-    const pendingDocs: any[] = rawRes?.cursor?.firstBatch || [];
-    if (pendingDocs.length === 0) {
-      return NextResponse.json(
-        {
-          success: true,
-          sweptCount: 0,
-          message: "No PENDING_ONCHAIN escrows awaiting settlement.",
-          results: [],
-        },
-        { status: 200 }
-      );
-    }
-
-    const results: Array<Record<string, any>> = [];
-
-    for (const doc of pendingDocs) {
-      const escrowId = tryNormalizeEscrowSymbol(String(doc.escrowId || ""));
-      if (!escrowId) {
-        results.push({
-          escrowId: String(doc.escrowId || ""),
-          status: "SKIPPED",
-          reason: "Invalid Soroban Symbol escrowId",
-        });
-        continue;
-      }
-
-      try {
-        // Skip if already present on-chain
-        const existingOnChain = await bazaarVaultService
-          .getVault(escrowId)
-          .catch(() => null);
-
-        if (existingOnChain) {
-          const onChainStatus =
-            String(existingOnChain.status || "LOCKED").toUpperCase();
-          await db.$runCommandRaw({
-            update: "EscrowLock",
-            updates: [
-              {
-                q: { escrowId },
-                u: {
-                  $set: {
-                    status: onChainStatus,
-                    contractId: BAZAAR_VAULT_CONTRACT_ID,
-                    updatedAt: new Date(),
-                  },
-                },
-              },
-            ],
-          });
-          results.push({
-            escrowId,
-            status: onChainStatus,
-            source: "ALREADY_ON_CHAIN",
-          });
-          continue;
-        }
-
-        const amountPi = Number(doc.amountPi ?? doc.amount ?? 0);
-        const amountStroops = BigInt(Math.round(amountPi * 10_000_000));
-        if (amountStroops <= 0n) {
-          results.push({
-            escrowId,
-            status: "SKIPPED",
-            reason: "Zero or negative collateral amount",
-          });
-          continue;
-        }
-
-        const expRaw = doc.timelockExpiresAt?.$date || doc.timelockExpiresAt;
-        const remainingSecs = expRaw
-          ? Math.floor((new Date(expRaw).getTime() - Date.now()) / 1000)
-          : 172800;
-
-        if (remainingSecs <= 60) {
-          await db.$runCommandRaw({
-            update: "EscrowLock",
-            updates: [
-              {
-                q: { escrowId },
-                u: {
-                  $set: {
-                    status: "EXPIRED",
-                    updatedAt: new Date(),
-                  },
-                },
-              },
-            ],
-          });
-          results.push({
-            escrowId,
-            status: "EXPIRED",
-            reason: "Timelock window elapsed while offline; marked EXPIRED in DB",
-          });
-          continue;
-        }
-
-        const consumerAddress = await resolvePartyWallet(db, doc.consumerUid);
-        const providerAddress = await resolvePartyWallet(
-          db,
-          doc.providerId?.$oid || doc.providerId
-        );
-
-        if (!consumerAddress || !providerAddress || consumerAddress === providerAddress) {
-          results.push({
-            escrowId,
-            status: "SKIPPED",
-            reason:
-              "Unresolved or non-distinct consumer/provider Stellar G-addresses (refusing to substitute relayer wallet).",
-          });
-          continue;
-        }
-
-        const txResponse = await bazaarVaultService.lockFunds(
-          {
-            escrowId,
-            tokenContract: SAC_TOKEN_CONTRACT,
-            consumerAddress,
-            providerAddress,
-            amount: amountStroops,
-            durationSecs: BigInt(remainingSecs),
-          },
-          relayerKeypair,
-          relayerPublicKey
-        );
-
-        const txHash =
-          (txResponse as any)?.hash ||
-          (txResponse as any)?.txHash ||
-          "CONFIRMED_ON_CHAIN";
-
-        await db.$runCommandRaw({
-          update: "EscrowLock",
-          updates: [
-            {
-              q: { escrowId },
-              u: {
-                $set: {
-                  status: "LOCKED",
-                  sorobanTxHash: txHash,
-                  contractId: BAZAAR_VAULT_CONTRACT_ID,
-                  updatedAt: new Date(),
-                },
-              },
-            },
-          ],
-        });
-
-        results.push({
-          escrowId,
-          status: "LOCKED",
-          amountPi,
-          txHash,
-        });
-      } catch (itemErr: any) {
-        results.push({
-          escrowId,
-          status: "RETRY_QUEUED",
-          error: itemErr?.message || "Transient RPC failure",
-        });
-      }
-    }
-
-    const lockedCount = results.filter((r) => r.status === "LOCKED").length;
-    return NextResponse.json(
-      {
-        success: true,
-        sweptCount: lockedCount,
-        totalInspected: pendingDocs.length,
-        results,
-      },
-      { status: 200 }
-    );
+    return NextResponse.json({ ok: true, ...report }, { status: 200 });
   } catch (error: any) {
     console.error("[VAULT-SWEEP-ERROR]", error);
     return NextResponse.json(
       {
+        ok: false,
         success: false,
         error: error?.message || "Failed to execute PENDING_ONCHAIN sweep.",
       },
@@ -281,4 +81,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

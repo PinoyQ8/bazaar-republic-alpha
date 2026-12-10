@@ -19,6 +19,7 @@ export function isFrozenSignInError(value: unknown): boolean {
   const upper = text.toUpperCase();
   return (
     upper.includes("NODE_SANCTIONED_FROZEN") ||
+    upper.includes("NODE_FROZEN") ||
     upper.includes("ACCOUNT_FROZEN") ||
     upper.includes("VAULT_STASIS")
   );

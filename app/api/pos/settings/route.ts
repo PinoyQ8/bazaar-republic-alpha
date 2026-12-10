@@ -1,0 +1,139 @@
+// Location: app/api/pos/settings/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { authorizePosAdmin, requireStaffSession } from "@/lib/pos/staff-auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const auth = await requireStaffSession(req);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { success: false, error: auth.error },
+      { status: auth.status }
+    );
+  }
+
+  try {
+    const db = prisma as any;
+    const existing = await db.storeConfig.findUnique({
+      where: { storeSlug: "default" },
+    });
+
+    const config = existing || {
+      storeName: process.env.STORE_NAME?.trim() || "My Bazaar Store",
+      storeSlug: "default",
+      fiatCurrency: (process.env.STORE_CURRENCY || "PI").trim().toUpperCase(),
+      taxRateBps: Math.max(
+        0,
+        Math.min(Number.parseInt(process.env.POS_TAX_BPS || "0", 10) || 0, 5000)
+      ),
+      piFiatRate: 1.0,
+      defaultSaleMode: "INSTANT_POS",
+      allowOfflineCash: process.env.POS_ALLOW_OFFLINE_CASH !== "false",
+      allowOfflineTab: false,
+      receiptHeader: null,
+      receiptFooter: "Thank you for supporting local SoloHost commerce!",
+    };
+
+    return NextResponse.json(
+      { success: true, persisted: Boolean(existing), config },
+      { status: 200 }
+    );
+  } catch (error: unknown) {
+    console.error("[POS_SETTINGS_GET_ERROR]:", error);
+    return NextResponse.json(
+      { success: false, error: "SETTINGS_FETCH_FAILED" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const admin = await authorizePosAdmin(req);
+  if (!admin.ok) {
+    return NextResponse.json(
+      { success: false, error: admin.error },
+      { status: admin.status }
+    );
+  }
+
+  try {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { success: false, error: "INVALID_JSON_PAYLOAD" },
+        { status: 400 }
+      );
+    }
+
+    const storeName =
+      typeof body.storeName === "string" && body.storeName.trim()
+        ? body.storeName.trim().slice(0, 80)
+        : process.env.STORE_NAME?.trim() || "My Bazaar Store";
+    const fiatCurrency =
+      typeof body.fiatCurrency === "string" && body.fiatCurrency.trim()
+        ? body.fiatCurrency.trim().toUpperCase().slice(0, 8)
+        : "PI";
+    const taxRateBpsRaw = Number.parseInt(String(body.taxRateBps ?? 0), 10);
+    const taxRateBps = Number.isFinite(taxRateBpsRaw)
+      ? Math.max(0, Math.min(taxRateBpsRaw, 5000))
+      : 0;
+    const piFiatRateRaw = Number(body.piFiatRate ?? 1.0);
+    const piFiatRate =
+      Number.isFinite(piFiatRateRaw) && piFiatRateRaw > 0 ? piFiatRateRaw : 1.0;
+    const defaultSaleMode =
+      body.defaultSaleMode === "ESCROW_48H" ? "ESCROW_48H" : "INSTANT_POS";
+    const allowOfflineCash =
+      typeof body.allowOfflineCash === "boolean" ? body.allowOfflineCash : true;
+    const allowOfflineTab =
+      typeof body.allowOfflineTab === "boolean" ? body.allowOfflineTab : false;
+    const receiptHeader =
+      typeof body.receiptHeader === "string" && body.receiptHeader.trim()
+        ? body.receiptHeader.trim().slice(0, 240)
+        : null;
+    const receiptFooter =
+      typeof body.receiptFooter === "string" && body.receiptFooter.trim()
+        ? body.receiptFooter.trim().slice(0, 240)
+        : null;
+
+    const db = prisma as any;
+    const updated = await db.storeConfig.upsert({
+      where: { storeSlug: "default" },
+      update: {
+        storeName,
+        fiatCurrency,
+        taxRateBps,
+        piFiatRate,
+        defaultSaleMode,
+        allowOfflineCash,
+        allowOfflineTab,
+        receiptHeader,
+        receiptFooter,
+      },
+      create: {
+        storeSlug: "default",
+        storeName,
+        fiatCurrency,
+        taxRateBps,
+        piFiatRate,
+        defaultSaleMode,
+        allowOfflineCash,
+        allowOfflineTab,
+        receiptHeader,
+        receiptFooter,
+      },
+    });
+
+    return NextResponse.json(
+      { success: true, config: updated },
+      { status: 200 }
+    );
+  } catch (error: unknown) {
+    console.error("[POS_SETTINGS_PATCH_ERROR]:", error);
+    return NextResponse.json(
+      { success: false, error: "SETTINGS_UPDATE_FAILED" },
+      { status: 500 }
+    );
+  }
+}
