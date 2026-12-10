@@ -1,8 +1,16 @@
+// Location: app/api/auth/challenge/confirm/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { POST as executeEscrowRelease } from "@/app/api/escrow/release/route";
 import { POST as executeEscrowRefund } from "@/app/api/escrow/refund/route";
 import { POST as executeEscrowDispute } from "@/app/api/escrow/dispute/route";
+import {
+  extractBearerAccessToken,
+  verifyPiBearerIdentity,
+  syncAndEnforcePioneerStanding,
+} from "@/lib/solohost-auth";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { commitPosOrderPaidTx, isValidObjectId } from "@/lib/pos/order-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -12,14 +20,15 @@ interface ConfirmChallengeBody {
   accessToken?: string;
   paymentId?: string;
   txid?: string;
+  [key: string]: unknown;
 }
 
-interface PiMePayload {
-  uid?: unknown;
-  username?: unknown;
-}
+// Prevents concurrent confirm calls on the same single-use challenge from double-executing escrow mutations
+const inFlightChallengeIds = new Set<string>();
 
 export async function POST(req: NextRequest) {
+  let lockedChallengeId: string | null = null;
+
   try {
     let body: ConfirmChallengeBody;
     try {
@@ -37,12 +46,10 @@ export async function POST(req: NextRequest) {
       typeof body?.shortCode === "string"
         ? body.shortCode.trim().toUpperCase()
         : "";
-    const accessToken =
-      typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
+    const accessToken = extractBearerAccessToken(req, body);
     const paymentId =
       typeof body?.paymentId === "string" ? body.paymentId.trim() : "";
-    const txid =
-      typeof body?.txid === "string" ? body.txid.trim() : "";
+    const txid = typeof body?.txid === "string" ? body.txid.trim() : "";
 
     if (!challengeId && !shortCode) {
       return NextResponse.json(
@@ -76,10 +83,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (challenge.expiresAt && new Date(challenge.expiresAt).getTime() <= Date.now()) {
+    if (
+      challenge.expiresAt &&
+      new Date(challenge.expiresAt).getTime() <= Date.now()
+    ) {
       await db.qrAuthChallenge
-        .update({
-          where: { id: challenge.id },
+        .updateMany({
+          where: { id: challenge.id, status: "PENDING" },
           data: { status: "EXPIRED" },
         })
         .catch(() => null);
@@ -100,6 +110,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (inFlightChallengeIds.has(challenge.challengeId)) {
+      return NextResponse.json(
+        { success: false, error: "CHALLENGE_CONFIRM_IN_PROGRESS" },
+        { status: 409 }
+      );
+    }
+    inFlightChallengeIds.add(challenge.challengeId);
+    lockedChallengeId = challenge.challengeId;
+
     const now = new Date();
 
     // 2A. PAYMENT challenge confirmation (verified via Pi Platform /v2/payments/{paymentId})
@@ -111,7 +130,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const apiKey = process.env.PI_API_KEY?.trim();
+      const meshEnv = getMeshServerEnv({
+        hostOrOrigin: req.headers.get("x-forwarded-host") || req.headers.get("host"),
+        requireApiKey: false,
+      });
+      const apiKey = (meshEnv.piApiKey || process.env.PI_API_KEY || "").trim();
       if (!apiKey) {
         return NextResponse.json(
           { success: false, error: "SERVER_PI_API_KEY_MISSING" },
@@ -121,12 +144,15 @@ export async function POST(req: NextRequest) {
 
       let piPayRes: Response;
       try {
-        piPayRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
-          method: "GET",
-          headers: { Authorization: `Key ${apiKey}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(8000),
-        });
+        piPayRes = await fetch(
+          `https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`,
+          {
+            method: "GET",
+            headers: { Authorization: `Key ${apiKey}` },
+            cache: "no-store",
+            signal: AbortSignal.timeout(8000),
+          }
+        );
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error("[CHALLENGE_CONFIRM_PAYMENT_UNREACHABLE]:", msg);
@@ -149,15 +175,21 @@ export async function POST(req: NextRequest) {
 
       if (!isCompleted || (chainTxid && chainTxid !== txid)) {
         return NextResponse.json(
-          { success: false, error: "PI_PAYMENT_NOT_COMPLETED_OR_TXID_MISMATCH" },
+          {
+            success: false,
+            error: "PI_PAYMENT_NOT_COMPLETED_OR_TXID_MISMATCH",
+          },
           { status: 409 }
         );
       }
 
-      const payerUid = typeof piPayment?.user_uid === "string" ? piPayment.user_uid.trim() : null;
+      const payerUid =
+        typeof piPayment?.user_uid === "string"
+          ? piPayment.user_uid.trim()
+          : null;
 
-      const updatedPayment = await db.qrAuthChallenge.update({
-        where: { id: challenge.id },
+      const updatedCount = await db.qrAuthChallenge.updateMany({
+        where: { id: challenge.id, status: "PENDING" },
         data: {
           status: "APPROVED",
           paymentId,
@@ -167,28 +199,79 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      if (updatedCount.count === 0) {
+        return NextResponse.json(
+          { success: false, error: "CHALLENGE_ALREADY_PROCESSED" },
+          { status: 409 }
+        );
+      }
+
+      // If this PAYMENT challenge belongs to a POS order, atomically settle the PosOrder & commit inventory
+      let posOrderResult: { orderId: string; orderNumber: string; paymentStatus: string } | null =
+        null;
+      try {
+        let metaPosOrderId: string | null = null;
+        if (typeof challenge.paymentMetadata === "string" && challenge.paymentMetadata.trim()) {
+          const parsedMeta = JSON.parse(challenge.paymentMetadata) as Record<string, unknown>;
+          if (typeof parsedMeta?.posOrderId === "string" && isValidObjectId(parsedMeta.posOrderId)) {
+            metaPosOrderId = parsedMeta.posOrderId.trim();
+          }
+        }
+
+        const linkedPosOrder =
+          (metaPosOrderId
+            ? await db.posOrder.findUnique({ where: { id: metaPosOrderId } })
+            : null) ||
+          (await db.posOrder.findFirst({
+            where: { qrChallengeId: challenge.challengeId },
+          }));
+
+        if (linkedPosOrder) {
+          const settled = await db.$transaction(async (tx: any) =>
+            commitPosOrderPaidTx(tx, {
+              orderId: linkedPosOrder.id,
+              tenderType: "PI_QR",
+              piPaymentId: paymentId,
+              piTxid: txid,
+              customerUid: payerUid,
+              onChainStatus: "ANCHORED",
+            })
+          );
+          if (settled?.order) {
+            posOrderResult = {
+              orderId: settled.order.id,
+              orderNumber: settled.order.orderNumber,
+              paymentStatus: settled.order.paymentStatus,
+            };
+          }
+        }
+      } catch (posErr: unknown) {
+        console.error("[CHALLENGE_CONFIRM_POS_ORDER_SYNC_ERROR]:", posErr);
+      }
+
       return NextResponse.json(
         {
           success: true,
           purpose: "PAYMENT",
-          challengeId: updatedPayment.challengeId,
-          shortCode: updatedPayment.shortCode,
-          status: updatedPayment.status,
+          challengeId: challenge.challengeId,
+          shortCode: challenge.shortCode,
+          status: "APPROVED",
           pioneer: payerUid ? { uid: payerUid } : null,
           payment: {
-            orderId: updatedPayment.paymentOrderId ?? null,
-            escrowId: updatedPayment.escrowId ?? null,
-            amountPi: updatedPayment.paymentAmountPi ?? null,
-            memo: updatedPayment.paymentMemo ?? null,
+            orderId: challenge.paymentOrderId ?? null,
+            escrowId: challenge.escrowId ?? null,
+            amountPi: challenge.paymentAmountPi ?? null,
+            memo: challenge.paymentMemo ?? null,
             paymentId,
             txid,
           },
+          ...(posOrderResult ? { posOrder: posOrderResult } : {}),
         },
         { status: 200 }
       );
     }
 
-    // 2B. LOGIN & ESCROW_ACTION require bearer accessToken verified against /v2/me
+    // 2B. LOGIN & ESCROW_ACTION: Never trust client uid/username; always verify bearer accessToken against /v2/me
     if (!accessToken) {
       return NextResponse.json(
         { success: false, error: "MISSING_ACCESS_TOKEN" },
@@ -196,121 +279,76 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    let piRes: Response;
-    try {
-      piRes = await fetch("https://api.minepi.com/v2/me", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-        cache: "no-store",
-        signal: controller.signal,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("[CHALLENGE_CONFIRM_PI_UNREACHABLE]:", msg);
+    const piVerification = await verifyPiBearerIdentity(accessToken);
+    if (!piVerification.ok) {
+      if (piVerification.status === 401) {
+        console.warn(
+          "[CHALLENGE_CONFIRM_PI_REJECTED]:",
+          piVerification.status,
+          piVerification.details || ""
+        );
+      } else {
+        console.error(
+          "[CHALLENGE_CONFIRM_PI_ERROR]:",
+          piVerification.error,
+          piVerification.details || ""
+        );
+      }
       return NextResponse.json(
-        { success: false, error: "PI_PLATFORM_UNREACHABLE" },
-        { status: 503 }
-      );
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!piRes.ok) {
-      const details = await piRes.text().catch(() => "");
-      console.warn("[CHALLENGE_CONFIRM_PI_REJECTED]:", piRes.status, details);
-      return NextResponse.json(
-        { success: false, error: "PI_TOKEN_VERIFICATION_FAILED" },
-        { status: 401 }
+        { success: false, error: piVerification.error },
+        { status: piVerification.status }
       );
     }
 
-    const piUser = (await piRes.json().catch(() => null)) as PiMePayload | null;
-    const verifiedUid =
-      typeof piUser?.uid === "string" ? piUser.uid.trim() : "";
-    const verifiedUsername =
-      typeof piUser?.username === "string" ? piUser.username.trim() : "";
+    const { uid: verifiedUid, username: verifiedUsername } =
+      piVerification.identity;
 
-    if (!verifiedUid) {
-      return NextResponse.json(
-        { success: false, error: "PI_USER_UID_MISSING" },
-        { status: 400 }
-      );
-    }
-
-    // 3. Enforce freeze & quarantine checks without overwriting status back to ACTIVE
-    const resolvedUsername = verifiedUsername || verifiedUid;
-    const existingNode = await db.pioneerNode.findUnique({
-      where: { uid: verifiedUid },
+    // 3. Enforce PioneerNode standing (isFrozen, quarantine/suspension, tier, FOUNDER_PI_UID) in MongoDB
+    const standingRes = await syncAndEnforcePioneerStanding({
+      verifiedUid,
+      verifiedUsername,
     });
 
-    if (existingNode) {
-      if (existingNode.isFrozen || existingNode.status === "FROZEN") {
+    if (!standingRes.ok) {
+      if (standingRes.status === 403) {
         await db.qrAuthChallenge
-          .update({
-            where: { id: challenge.id },
+          .updateMany({
+            where: { id: challenge.id, status: "PENDING" },
             data: {
               status: "REJECTED",
-              errorMessage: "NODE_SANCTIONED_FROZEN",
+              verifiedUid,
+              verifiedUsername,
+              errorMessage: standingRes.error,
             },
           })
           .catch(() => null);
-        return NextResponse.json(
-          { success: false, error: "NODE_SANCTIONED_FROZEN" },
-          { status: 403 }
-        );
       }
 
-      if (
-        existingNode.status === "QUARANTINED" ||
-        existingNode.quarantineStatus === "QUARANTINED" ||
-        existingNode.isUnderRemoteRescue
-      ) {
-        return NextResponse.json(
-          { success: false, error: "NODE_QUARANTINED" },
-          { status: 403 }
-        );
-      }
-
-      await db.pioneerNode.update({
-        where: { uid: verifiedUid },
-        data: {
-          username: resolvedUsername,
-          lastActivityTimestamp: now,
-          lastHeartbeat: now,
-        },
-      });
-    } else {
-      await db.pioneerNode.create({
-        data: {
-          uid: verifiedUid,
-          username: resolvedUsername,
-          nodeId: `Node-${verifiedUid}`,
-          tier: "CITIZEN",
-          status: "ACTIVE",
-          uptimeShield: 92.0,
-          lastActivityTimestamp: now,
-          lastHeartbeat: now,
-        },
-      });
+      return NextResponse.json(
+        { success: false, error: standingRes.error },
+        { status: standingRes.status }
+      );
     }
 
-    // 4. For ESCROW_ACTION, actually execute the canonical escrow mutation before marking APPROVED
+    const authoritativeStanding = standingRes.standing;
+
+    // 4. For ESCROW_ACTION, execute the canonical escrow mutation before transitioning PENDING -> APPROVED
     let escrowTxHash: string | null = null;
     if (challenge.purpose === "ESCROW_ACTION") {
       const action = String(challenge.escrowAction || "").trim().toUpperCase();
       const targetEscrowId = String(challenge.escrowId || "").trim();
 
-      if (!targetEscrowId || !["RELEASE", "REFUND", "DISPUTE"].includes(action)) {
+      if (
+        !targetEscrowId ||
+        !["RELEASE", "REFUND", "DISPUTE"].includes(action)
+      ) {
         await db.qrAuthChallenge
-          .update({
-            where: { id: challenge.id },
+          .updateMany({
+            where: { id: challenge.id, status: "PENDING" },
             data: {
               status: "REJECTED",
+              verifiedUid: authoritativeStanding.uid,
+              verifiedUsername: authoritativeStanding.username,
               errorMessage: "UNSUPPORTED_ESCROW_ACTION",
             },
           })
@@ -333,11 +371,10 @@ export async function POST(req: NextRequest) {
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${accessToken}`,
-          "x-pioneer-uid": verifiedUid,
         },
         body: JSON.stringify({
           escrowId: targetEscrowId,
-          initiatorUid: verifiedUid,
+          initiatorUid: authoritativeStanding.uid,
           reason: `Approved via SoloHost QR handoff (${action})`,
         }),
       });
@@ -358,12 +395,12 @@ export async function POST(req: NextRequest) {
       if (!execRes.ok || execData?.success === false) {
         const errMsg = execData?.error || `ESCROW_${action}_FAILED`;
         await db.qrAuthChallenge
-          .update({
-            where: { id: challenge.id },
+          .updateMany({
+            where: { id: challenge.id, status: "PENDING" },
             data: {
               status: "REJECTED",
-              verifiedUid,
-              verifiedUsername: resolvedUsername,
+              verifiedUid: authoritativeStanding.uid,
+              verifiedUsername: authoritativeStanding.username,
               errorMessage: errMsg,
             },
           })
@@ -381,32 +418,36 @@ export async function POST(req: NextRequest) {
           : null;
     }
 
-    // 5. Approve challenge
-    const updated = await db.qrAuthChallenge.update({
-      where: { id: challenge.id },
+    // 5. Atomically transition PENDING -> APPROVED
+    const approveClaim = await db.qrAuthChallenge.updateMany({
+      where: { id: challenge.id, status: "PENDING" },
       data: {
         status: "APPROVED",
-        verifiedUid,
-        verifiedUsername: resolvedUsername,
+        verifiedUid: authoritativeStanding.uid,
+        verifiedUsername: authoritativeStanding.username,
         ...(escrowTxHash ? { txHash: escrowTxHash } : {}),
         approvedAt: now,
       },
     });
 
+    if (approveClaim.count === 0) {
+      return NextResponse.json(
+        { success: false, error: "CHALLENGE_ALREADY_PROCESSED" },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
-        purpose: updated.purpose,
-        challengeId: updated.challengeId,
-        shortCode: updated.shortCode,
-        status: updated.status,
-        escrowId: updated.escrowId ?? null,
-        action: updated.escrowAction ?? null,
-        txHash: updated.txHash ?? escrowTxHash,
-        pioneer: {
-          uid: verifiedUid,
-          username: resolvedUsername,
-        },
+        purpose: challenge.purpose,
+        challengeId: challenge.challengeId,
+        shortCode: challenge.shortCode,
+        status: "APPROVED",
+        escrowId: challenge.escrowId ?? null,
+        action: challenge.escrowAction ?? null,
+        txHash: escrowTxHash ?? challenge.txHash ?? null,
+        pioneer: authoritativeStanding,
       },
       { status: 200 }
     );
@@ -420,5 +461,9 @@ export async function POST(req: NextRequest) {
       },
       { status: 500 }
     );
+  } finally {
+    if (lockedChallengeId) {
+      inFlightChallengeIds.delete(lockedChallengeId);
+    }
   }
 }

@@ -1,5 +1,13 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  authorizePosAdmin,
+  verifySyncWorkerSecret,
+} from "@/lib/pos/staff-auth";
+import {
+  getAuthoritativePioneerByUid,
+  readMeshSessionCookie,
+} from "@/lib/solohost-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +42,85 @@ function extractBsonDate(val: unknown): string {
   return new Date().toISOString();
 }
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
+    let scopeAll = false;
+    let scopedPioneerUid: string | null = null;
+    let scopedWalletAddress: string | null = null;
+
+    if (verifySyncWorkerSecret(req)) {
+      scopeAll = true;
+    } else {
+      const admin = await authorizePosAdmin(req);
+      if (admin.ok) {
+        scopeAll = true;
+      } else {
+        const meshUid = readMeshSessionCookie(req);
+        if (!meshUid) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "AUTHENTICATION_REQUIRED",
+              message:
+                "Sign in with Pioneer session, OWNER/MANAGER staff session, or SYNC_WORKER_SECRET to view escrows.",
+            },
+            { status: 401 }
+          );
+        }
+
+        const standingRes = await getAuthoritativePioneerByUid(meshUid);
+        if (!standingRes.ok) {
+          return NextResponse.json(
+            { success: false, error: standingRes.error },
+            { status: standingRes.status === 403 ? 403 : 401 }
+          );
+        }
+
+        if (standingRes.standing.isFounder) {
+          scopeAll = true;
+        } else {
+          scopedPioneerUid = standingRes.standing.uid;
+          scopedWalletAddress = standingRes.standing.walletAddress;
+        }
+      }
+    }
+
     const db = prisma as any;
+
+    const matchStages: Record<string, unknown>[] = [];
+    if (!scopeAll && scopedPioneerUid) {
+      const candidateUids = [scopedPioneerUid];
+      if (scopedWalletAddress) candidateUids.push(scopedWalletAddress);
+
+      const ownedProviders = db?.serviceProvider
+        ? await db.serviceProvider
+            .findMany({
+              where: { providerUid: { in: candidateUids } },
+              select: { id: true },
+            })
+            .catch(() => [])
+        : [];
+      const ownedProviderIds: string[] = ownedProviders
+        .map((p: any) => String(p?.id || "").trim())
+        .filter(Boolean);
+
+      const orClauses: Record<string, unknown>[] = [
+        { consumerUid: { $in: candidateUids } },
+      ];
+      if (ownedProviderIds.length > 0) {
+        orClauses.push({
+          $expr: {
+            $in: [{ $toString: "$providerId" }, ownedProviderIds],
+          },
+        });
+      }
+      matchStages.push({ $match: { $or: orClauses } });
+    }
 
     const rawRes: any = await db.$runCommandRaw({
       aggregate: "EscrowLock",
       pipeline: [
+        ...matchStages,
         { $sort: { createdAt: -1, _id: -1 } },
         { $limit: 50 },
         {

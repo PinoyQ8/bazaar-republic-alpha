@@ -1,13 +1,13 @@
+// Location: app/api/auth/pi-verify/route.ts
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import {
+  extractBearerAccessToken,
+  verifyPiBearerIdentity,
+  syncAndEnforcePioneerStanding,
+  setMeshSessionCookie,
+} from '@/lib/solohost-auth';
 
 export const dynamic = 'force-dynamic';
-
-interface PiUserResponse {
-  uid?: string;
-  username?: string;
-  roles?: string[];
-}
 
 export async function POST(req: Request) {
   const dbUrl = (process.env.MONGODB_URI || process.env.DATABASE_URL || '').trim();
@@ -25,13 +25,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json().catch(() => null);
-    const authHeader = req.headers.get('authorization');
-    const bearerToken = authHeader?.replace(/^Bearer\s+/i, '').trim();
-    const accessToken =
-      typeof body?.accessToken === 'string' && body.accessToken.trim()
-        ? body.accessToken.trim()
-        : bearerToken || '';
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const accessToken = extractBearerAccessToken(req, body);
 
     if (!accessToken) {
       return NextResponse.json(
@@ -40,204 +35,86 @@ export async function POST(req: Request) {
       );
     }
 
-    let piUserData: PiUserResponse | null;
-    try {
-      const piPlatformRes = await fetch('https://api.minepi.com/v2/me', {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(8000),
-      });
-
-      if (!piPlatformRes.ok) {
-        const errorText = await piPlatformRes.text().catch(() => '');
+    const piVerification = await verifyPiBearerIdentity(accessToken);
+    if (!piVerification.ok) {
+      if (piVerification.status === 401) {
         console.warn(
-          `[PI_API_VALIDATION_WARNING] Status: ${piPlatformRes.status} - Payload: ${errorText}`
+          `[PI_API_VALIDATION_WARNING] Status: ${piVerification.status} - Payload: ${piVerification.details || ''}`
         );
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'PI_TOKEN_VERIFICATION_FAILED',
-            details: errorText,
-          },
-          { status: 401 }
-        );
+      } else {
+        console.error('[PI_PLATFORM_FETCH_ERROR]', piVerification.details || piVerification.error);
       }
-
-      piUserData = (await piPlatformRes.json().catch(() => null)) as PiUserResponse | null;
-    } catch (fetchError: unknown) {
-      const message = fetchError instanceof Error ? fetchError.message : String(fetchError);
-      console.error('[PI_PLATFORM_FETCH_ERROR]', message);
       return NextResponse.json(
-        { success: false, error: 'PI_PLATFORM_UNREACHABLE' },
-        { status: 503 }
+        {
+          success: false,
+          error:
+            piVerification.error === 'PI_USER_UID_MISSING'
+              ? 'INVALID_PI_USER_PAYLOAD'
+              : piVerification.error,
+          ...(piVerification.details ? { details: piVerification.details } : {}),
+        },
+        { status: piVerification.status }
       );
     }
 
-    const verifiedUid = typeof piUserData?.uid === 'string' ? piUserData.uid.trim() : '';
-    const verifiedUsername =
-      typeof piUserData?.username === 'string' ? piUserData.username.trim() : '';
+    const { uid: verifiedUid, username: verifiedUsername } = piVerification.identity;
 
-    if (!verifiedUid || !verifiedUsername) {
-      return NextResponse.json(
-        { success: false, error: 'INVALID_PI_USER_PAYLOAD' },
-        { status: 502 }
-      );
-    }
-
-        const rawWalletAddress =
+    const rawWalletAddress =
       typeof body?.walletAddress === 'string'
         ? body.walletAddress.trim()
         : typeof body?.wallet_address === 'string'
         ? body.wallet_address.trim()
         : '';
-    const normalizedWallet = rawWalletAddress.length > 0 ? rawWalletAddress : undefined;
 
-    let pioneerRecord;
-    try {
-      const existingByUid = await prisma.pioneerNode.findUnique({
-        where: { uid: verifiedUid },
-      });
+    const standingRes = await syncAndEnforcePioneerStanding({
+      verifiedUid,
+      verifiedUsername,
+      walletAddress: rawWalletAddress || undefined,
+    });
 
-      if (existingByUid?.isFrozen || existingByUid?.status === 'FROZEN') {
-        return NextResponse.json(
-          { success: false, error: 'NODE_SANCTIONED_FROZEN' },
-          { status: 403 }
-        );
-      }
-
-      const existingByUsername = await prisma.pioneerNode.findUnique({
-        where: { username: verifiedUsername },
-      });
-
-      if (existingByUsername && existingByUsername.uid !== verifiedUid) {
-        if (existingByUsername.isFrozen || existingByUsername.status === 'FROZEN') {
-          return NextResponse.json(
-            { success: false, error: 'NODE_SANCTIONED_FROZEN' },
-            { status: 403 }
-          );
-        }
-      }
-
-      const existingByWallet = normalizedWallet
-        ? await prisma.pioneerNode.findFirst({
-            where: { walletAddress: normalizedWallet },
-          })
-        : null;
-
-      if (
-        existingByWallet &&
-        existingByWallet.uid !== verifiedUid &&
-        (!existingByUsername || existingByWallet.id !== existingByUsername.id) &&
-        (existingByWallet.isFrozen || existingByWallet.status === 'FROZEN')
-      ) {
-        return NextResponse.json(
-          { success: false, error: 'NODE_SANCTIONED_FROZEN' },
-          { status: 403 }
-        );
-      }
-
-      console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
-      const now = new Date();
-
-      const canClaimUsername =
-        !existingByUsername || existingByUsername.uid === verifiedUid;
-
-      const walletOwnerIsSelfOrReanchored =
-        !existingByWallet ||
-        existingByWallet.uid === verifiedUid ||
-        (!existingByUid &&
-          existingByUsername &&
-          existingByUsername.uid !== verifiedUid &&
-          existingByWallet.id === existingByUsername.id);
-
-      const safeWalletField =
-        normalizedWallet && walletOwnerIsSelfOrReanchored
-          ? { walletAddress: normalizedWallet }
-          : {};
-
-      if (existingByUid) {
-        pioneerRecord = await prisma.pioneerNode.update({
-          where: { uid: verifiedUid },
-          data: {
-            ...(canClaimUsername ? { username: verifiedUsername } : {}),
-            ...safeWalletField,
-            status: 'ACTIVE',
-            lastActivityTimestamp: now,
-            lastHeartbeat: now,
-          },
-        });
-      } else if (existingByUsername && existingByUsername.uid !== verifiedUid) {
-        pioneerRecord = await prisma.pioneerNode.update({
-          where: { id: existingByUsername.id },
-          data: {
-            uid: verifiedUid,
-            username: verifiedUsername,
-            ...safeWalletField,
-            status: 'ACTIVE',
-            lastActivityTimestamp: now,
-            lastHeartbeat: now,
-          },
-        });
-      } else {
-        pioneerRecord = await prisma.pioneerNode.create({
-          data: {
-            uid: verifiedUid,
-            username: verifiedUsername,
-            ...safeWalletField,
-            tier: 'CITIZEN',
-            status: 'ACTIVE',
-            uptimeShield: 92.0,
-            lastActivityTimestamp: now,
-            lastHeartbeat: now,
-          },
+    if (!standingRes.ok) {
+      if (standingRes.status === 500) {
+        console.error('[PRISMA_WRITE_FAULT]', {
+          prismaCode: standingRes.code,
+          prismaMeta: standingRes.meta,
+          details: standingRes.details,
         });
       }
-    } catch (dbError: any) {
-      const prismaCode = dbError?.code || null;
-      const prismaMeta = dbError?.meta || null;
-      const details = dbError?.message || String(dbError);
-      console.error('[PRISMA_WRITE_FAULT]', { prismaCode, prismaMeta, details });
       return NextResponse.json(
         {
           success: false,
-          error: 'DATABASE_WRITE_FAULT',
-          code: prismaCode,
-          meta: prismaMeta,
-          details,
+          error: standingRes.error,
+          ...(standingRes.code ? { code: standingRes.code } : {}),
+          ...(standingRes.meta ? { meta: standingRes.meta } : {}),
+          ...(standingRes.details ? { details: standingRes.details } : {}),
         },
-        { status: 500 }
+        { status: standingRes.status }
       );
     }
 
-    if (pioneerRecord.isFrozen) {
-      return NextResponse.json(
-        { success: false, error: 'NODE_SANCTIONED_FROZEN' },
-        { status: 403 }
-      );
-    }
+    console.log(`[PI_TESTNET2_VERIFIED] UID: ${verifiedUid} | User: ${verifiedUsername}`);
 
     const response = NextResponse.json(
       {
         success: true,
-        uid: verifiedUid,
-        username: verifiedUsername,
+        uid: standingRes.standing.uid,
+        username: standingRes.standing.username,
+        isFounder: standingRes.standing.isFounder,
         message: '[STATUS 200] Identity Forged',
         container: 'p27.1 testnet2',
-        pioneer: pioneerRecord,
+        pioneer: {
+          ...standingRes.pioneer,
+          tier: standingRes.standing.tier,
+          assignedChamber: standingRes.standing.assignedChamber,
+          status: standingRes.standing.status,
+          isFounder: standingRes.standing.isFounder,
+        },
+        standing: standingRes.standing,
       },
       { status: 200 }
     );
 
-    response.cookies.set('mesh_session', verifiedUid, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    setMeshSessionCookie(response, req, standingRes.standing.uid);
 
     return response;
   } catch (error: unknown) {

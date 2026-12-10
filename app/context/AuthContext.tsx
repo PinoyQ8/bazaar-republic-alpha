@@ -168,6 +168,65 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const syncSessionFromServer = useCallback(
     async (overrideUid?: string): Promise<PioneerState | null> => {
+      // 1. Prefer authoritative HttpOnly mesh_session cookie verified server-side on SoloHost
+      if (!overrideUid) {
+        try {
+          const sessionRes = await fetch("/api/auth/session", {
+            cache: "no-store",
+            credentials: "include",
+          });
+          if (sessionRes.ok) {
+            const sessionData = await sessionRes.json().catch(() => null);
+            if (sessionData?.authenticated && sessionData?.pioneer?.uid) {
+              const node = sessionData.pioneer;
+              let syncedState: PioneerState | null = null;
+              setPioneer((prev) => {
+                syncedState = {
+                  ...prev,
+                  uid: node.uid,
+                  username: node.username || prev.username,
+                  publicKey: node.walletAddress ?? prev.publicKey,
+                  tier: (node.tier as NodeTier) || prev.tier || "CITIZEN",
+                  role:
+                    node.assignedChamber ||
+                    (node.isFounder ? "FOUNDER" : prev.role || "CITIZEN"),
+                  status: (node.isFrozen
+                    ? "FROZEN"
+                    : (node.status as NodeStatus) || prev.status || "ACTIVE") as NodeStatus,
+                  trustScore: node.trustScore ?? prev.trustScore ?? 100,
+                  isAuthenticated: true,
+                  isHydrated: true,
+                };
+                if (typeof window !== "undefined") {
+                  localStorage.setItem("pi_auth_user", JSON.stringify(syncedState));
+                  localStorage.setItem("mesh_session_active", "true");
+                  localStorage.setItem("mesh_pioneer_uid", node.uid);
+                  if (node.username) localStorage.setItem("mesh_pioneer_id", node.username);
+                }
+                return syncedState;
+              });
+              return syncedState;
+            }
+            if (
+              sessionData?.error &&
+              (sessionData.error === "NODE_SANCTIONED_FROZEN" ||
+                sessionData.error === "NODE_QUARANTINED" ||
+                sessionData.error === "NODE_SUSPENDED" ||
+                sessionData.error === "NODE_REVOKED")
+            ) {
+              if (typeof window !== "undefined") {
+                localStorage.removeItem("pi_auth_user");
+                localStorage.removeItem("mesh_session_active");
+              }
+              setPioneer({ ...FALLBACK_PIONEER, isHydrated: true });
+              return null;
+            }
+          }
+        } catch {
+          // Fall back to passport sync if /api/auth/session is temporarily unavailable
+        }
+      }
+
       const targetUid = (
         overrideUid ||
         pioneer.uid ||
@@ -263,9 +322,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isHydrated: true,
       }));
 
-      if (meshUid) {
-        void syncSessionFromServer(meshUid);
-      }
+      void syncSessionFromServer();
     } catch (e) {
       console.error("[MESH-AUTH] Failed to hydrate pioneer session:", e);
       setPioneer((prev) => ({ ...prev, isHydrated: true }));
@@ -356,6 +413,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       localStorage.removeItem("pi_access_token");
       localStorage.removeItem("BZR_PIONEER_UID");
       localStorage.removeItem("BZR_PIONEER_USER");
+      void fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
     }
     setPioneer({ ...FALLBACK_PIONEER, isHydrated: true });
   }, []);

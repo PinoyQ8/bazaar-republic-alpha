@@ -180,11 +180,15 @@ export async function verifyEscrowCaller(
   const tierRaw = String(node?.tier || "CITIZEN").toUpperCase();
   const chamberRaw = String(node?.assignedChamber || "CITIZEN").toUpperCase();
   const tierLevel = normalizeTierLevel(tierRaw);
-  const isFounder =
-    isVerifiedFounderUid(verifiedUid) ||
-    isFounderSubject({ role: chamberRaw, tier: tierRaw }) ||
-    tierRaw === "BAZAAR_FOUNDER" ||
-    chamberRaw === "FOUNDER";
+  const founderEnvConfigured = Boolean(
+    process.env.FOUNDER_PI_UID?.trim() ||
+      process.env.GENESIS_SECURITY_CIRCLE_UIDS?.trim()
+  );
+  const isFounder = founderEnvConfigured
+    ? isVerifiedFounderUid(verifiedUid)
+    : isFounderSubject({ role: chamberRaw, tier: tierRaw }) ||
+      tierRaw === "BAZAAR_FOUNDER" ||
+      chamberRaw === "FOUNDER";
   const isSteward = isFounder || tierLevel >= 5;
 
   return {

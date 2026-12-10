@@ -3,6 +3,7 @@ import os from 'os';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { BAZAAR_VAULT_CONTRACT_ID } from '@/services/bazaarVaultService';
+import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,7 @@ function detectLocalIpv4(): string {
 }
 
 export async function GET() {
+  ensureReconnectWorkerStarted();
   let dbStatus = 'DISCONNECTED';
   let activeNodes = 0;
 

@@ -61,17 +61,33 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
       try {
         const res = await fetch('/api/vault/sweep-pending', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ escrowId }),
+          body: JSON.stringify({ escrowId, scope: 'escrows' }),
         });
 
-        const payload = await res.json();
+        const payload = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403) {
+          if (!isAutoTrigger) {
+            setErrorMessage(
+              'Queued for automatic SoloHost node sync (Owner/Manager authorization required for manual sweep).'
+            );
+          }
+          return;
+        }
         const item = Array.isArray(payload?.results)
           ? payload.results.find((r: any) => r.escrowId === escrowId)
           : null;
 
         if (!res.ok || payload?.success === false) {
           throw new Error(payload?.error || 'On-chain sweep failed');
+        }
+
+        if (item?.status === 'NEEDS_REVIEW') {
+          setErrorMessage(
+            item.error || item.reason || 'Escrow requires store operator review before sealing.'
+          );
+          return;
         }
 
         if (item?.status === 'RETRY_QUEUED') {

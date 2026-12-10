@@ -1,5 +1,5 @@
 title: Bazaar Republic Alpha Configuration
-description: Autonomous compute and validation node for the Pi Network ecosystem.
+description: SoloHost LAN E-Network & SMB POS node configuration for local stores and the Pi Network ecosystem.
 output_file: .env
 
 fixed_values:
@@ -9,14 +9,110 @@ fixed_values:
     value: "production"
   - name: NEXT_PUBLIC_PI_SANDBOX
     value: "true"
+  - name: SOLOHOST
+    value: "true"
+  - name: POS_ENABLED
+    value: "true"
 
 fields:
+  - name: STORE_NAME
+    label: Store Display Name
+    type: text
+    required: true
+    default: "My Bazaar Store"
+    help: Business name shown on the POS register, guest LAN menu, and digital receipts.
+
+  - name: SOLOHOST_MODE
+    label: Network Operating Mode
+    type: select
+    required: true
+    default: "hybrid"
+    help: Hybrid serves fast local Wi-Fi POS while routing Pi Wallet QR payments over HTTPS when WAN is online.
+    options:
+      - value: hybrid
+        label: Hybrid (Store LAN + Pi Browser HTTPS)
+      - value: lan_only
+        label: LAN Only (Local Store Wi-Fi / Offline Ready)
+      - value: remote
+        label: Remote Web (HTTPS / PiNet Gateway)
+
+  - name: SOLOHOST_LAN_IP
+    label: Store Host LAN IP
+    type: text
+    required: false
+    default: ""
+    help: Static LAN IPv4 address of this SoloHost PC on your store Wi-Fi (e.g. 192.168.1.50).
+
+  - name: SOLOHOST_PUBLIC_URL
+    label: Public HTTPS URL
+    type: text
+    required: false
+    default: ""
+    help: Public HTTPS origin for Pi Browser QR handoffs (e.g. https://solohost.pinet.com).
+    visible_if:
+      field: SOLOHOST_MODE
+      in: [hybrid, remote]
+
+  - name: STORE_CURRENCY
+    label: Store Display Currency
+    type: select
+    required: true
+    default: "PI"
+    help: Primary display currency used on counter pricing and receipts.
+    options:
+      - value: PI
+        label: Pi (PI)
+      - value: USD
+        label: US Dollar (USD)
+      - value: PHP
+        label: Philippine Peso (PHP)
+      - value: KWD
+        label: Kuwaiti Dinar (KWD)
+      - value: EUR
+        label: Euro (EUR)
+
+  - name: POS_TAX_BPS
+    label: Sales Tax / VAT (Basis Points)
+    type: number
+    required: false
+    default: "0"
+    help: Local tax rate in basis points (100 = 1%, 500 = 5%, 1200 = 12%). Use 0 for tax-exempt.
+
+  - name: POS_ALLOW_OFFLINE_CASH
+    label: Allow Offline Cash Sales
+    type: select
+    required: true
+    default: "true"
+    help: Keep counter cash checkout operational on local Wi-Fi during internet outages.
+    options:
+      - value: "true"
+        label: Enabled
+      - value: "false"
+        label: Disabled
+
+  - name: PI_API_KEY
+    label: Pi Platform API Key
+    type: password
+    required: false
+    preserve_if_blank: true
+    help: Server-only Pi Developer Portal API key required to approve and complete live Pi payments.
+    visible_if:
+      field: SOLOHOST_MODE
+      in: [hybrid, remote]
+
+  - name: STAFF_SESSION_SECRET
+    label: Staff Session Signing Secret
+    type: password
+    required: false
+    preserve_if_blank: true
+    help: Secret key (32+ random characters) used to sign local cashier PIN session cookies.
+
   - name: NODE_ID
     label: Sovereign Node Identifier
     type: text
     required: true
     default: "Node-002-Nitro5"
-    help: Unique identifier for this local relayer node.
+    help: Unique identifier for this local SoloHost node.
 
   - name: NODE_LABEL
     label: Dashboard Display Name
@@ -24,3 +120,45 @@ fields:
     required: true
     default: "Relayer - Nitro5"
     help: Friendly name displayed on the Mesh HUD.
+
+  - name: NODE_IP
+    label: Legacy Node IP Override
+    type: hidden
+    default: ""
+
+  - name: SOLOHOST_FALLBACK_HOST
+    label: Legacy LAN Fallback Host
+    type: hidden
+    default: ""
+
+  - name: FOUNDER_PI_UID
+    label: Founder Pi UID
+    type: hidden
+    default: ""
+
+  - name: GENESIS_SECURITY_CIRCLE_UIDS
+    label: Genesis Security Circle UIDs
+    type: hidden
+    default: ""
+
+  - name: OPERATOR_STELLAR_SECRET
+    label: Operator Soroban Signer Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
+  - name: SYNC_WORKER_SECRET
+    label: Reconnect Sync Worker Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
+  - name: POS_SYNC_INTERVAL_MS
+    label: Reconnect Sync Interval (ms)
+    type: hidden
+    default: "60000"
+
+  - name: NEXT_PUBLIC_APP_URL
+    label: Legacy Public App URL
+    type: hidden
+    default: ""
