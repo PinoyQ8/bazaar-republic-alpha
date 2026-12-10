@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Shield, ArrowRight, Loader2, Wallet, RefreshCw } from 'lucide-react';
 import { PiAuthGate } from '@/components/PiAuthGate';
+import {
+  FrozenRecoveryCallout,
+  isFrozenSignInError,
+} from '@/components/auth/FrozenRecoveryCallout';
 
 function isPiBrowserUa(): boolean {
   return typeof navigator !== 'undefined' && /PiBrowser/i.test(navigator.userAgent);
@@ -18,6 +22,7 @@ export default function OnboardingPage() {
   const [telemetryMsg, setTelemetryMsg] = useState(
     'Initializing MESH Protocol Node...'
   );
+  const [frozenErrorCode, setFrozenErrorCode] = useState<string | null>(null);
   const [isOutsidePiBrowser, setIsOutsidePiBrowser] = useState(false);
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -55,6 +60,7 @@ export default function OnboardingPage() {
   const handlePiAuth = async () => {
     if (isAuthenticating) return;
     setIsAuthenticating(true);
+    setFrozenErrorCode(null);
     setTelemetryMsg('[INIT] Engaging Pi SDK sandbox handshake...');
 
     try {
@@ -76,33 +82,38 @@ export default function OnboardingPage() {
       setTelemetryMsg('[AUTH] Awaiting biometric / sandbox approval...');
       const authResult = await Pi.authenticate(scopes, onIncompletePaymentFound);
 
-      setTelemetryMsg('[VERIFY] Signature acquired. Pinging serverless callback...');
+      setTelemetryMsg('[VERIFY] Signature acquired. Verifying Pioneer account...');
 
-      const response = await fetch('/api/auth/callback', {
+      const response = await fetch('/api/auth/pi-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           accessToken: authResult.accessToken,
-          user: authResult.user,
         }),
       });
 
       const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        console.warn('[AUTH_WARN] Callback verification notice:', data?.error);
+      if (!response.ok || data?.success === false) {
+        const errCode = String(data?.error || `HTTP_${response.status}`);
+        if (isFrozenSignInError(errCode)) {
+          setFrozenErrorCode(errCode);
+          setTelemetryMsg(`[FROZEN] ${errCode}`);
+          return;
+        }
+        throw new Error(errCode);
       }
 
-      const verifiedUid = data?.user?.uid || authResult.user.uid;
-      const verifiedUser = data?.user?.username || authResult.user.username;
+      const verifiedUid = data?.pioneer?.uid || data?.uid || authResult.user.uid;
+      const verifiedUser = data?.pioneer?.username || data?.username || authResult.user.username;
 
       login({
         uid: verifiedUid,
         username: verifiedUser,
         accessToken: authResult.accessToken,
-        tier: 'CITIZEN',
-        status: 'ACTIVE',
-        trustScore: 100,
+        tier: data?.pioneer?.tier || 'CITIZEN',
+        status: data?.pioneer?.isFrozen ? 'FROZEN' : data?.pioneer?.status || 'ACTIVE',
+        trustScore: data?.pioneer?.trustScore ?? 100,
       });
 
       setTelemetryMsg(
@@ -114,9 +125,11 @@ export default function OnboardingPage() {
       }, 700);
     } catch (err: any) {
       console.error('[AUTH_FAULT]:', err);
-      setTelemetryMsg(
-        `[FAULT] ${err?.message || 'Authentication sequence interrupted.'}`
-      );
+      const errMsg = err?.message || 'Authentication sequence interrupted.';
+      if (isFrozenSignInError(errMsg)) {
+        setFrozenErrorCode(errMsg);
+      }
+      setTelemetryMsg(`[FAULT] ${errMsg}`);
     } finally {
       setIsAuthenticating(false);
     }
@@ -134,10 +147,10 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="w-full max-w-[384px] mx-auto min-h-dvh bg-slate-950 text-slate-100 p-4 font-mono flex flex-col justify-center gap-6">
-      <div className="border border-slate-800 bg-slate-900/60 p-5 rounded-2xl flex flex-col gap-4 shadow-xl text-center backdrop-blur-md">
+    <main className="w-full max-w-[384px] mx-auto min-h-dvh bg-slate-950 text-slate-100 p-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] font-mono flex flex-col justify-center gap-6">
+      <div className="border border-slate-800 bg-slate-900 p-5 rounded-2xl flex flex-col gap-4 text-center">
         <div className="flex justify-center">
-          <div className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-2xl">
+          <div className="p-3 bg-cyan-950/40 border border-cyan-800/70 rounded-2xl">
             <Shield className="w-9 h-9 text-cyan-400" />
           </div>
         </div>
@@ -147,14 +160,14 @@ export default function OnboardingPage() {
             NEO PROTOCOL
           </h1>
           <p className="text-[10px] text-slate-400 mt-0.5">
-            Stage 1: Identity & Node Genesis
+            Stage 1: Identity &amp; Node Genesis
           </p>
         </div>
 
         {/* Telemetry Window */}
-        <div className="p-3 bg-slate-950 border border-slate-800/90 rounded-lg text-left shadow-inner">
+        <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-left">
           <div className="text-[9px] text-emerald-400 uppercase font-bold tracking-widest mb-1 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             Terminal Telemetry:
           </div>
           <p className="text-[11px] text-slate-300 leading-relaxed font-mono break-all">
@@ -162,10 +175,14 @@ export default function OnboardingPage() {
           </p>
         </div>
 
+        {frozenErrorCode && (
+          <FrozenRecoveryCallout errorCode={frozenErrorCode} />
+        )}
+
         {/* Conditional Auth Gateway */}
         {isOutsidePiBrowser ? (
           <div className="space-y-3 pt-2">
-            <div className="p-3 bg-slate-900 border border-cyan-500/30 rounded-xl space-y-2 text-left">
+            <div className="p-3 bg-slate-950 border border-cyan-800/70 rounded-xl space-y-2 text-left">
               <div className="flex items-center gap-2 text-cyan-400 font-bold text-xs">
                 <Wallet className="w-4 h-4" /> Web Gateway Detected
               </div>
@@ -185,7 +202,7 @@ export default function OnboardingPage() {
             type="button"
             onClick={handlePiAuth}
             disabled={isAuthenticating}
-            className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold uppercase tracking-wider rounded-xl transition shadow-lg flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {isAuthenticating ? (
               <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
@@ -205,9 +222,9 @@ export default function OnboardingPage() {
             localStorage.clear();
             window.location.reload();
           }}
-          className="text-[9px] text-slate-500 hover:text-slate-400 uppercase tracking-widest flex items-center justify-center gap-1 mt-1 transition"
+          className="min-h-[44px] text-[10px] text-slate-400 hover:text-slate-200 uppercase tracking-widest flex items-center justify-center gap-1 mt-1 transition-colors cursor-pointer"
         >
-          <RefreshCw className="w-2.5 h-2.5" /> Flush Local Node RAM
+          <RefreshCw className="w-3 h-3" /> Flush Local Node RAM
         </button>
       </div>
     </main>

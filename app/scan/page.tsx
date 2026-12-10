@@ -5,6 +5,10 @@ import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react
 import { useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import { Html5Qrcode } from 'html5-qrcode';
+import {
+  FrozenRecoveryCallout,
+  isFrozenSignInError,
+} from '@/components/auth/FrozenRecoveryCallout';
 
 interface VerifiedPioneer {
   uid: string;
@@ -598,9 +602,13 @@ function ScanBridgeContent() {
           </div>
         )}
         {errorMsg && (
-          <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 break-all">
-            {errorMsg}
-          </div>
+          isFrozenSignInError(errorMsg) ? (
+            <FrozenRecoveryCallout errorCode={errorMsg} />
+          ) : (
+            <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 break-all">
+              {errorMsg}
+            </div>
+          )
         )}
       </div>
 
