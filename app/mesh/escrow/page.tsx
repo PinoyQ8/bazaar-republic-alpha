@@ -136,9 +136,12 @@ export default function MeshEscrowPage() {
         isFrozen,
         hasPassport,
         hasRole: hasActiveRole,
+        isFounder,
       }),
-    [effectiveTier, isFrozen, hasPassport, hasActiveRole]
+    [effectiveTier, isFrozen, hasPassport, hasActiveRole, isFounder]
   );
+
+  const canOpenFounderOversight = Boolean(isFounder && hasPassport && !isFrozen);
 
   const fetchVaultLookup = useCallback(
     async (
@@ -355,7 +358,7 @@ export default function MeshEscrowPage() {
   };
 
   const handleLaunchAdjudicationPortal = () => {
-    if (!elderAdjudicatePerm.allowed) return;
+    if (!elderAdjudicatePerm.allowed && !canOpenFounderOversight) return;
     const target =
       filteredVaults.find((v) => v.status === 'DISPUTED') ||
       vaults.find((v) => v.status === 'DISPUTED') ||
@@ -757,45 +760,82 @@ export default function MeshEscrowPage() {
               <span className="truncate">Dispute Governance (5-Elder Panel)</span>
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold">
-              {GOVERNANCE_TIER_META[5].shortLabel}
+              {isFounder ? 'Chamber 1 · Oversight' : GOVERNANCE_TIER_META[5].shortLabel}
             </span>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Disputed locks trigger VRF selection of 5 Genesis 100 Elders. Settled
-            via game-theoretic{' '}
-            <strong className="text-slate-200 font-medium">
-              75% Winner / 25% Non-Biased Elder
-            </strong>{' '}
-            bond split.
+            {isFounder ? (
+              <>
+                Disputed locks draw 5 Genesis 100 Elders via VRF. As{' '}
+                <strong className="text-slate-200 font-medium">
+                  BAZAAR_FOUNDER (Chamber 1)
+                </strong>
+                , you have read-only dispute oversight and are segregated from 5-Elder jury voting to keep rulings non-biased.
+              </>
+            ) : (
+              <>
+                Disputed locks trigger VRF selection of 5 Genesis 100 Elders. Settled
+                via game-theoretic{' '}
+                <strong className="text-slate-200 font-medium">
+                  75% Winner / 25% Non-Biased Elder
+                </strong>{' '}
+                bond split.
+              </>
+            )}
           </p>
           <button
             type="button"
-            disabled={!elderAdjudicatePerm.allowed}
+            disabled={
+              (!elderAdjudicatePerm.allowed && !canOpenFounderOversight) ||
+              vaults.length === 0
+            }
             onClick={handleLaunchAdjudicationPortal}
             title={
-              elderAdjudicatePerm.allowed
-                ? 'Open Genesis 100 Adjudicator Portal'
+              canOpenFounderOversight
+                ? vaults.length === 0
+                  ? 'No escrow vaults available to inspect yet'
+                  : 'Inspect dispute telemetry in Founder Oversight mode'
+                : elderAdjudicatePerm.allowed
+                ? vaults.length === 0
+                  ? 'No escrow vaults available to adjudicate yet'
+                  : 'Open Genesis 100 Adjudicator Portal'
                 : elderAdjudicatePerm.reason
             }
             className="w-full min-h-[44px] px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap"
           >
-            {elderAdjudicatePerm.allowed ? (
+            {elderAdjudicatePerm.allowed || canOpenFounderOversight ? (
               <Award size={15} className="shrink-0" />
             ) : (
               <Lock size={13} className="shrink-0 text-amber-400" />
             )}
             <span className="truncate">
-              {elderAdjudicatePerm.allowed
-                ? 'Genesis 100 Adjudicator Portal'
+              {canOpenFounderOversight
+                ? vaults.length === 0
+                  ? 'No Active Disputes to Inspect'
+                  : 'Open Dispute Oversight (Founder View)'
+                : elderAdjudicatePerm.allowed
+                ? vaults.length === 0
+                  ? 'No Active Disputes Yet'
+                  : 'Genesis 100 Adjudicator Portal'
                 : `Elder Portal Locked (${GOVERNANCE_TIER_META[5].shortLabel})`}
             </span>
           </button>
+
+          {isFounder && (
+            <Link
+              href="/founder"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-cyan-700/70 text-cyan-300 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>Open Founder Console &amp; Role Switcher</span>
+            </Link>
+          )}
         </section>
 
         {/* 5-Elder Dispute Modal */}
         {selectedDisputeVault && (
           <ElderDisputeModal
             elderUid={pioneer?.uid}
+            readOnlyOversight={Boolean(isFounder)}
             isOpen={isDisputeModalOpen}
             onClose={() => setIsDisputeModalOpen(false)}
             disputeData={{
@@ -814,6 +854,7 @@ export default function MeshEscrowPage() {
               votesForConsumer: Number(selectedDisputeVault.votesForConsumer ?? 0),
               votesForMerchant: Number(selectedDisputeVault.votesForMerchant ?? 0),
               quorumTotal: 5,
+              selectedElders: selectedDisputeVault.selectedElders,
             }}
             onVoteSuccess={() => fetchEscrows({ clearVaultCache: true })}
           />

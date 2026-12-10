@@ -48,5 +48,6 @@ export const ROLE_PERMISSIONS: Record<string, number> = {
     Permission.RELAY_SOLOHOST_RPC | Permission.SUBMIT_HEARTBEAT_PING |
     Permission.PARTICIPATE_VRF_DISPUTE | Permission.SUBMIT_DAO_BALLOT,
 
-  BAZAAR_FOUNDER: ~0, // All permissions
+  // Chamber 1 Founder has all oversight/executive permissions EXCEPT 5-Elder VRF jury voting
+  BAZAAR_FOUNDER: ~0 & ~Permission.PARTICIPATE_VRF_DISPUTE,
 };

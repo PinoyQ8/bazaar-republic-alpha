@@ -33,6 +33,7 @@ const VALID_TIERS = new Set<NodeTier>([
   "NOVICE",
   "ACADEMY_CORE",
   "MESH_GUARDIAN",
+  "GENESIS",
   "BAZAAR_FOUNDER",
 ]);
 

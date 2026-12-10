@@ -18,6 +18,7 @@ export type NodeTier =
   | "NOVICE"
   | "ACADEMY_CORE"
   | "MESH_GUARDIAN"
+  | "GENESIS"
   | "BAZAAR_FOUNDER";
 export type NodeStatus = "SYNCING" | "ACTIVE" | "FROZEN" | "SUSPENDED";
 

@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   ShieldCheck,
   Scale,
@@ -21,6 +22,8 @@ export interface ElderDisputeModalProps {
   isOpen: boolean;
   onClose: () => void;
   elderUid?: string;
+  /** When true (e.g., BAZAAR_FOUNDER / Chamber 1), renders full dispute telemetry read-only without jury voting controls. */
+  readOnlyOversight?: boolean;
   disputeData?: {
     id?: string;
     escrowId?: string;
@@ -44,6 +47,7 @@ export default function ElderDisputeModal({
   isOpen,
   onClose,
   elderUid: elderUidProp,
+  readOnlyOversight = false,
   disputeData,
   onVoteSuccess,
 }: ElderDisputeModalProps) {
@@ -228,7 +232,11 @@ export default function ElderDisputeModal({
           <div className="min-w-0 space-y-1.5">
             <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded-md uppercase tracking-wider">
               <Award size={12} className="shrink-0" />
-              <span className="truncate">Genesis 100 Council Adjudicator</span>
+              <span className="truncate">
+                {readOnlyOversight
+                  ? 'Founder Oversight (Read-Only · Chamber 1)'
+                  : 'Genesis 100 Council Adjudicator'}
+              </span>
             </div>
             <h1
               id="elder-dispute-modal-title"
@@ -348,6 +356,15 @@ export default function ElderDisputeModal({
             <span className="text-rose-300">Refund Consumer ({safeVotesConsumer})</span>
             <span className="text-emerald-300">Release Merchant ({safeVotesMerchant})</span>
           </div>
+          {Array.isArray(disputeData?.selectedElders) &&
+            disputeData.selectedElders.length > 0 && (
+              <div className="pt-2 border-t border-slate-800 text-[10px] text-slate-400 break-all">
+                Seated 5-Elder VRF Panel:{' '}
+                <span className="text-slate-200">
+                  {disputeData.selectedElders.join(', ')}
+                </span>
+              </div>
+            )}
         </div>
 
         {submitError && (
@@ -357,7 +374,33 @@ export default function ElderDisputeModal({
           </div>
         )}
 
-        {!voteSubmitted ? (
+        {readOnlyOversight ? (
+          <div className="rounded-xl border border-amber-800/70 bg-amber-950/25 p-3.5 space-y-3 text-xs">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-amber-300 uppercase">
+              <ShieldCheck size={15} className="shrink-0 text-amber-400" />
+              <span>Constitutional Separation (Chamber 1)</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              BAZAAR_FOUNDER has read-only visibility into active disputes, claims, and VRF Elder tallies, but is segregated from casting 5-Elder jury votes to preserve non-biased adjudication.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Link
+                href="/founder"
+                onClick={onClose}
+                className="min-h-[44px] px-3 py-2.5 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-center transition-colors"
+              >
+                Founder Console
+              </Link>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-100 font-mono text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Close Oversight
+              </button>
+            </div>
+          </div>
+        ) : !voteSubmitted ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <button

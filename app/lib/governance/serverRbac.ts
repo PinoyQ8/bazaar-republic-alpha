@@ -168,6 +168,7 @@ export async function authorizeServerAction(
     hasPassport: ctx.status === "ACTIVE",
     isFrozen: ctx.isFrozen,
     hasRole: ctx.hasRole,
+    isFounder: ctx.isFounder,
   });
 
   if (!check.allowed) {

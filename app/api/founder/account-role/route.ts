@@ -157,21 +157,38 @@ export async function POST(req: Request) {
       );
     }
 
-    const requestedRole = String(
+    const rawRequestedRole = String(
       body?.requestedRole ?? body?.role ?? body?.assignedChamber ?? ""
     )
       .trim()
       .toUpperCase();
+    const requestedRole =
+      rawRequestedRole === "GENESIS_ELDER" || rawRequestedRole === "GENESIS_100"
+        ? "GENESIS"
+        : rawRequestedRole === "MESH_VALIDATOR"
+        ? "SERVICE_PROVIDER"
+        : rawRequestedRole === "PIONEER"
+        ? "CITIZEN"
+        : rawRequestedRole;
+
     const rawRequestedTier = String(body?.targetTier ?? body?.tier ?? "")
       .trim()
       .toUpperCase();
     const requestedTier =
-      rawRequestedTier === "GENESIS_100" ? "GENESIS" : rawRequestedTier;
+      rawRequestedTier === "GENESIS_100" || rawRequestedTier === "GENESIS_ELDER"
+        ? "GENESIS"
+        : rawRequestedTier;
+
+    const isExplicitGenesis =
+      requestedTier === "GENESIS" &&
+      requestedRole !== "BAZAAR_FOUNDER" &&
+      requestedRole !== "FOUNDER";
 
     const isFounderTarget =
-      requestedRole === "BAZAAR_FOUNDER" ||
-      requestedRole === "FOUNDER" ||
-      requestedTier === "BAZAAR_FOUNDER";
+      !isExplicitGenesis &&
+      (requestedRole === "BAZAAR_FOUNDER" ||
+        requestedRole === "FOUNDER" ||
+        requestedTier === "BAZAAR_FOUNDER");
 
     const resolvedTier = isFounderTarget
       ? "BAZAAR_FOUNDER"

@@ -26,9 +26,14 @@ const TIER_CHOICES: Array<{ value: NodeTier; label: string; desc: string }> = [
     desc: "SoloHost validator, RPC relays & node pulse controls",
   },
   {
+    value: "GENESIS",
+    label: "Tier 5 / Chamber 2 • GENESIS",
+    desc: "Genesis 100 Elder • 5-Elder VRF dispute adjudication & core votes",
+  },
+  {
     value: "BAZAAR_FOUNDER",
     label: "Tier 5 / Chamber 1 • BAZAAR_FOUNDER",
-    desc: "Full Founder oversight, Hold & Modify & emergency freeze",
+    desc: "Founder oversight, Hold & Modify & emergency freeze (segregated from VRF jury)",
   },
 ];
 
@@ -148,38 +153,43 @@ export default function FounderAccountSettingsCard() {
     <section
       id="founder-account-tier"
       aria-label="Founder Account Tier & Role"
-      className="w-full min-w-0 rounded-xl border border-amber-800/50 bg-zinc-950/90 p-3.5 font-mono text-zinc-100 space-y-3"
+      className="w-full min-w-0 rounded-2xl border border-amber-800/60 bg-slate-950 p-3.5 font-mono text-slate-100 space-y-3"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
         <div className="flex items-center gap-2 min-w-0">
           <Crown className="h-4 w-4 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300 truncate">
-              Founder Account Tier & Role
+              Founder Account Tier &amp; Role
             </h4>
-            <p className="text-[10px] text-zinc-400 truncate">
+            <p className="text-[10px] text-slate-400 truncate">
               LIVE DB + SESSION • {pioneer?.username || "PinoyQ8"}
             </p>
           </div>
         </div>
-        <span className="rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300 shrink-0">
+        <span className="rounded border border-amber-700/70 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-300 shrink-0">
           {pioneer?.tier || "BAZAAR_FOUNDER"}
         </span>
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         <label
           htmlFor="founder-tier-select"
-          className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400"
+          className="block text-[10px] font-bold uppercase tracking-wider text-slate-400"
         >
           Account Tier Level
         </label>
         <select
           id="founder-tier-select"
           value={selectedTier}
-          onChange={(e) => setSelectedTier(e.target.value as NodeTier)}
+          onChange={(e) => {
+            const nextTier = e.target.value as NodeTier;
+            setSelectedTier(nextTier);
+            if (nextTier === "GENESIS") setSelectedRole("GENESIS_ELDER");
+            else if (nextTier === "BAZAAR_FOUNDER") setSelectedRole("BAZAAR_FOUNDER");
+          }}
           disabled={saving}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+          className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
         >
           {TIER_CHOICES.map((choice) => (
             <option key={choice.value} value={choice.value}>
@@ -188,26 +198,26 @@ export default function FounderAccountSettingsCard() {
           ))}
         </select>
         {activeChoice && (
-          <p className="text-[10px] text-zinc-400 flex items-center gap-1 pt-0.5">
+          <p className="text-[10px] text-slate-400 flex items-center gap-1 pt-0.5">
             <ShieldCheck className="h-3 w-3 text-emerald-400 shrink-0" />
             <span>{activeChoice.desc}</span>
           </p>
         )}
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         <label
           htmlFor="founder-role-select"
-          className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400"
+          className="block text-[10px] font-bold uppercase tracking-wider text-slate-400"
         >
-          Chamber & Access Role
+          Chamber &amp; Access Role
         </label>
         <select
           id="founder-role-select"
           value={selectedRole}
           onChange={(e) => setSelectedRole(e.target.value)}
           disabled={saving}
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+          className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
         >
           {ROLE_CHOICES.map((role) => (
             <option key={role.value} value={role.value}>
@@ -218,13 +228,13 @@ export default function FounderAccountSettingsCard() {
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-300 break-words">
+        <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-[11px] text-rose-200 break-words">
           {errorMsg}
         </div>
       )}
 
       {statusMsg && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-2 text-[11px] text-emerald-300 break-words">
+        <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/40 px-3 py-2 text-[11px] text-emerald-200 break-words">
           {statusMsg}
         </div>
       )}
@@ -234,9 +244,9 @@ export default function FounderAccountSettingsCard() {
           type="button"
           disabled={saving}
           onClick={() => applyAccountRole(selectedTier, selectedRole)}
-          className="rounded-lg bg-amber-400 py-2 px-3 text-xs font-bold text-zinc-950 hover:bg-amber-300 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] rounded-xl bg-amber-500 py-2 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
         >
-          <Save size={12} />
+          <Save size={13} />
           <span>{saving ? "Syncing..." : "Apply Role"}</span>
         </button>
 
@@ -244,9 +254,9 @@ export default function FounderAccountSettingsCard() {
           type="button"
           disabled={saving}
           onClick={() => applyAccountRole("BAZAAR_FOUNDER", "BAZAAR_FOUNDER")}
-          className="rounded-lg border border-zinc-700 bg-zinc-900 py-2 px-3 text-xs font-bold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 py-2 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
         >
-          <RotateCcw size={12} />
+          <RotateCcw size={13} />
           <span>Restore Founder</span>
         </button>
       </div>
