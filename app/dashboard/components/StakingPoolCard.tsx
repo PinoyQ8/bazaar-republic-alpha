@@ -378,7 +378,7 @@ export default function StakingPoolCard({
               Genesis LP Vault // 1,000 Pi
             </h2>
             <p className="font-mono text-[10px] text-slate-400 truncate mt-0.5">
-              {pool?.poolId ?? "GENESIS_LP_1000_PI"} · Epoch #{pool?.currentEpochNumber ?? "--"}
+              {pool?.poolId ?? "GENESIS_LP_1000_PI"} Â· Epoch #{pool?.currentEpochNumber ?? "--"}
             </p>
           </div>
         </div>
@@ -499,7 +499,7 @@ export default function StakingPoolCard({
                 </span>
               </span>
               <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
-                {epoch?.status ?? "OPEN"} · {epoch?.activeStakerCount ?? 0} Staker(s)
+                {epoch?.status ?? "OPEN"} Â· {epoch?.activeStakerCount ?? 0} Staker(s)
               </span>
             </div>
 

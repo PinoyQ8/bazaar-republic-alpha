@@ -100,7 +100,7 @@ export default function MeshNodePage() {
   useEffect(() => {
     if (!heartbeat.lastHeartbeatAt) return;
     appendLog(
-      `[HEARTBEAT] ${friendlyLabel} (${activeUid}) · status=${heartbeat.nodeStatus} · shield=${heartbeat.uptimeShield.toFixed(1)}%`
+      `[HEARTBEAT] ${friendlyLabel} (${activeUid}) Â· status=${heartbeat.nodeStatus} Â· shield=${heartbeat.uptimeShield.toFixed(1)}%`
     );
   }, [
     activeUid,

@@ -609,7 +609,7 @@ function ScanBridgeContent() {
             className="rounded-2xl border border-amber-700/70 bg-amber-950/35 p-3.5 sm:p-4 space-y-2.5 text-xs"
           >
             <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              WAN_REQUIRED · Internet / HTTPS Needed for Pi Auth &amp; Payments
+              WAN_REQUIRED Â· Internet / HTTPS Needed for Pi Auth &amp; Payments
             </div>
             <p className="text-amber-100/90 leading-relaxed">
               {solohostMode === 'lan_only'
@@ -638,7 +638,7 @@ function ScanBridgeContent() {
             className="rounded-2xl border border-amber-800/60 bg-amber-950/25 p-3 space-y-1 text-[11px] text-amber-200"
           >
             <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-              WAN_REQUIRED · Store LAN Mode ({lanOrigin})
+              WAN_REQUIRED Â· Store LAN Mode ({lanOrigin})
             </div>
             <p className="text-amber-100/85 leading-snug">
               No public HTTPS origin (SOLOHOST_PUBLIC_URL) is configured. Pi Wallet &amp; remote Pi Sign-In require HTTPS; local store Wi-Fi links use {lanOrigin}.
@@ -670,7 +670,7 @@ function ScanBridgeContent() {
               className="w-full min-h-[48px] rounded-xl bg-amber-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
             >
               {isWanOffline
-                ? 'WAN_REQUIRED · Internet Needed'
+                ? 'WAN_REQUIRED Â· Internet Needed'
                 : signingIn
                 ? 'Connecting to Pi...'
                 : 'Sign In with Pi'}
@@ -846,7 +846,7 @@ function ScanBridgeContent() {
                 className="w-full min-h-[48px] rounded-xl bg-amber-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
               >
                 {isWanOffline
-                  ? 'WAN_REQUIRED · Pi Wallet Offline'
+                  ? 'WAN_REQUIRED Â· Pi Wallet Offline'
                   : signingIn
                   ? 'Processing Pi Wallet...'
                   : isAlreadyConfirmed

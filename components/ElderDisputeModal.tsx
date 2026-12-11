@@ -196,7 +196,7 @@ export default function ElderDisputeModal({
         setSettledPerElder(payload.settlementLedger.rewardPerElderMbzr);
       }
       setStatusMessage(
-        `Settled (${payload?.winningOutcome || ruling}) · Escrow: ${payload?.escrowStatus || 'FINALIZED'}`
+        `Settled (${payload?.winningOutcome || ruling}) Â· Escrow: ${payload?.escrowStatus || 'FINALIZED'}`
       );
       setVoteSubmitted(true);
       if (onVoteSuccess) onVoteSuccess();
@@ -234,7 +234,7 @@ export default function ElderDisputeModal({
               <Award size={12} className="shrink-0" />
               <span className="truncate">
                 {readOnlyOversight
-                  ? 'Founder Oversight (Read-Only · Chamber 1)'
+                  ? 'Founder Oversight (Read-Only Â· Chamber 1)'
                   : 'Genesis 100 Council Adjudicator'}
               </span>
             </div>

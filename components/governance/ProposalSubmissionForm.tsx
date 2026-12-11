@@ -261,7 +261,7 @@ export default function ProposalSubmissionForm({
               <option key={opt.value} value={opt.value}>
                 {opt.label} [{opt.chamber}] (Req: T{opt.requiredTier}
                 {opt.requiresFounder ? " + Founder" : ""}
-                {unlocked ? "" : " · LOCKED"})
+                {unlocked ? "" : " Â· LOCKED"})
               </option>
             );
           })}
