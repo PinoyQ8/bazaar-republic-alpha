@@ -179,7 +179,7 @@ export default function PioneerAuthGate({
             <button
               type="button"
               onClick={openQrNow}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-amber-800/70 bg-amber-950/50 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-200 hover:bg-amber-900/50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+              className="min-h-11 inline-flex items-center justify-center gap-2 rounded-xl border border-amber-800/70 bg-amber-950/50 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-200 hover:bg-amber-900/50 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <QrCode className="w-4 h-4 shrink-0" />
               <span>Scan QR with Phone Instead</span>

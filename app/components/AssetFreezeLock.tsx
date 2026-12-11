@@ -170,7 +170,7 @@ export default function AssetFreezeLock() {
           type="button"
           disabled={isLocked || busy}
           aria-label="Press and hold for 3 seconds to freeze your account"
-          className="relative z-10 w-full min-h-[44px] px-4 py-3 text-rose-100 font-semibold text-xs tracking-wide select-none touch-none cursor-pointer disabled:cursor-not-allowed"
+          className="relative z-10 w-full min-h-11 px-4 py-3 text-rose-100 font-semibold text-xs tracking-wide select-none touch-none cursor-pointer disabled:cursor-not-allowed"
           onPointerDown={(e) => {
             if (e.button !== 0 && e.pointerType === "mouse") return;
             startHold();
@@ -205,7 +205,7 @@ export default function AssetFreezeLock() {
           </p>
           <Link
             href="/recovery"
-            className="w-full min-h-[44px] inline-flex items-center justify-center rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-600 px-3 py-2 font-mono text-xs font-semibold text-amber-200 transition-colors"
+            className="w-full min-h-11 inline-flex items-center justify-center rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-600 px-3 py-2 font-mono text-xs font-semibold text-amber-200 transition-colors"
           >
             Go to Account Recovery &amp; Unfreeze
           </Link>

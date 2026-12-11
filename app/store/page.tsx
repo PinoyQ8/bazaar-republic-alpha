@@ -150,14 +150,14 @@ export default function GuestStorePage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search menu items..."
-              className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
           <button
             type="button"
             onClick={() => void loadCatalog()}
             aria-label="Refresh store menu"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-800 bg-slate-900 text-slate-300 inline-flex items-center justify-center cursor-pointer"
+            className="min-h-11 min-w-[44px] rounded-xl border border-slate-800 bg-slate-900 text-slate-300 inline-flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -378,14 +378,14 @@ export default function GuestStorePage() {
                   setBasket({});
                   setShowBasket(false);
                 }}
-                className="flex-1 min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-300 cursor-pointer"
+                className="flex-1 min-h-11 rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-300 cursor-pointer"
               >
                 Clear Basket
               </button>
               <button
                 type="button"
                 onClick={() => setShowBasket(false)}
-                className="flex-1 min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs cursor-pointer"
+                className="flex-1 min-h-11 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs cursor-pointer"
               >
                 Done
               </button>

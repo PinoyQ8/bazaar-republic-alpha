@@ -376,7 +376,7 @@ export default function MeshEscrowPage() {
         <header className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <Link
             href="/mesh"
-            className="shrink-0 whitespace-nowrap min-h-[44px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
+            className="shrink-0 whitespace-nowrap min-h-11 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
           >
             <ArrowLeft size={15} className="shrink-0" />
             <span>Hub</span>
@@ -452,7 +452,7 @@ export default function MeshEscrowPage() {
               disabled={loading}
               aria-label="Refresh ledger and vault lookups"
               title="Refresh ledger and vault lookups"
-              className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
+              className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 size={14}
@@ -471,7 +471,7 @@ export default function MeshEscrowPage() {
               role="tab"
               aria-selected={activeTab === 'vaults'}
               onClick={() => setActiveTab('vaults')}
-              className={`min-h-[44px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'vaults'
                   ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
                   : 'border border-transparent text-slate-400 hover:text-slate-100'
@@ -496,7 +496,7 @@ export default function MeshEscrowPage() {
                   ? 'Lock a new escrow vault'
                   : executeAccess.reason
               }
-              className={`min-h-[44px] min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'create'
                   ? 'bg-cyan-950/70 border border-cyan-800/80 text-cyan-200'
                   : executeAccess.allowed
@@ -527,7 +527,7 @@ export default function MeshEscrowPage() {
                       type="button"
                       onClick={() => setStatusFilter(st)}
                       aria-pressed={statusFilter === st}
-                      className={`shrink-0 whitespace-nowrap min-h-[44px] px-3 py-1.5 rounded-lg border font-mono text-[11px] transition-colors duration-150 cursor-pointer ${
+                      className={`shrink-0 whitespace-nowrap min-h-11 px-3 py-1.5 rounded-lg border font-mono text-[11px] transition-colors duration-150 cursor-pointer ${
                         statusFilter === st
                           ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -549,7 +549,7 @@ export default function MeshEscrowPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter by escrow ID or address..."
-                  className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
+                  className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
                 />
               </div>
             </div>
@@ -577,7 +577,7 @@ export default function MeshEscrowPage() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('ALL')}
-                    className="shrink-0 whitespace-nowrap min-h-[44px] px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
+                    className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
                   >
                     Show All ({vaults.length})
                   </button>
@@ -650,7 +650,7 @@ export default function MeshEscrowPage() {
                 placeholder="GAU5... or @Merchant_Pioneer"
                 value={providerAddress}
                 onChange={(e) => setProviderAddress(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
+                className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
               />
             </div>
 
@@ -670,14 +670,14 @@ export default function MeshEscrowPage() {
                   disabled={!executeAccess.allowed || isCreating}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono tabular-nums text-slate-100 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
+                  className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono tabular-nums text-slate-100 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
                 />
               </div>
               <div className="min-w-0 space-y-1.5">
                 <span className="text-[11px] font-mono text-slate-400 block truncate">
                   Settlement
                 </span>
-                <div className="w-full min-h-[44px] bg-emerald-950/50 border border-emerald-800/70 rounded-xl px-2 py-2.5 text-xs font-mono text-emerald-300 font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
+                <div className="w-full min-h-11 bg-emerald-950/50 border border-emerald-800/70 rounded-xl px-2 py-2.5 text-xs font-mono text-emerald-300 font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
                   <ShieldCheck size={13} className="shrink-0 text-emerald-400" />
                   <span>PI Only</span>
                 </div>
@@ -696,7 +696,7 @@ export default function MeshEscrowPage() {
                     disabled={!executeAccess.allowed || isCreating}
                     onClick={() => setTimelockHours(hrs)}
                     aria-pressed={timelockHours === hrs}
-                    className={`min-h-[44px] rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-11 rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                       timelockHours === hrs
                         ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -801,7 +801,7 @@ export default function MeshEscrowPage() {
                   : 'Open Genesis 100 Adjudicator Portal'
                 : elderAdjudicatePerm.reason
             }
-            className="w-full min-h-[44px] px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap"
+            className="w-full min-h-11 px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap"
           >
             {elderAdjudicatePerm.allowed || canOpenFounderOversight ? (
               <Award size={15} className="shrink-0" />
@@ -824,7 +824,7 @@ export default function MeshEscrowPage() {
           {isFounder && (
             <Link
               href="/founder"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-cyan-700/70 text-cyan-300 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-cyan-700/70 text-cyan-300 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
             >
               <span>Open Founder Console &amp; Role Switcher</span>
             </Link>

@@ -170,7 +170,7 @@ function AccountRecoveryContent() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+            className="min-h-11 min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -209,7 +209,7 @@ function AccountRecoveryContent() {
           type="button"
           onClick={() => void handleVerifyWithPiBrowser()}
           disabled={isVerifyingPi || isProcessing}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-cyan-800/70 bg-cyan-950/40 hover:bg-cyan-900/40 text-cyan-200 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+          className="min-h-11 px-3.5 py-2 rounded-xl border border-cyan-800/70 bg-cyan-950/40 hover:bg-cyan-900/40 text-cyan-200 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
         >
           {isVerifyingPi
             ? "Verifying..."
@@ -285,7 +285,7 @@ function AccountRecoveryContent() {
               type="button"
               onClick={() => void executeVerification()}
               disabled={isProcessing || !confirmedSafe}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
             >
               {isProcessing
                 ? "Verifying Session..."
@@ -296,7 +296,7 @@ function AccountRecoveryContent() {
               type="button"
               onClick={() => setPhase("SELECT")}
               disabled={isProcessing}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300 text-xs font-medium transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300 text-xs font-medium transition-colors cursor-pointer"
             >
               Back to Options
             </button>
@@ -316,7 +316,7 @@ function AccountRecoveryContent() {
             </div>
             <Link
               href="/dashboard"
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
             >
               Return to Dashboard
             </Link>

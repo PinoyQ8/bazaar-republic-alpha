@@ -52,7 +52,7 @@ export default function MenuPage() {
             <button
               type="button"
               onClick={() => setActivePanel(null)}
-              className="min-h-[44px] px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
+              className="min-h-11 px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
             >
               Hide
             </button>
@@ -74,7 +74,7 @@ export default function MenuPage() {
             <button
               type="button"
               onClick={() => setActivePanel(null)}
-              className="min-h-[44px] px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
+              className="min-h-11 px-3 text-xs text-slate-300 hover:text-slate-100 cursor-pointer"
             >
               Hide
             </button>

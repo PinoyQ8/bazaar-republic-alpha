@@ -1,4 +1,4 @@
-ï»¿// Location: app/dashboard/components/StakingPoolCard.tsx
+// Location: app/dashboard/components/StakingPoolCard.tsx
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -378,7 +378,7 @@ export default function StakingPoolCard({
               Genesis LP Vault // 1,000 Pi
             </h2>
             <p className="font-mono text-[10px] text-slate-400 truncate mt-0.5">
-              {pool?.poolId ?? "GENESIS_LP_1000_PI"} Â· Epoch #{pool?.currentEpochNumber ?? "--"}
+              {pool?.poolId ?? "GENESIS_LP_1000_PI"} · Epoch #{pool?.currentEpochNumber ?? "--"}
             </p>
           </div>
         </div>
@@ -398,7 +398,7 @@ export default function StakingPoolCard({
             onClick={() => fetchPoolState(false)}
             disabled={refreshing}
             aria-label="Refresh staking pool"
-            className="shrink-0 min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${
@@ -499,7 +499,7 @@ export default function StakingPoolCard({
                 </span>
               </span>
               <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
-                {epoch?.status ?? "OPEN"} Â· {epoch?.activeStakerCount ?? 0} Staker(s)
+                {epoch?.status ?? "OPEN"} · {epoch?.activeStakerCount ?? 0} Staker(s)
               </span>
             </div>
 
@@ -567,7 +567,7 @@ export default function StakingPoolCard({
                 value={stakeAmountPi}
                 onChange={(e) => setStakeAmountPi(e.target.value)}
                 placeholder="Amount in Pi"
-                className="min-w-0 flex-1 min-h-[42px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed"
+                className="min-w-0 flex-1 min-h-10.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
@@ -577,7 +577,7 @@ export default function StakingPoolCard({
                     ? "Lock Pi into Genesis LP Vault"
                     : vaultPermission.reason
                 }
-                className="shrink-0 whitespace-nowrap min-h-[42px] rounded-xl bg-cyan-500 px-3.5 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5"
+                className="shrink-0 whitespace-nowrap min-h-10.5 rounded-xl bg-cyan-500 px-3.5 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
                 <span>{!vaultPermission.allowed ? "T3 Lock" : submitting ? "Locking..." : "Stake"}</span>
@@ -598,7 +598,7 @@ export default function StakingPoolCard({
                   disabled={!vaultPermission.allowed}
                   onClick={() => setLockTierDays(tier.days)}
                   aria-pressed={lockTierDays === tier.days}
-                  className={`min-h-[38px] rounded-lg border font-mono text-[11px] font-semibold whitespace-nowrap disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer ${
+                  className={`min-h-9.5 rounded-lg border font-mono text-[11px] font-semibold whitespace-nowrap disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer ${
                     lockTierDays === tier.days
                       ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
                       : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -621,7 +621,7 @@ export default function StakingPoolCard({
                   onClick={() => handleClaim()}
                   disabled={!vaultPermission.allowed || claimingId !== null}
                   title={vaultPermission.allowed ? "Claim all accrued rewards" : vaultPermission.reason}
-                  className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg bg-emerald-500 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
+                  className="shrink-0 whitespace-nowrap min-h-8.5 rounded-lg bg-emerald-500 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   <span>
@@ -712,7 +712,7 @@ export default function StakingPoolCard({
                               type="button"
                               onClick={() => handleClaim(st.stakeId)}
                               disabled={!vaultPermission.allowed || claimingId !== null}
-                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-emerald-700/80 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
+                              className="shrink-0 whitespace-nowrap min-h-8 rounded-lg border border-emerald-700/80 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
                             >
                               {claimingId === st.stakeId ? "..." : "Claim"}
                             </button>
@@ -732,7 +732,7 @@ export default function StakingPoolCard({
                                     ? "Initiate 7-day unbonding cooldown"
                                     : `Locked until ${formatShortDate(st.unlocksAt)}`
                               }
-                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-amber-600 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
+                              className="shrink-0 whitespace-nowrap min-h-8 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-amber-600 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                             >
                               <Unlock className="h-3 w-3 shrink-0" />
                               <span>
@@ -756,7 +756,7 @@ export default function StakingPoolCard({
                                 !unbondReady ||
                                 unstakingId === st.stakeId
                               }
-                              className="shrink-0 whitespace-nowrap min-h-[32px] rounded-lg border border-amber-700/80 bg-amber-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-900/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
+                              className="shrink-0 whitespace-nowrap min-h-8 rounded-lg border border-amber-700/80 bg-amber-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-900/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
                             >
                               {unstakingId === st.stakeId
                                 ? "..."

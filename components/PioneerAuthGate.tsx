@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
@@ -92,7 +92,7 @@ export default function PioneerAuthGate({ children }: PioneerAuthGateProps) {
             <button
               type="button"
               onClick={handleDevBypass}
-              className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold text-xs uppercase tracking-wider rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
+              className="w-full min-h-11 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-semibold text-xs uppercase tracking-wider rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>Bypass & Enter Mesh Grid</span>

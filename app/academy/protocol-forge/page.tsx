@@ -76,7 +76,7 @@ export default function ProtocolForgeSector() {
             <Link
               href="/academy"
               aria-label="Back to Academy"
-              className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
+              className="min-h-11 min-w-11 shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -109,7 +109,7 @@ export default function ProtocolForgeSector() {
             onChange={(e) => setProtocolLogic(e.target.value)}
             disabled={isCompiling}
             spellCheck="false"
-            className="flex-1 min-h-[180px] w-full bg-slate-900 border border-slate-800 rounded-xl p-3.5 font-mono text-xs text-purple-300 focus:outline-none focus:border-purple-600 transition-colors resize-none disabled:opacity-50 leading-relaxed"
+            className="flex-1 min-h-45 w-full bg-slate-900 border border-slate-800 rounded-xl p-3.5 font-mono text-xs text-purple-300 focus:outline-none focus:border-purple-600 transition-colors resize-none disabled:opacity-50 leading-relaxed"
           />
         </div>
 
@@ -117,7 +117,7 @@ export default function ProtocolForgeSector() {
           type="button"
           onClick={handleCompile}
           disabled={isCompiling || !protocolLogic.trim()}
-          className="w-full min-h-[44px] py-3 px-4 bg-slate-900 hover:border-purple-500 border border-purple-700/70 text-purple-300 font-mono text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap cursor-pointer"
+          className="w-full min-h-11 py-3 px-4 bg-slate-900 hover:border-purple-500 border border-purple-700/70 text-purple-300 font-mono text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap cursor-pointer"
         >
           {isCompiling ? (
             <>

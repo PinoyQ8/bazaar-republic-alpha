@@ -454,13 +454,13 @@ export function EscrowCard({
             value={escrowId}
             onChange={(e) => setEscrowId(e.target.value)}
             placeholder="Enter Escrow ID..."
-            className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
+            className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
           />
         </div>
         <button
           type="submit"
           disabled={loading || executing}
-          className="shrink-0 whitespace-nowrap min-h-[44px] px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="shrink-0 whitespace-nowrap min-h-11 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <RefreshCw
@@ -569,7 +569,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('RELEASE')}
                   disabled={loading || executing || isFrozenAccount}
-                  className="w-full min-h-[44px] px-3 py-2.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full min-h-11 px-3 py-2.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   {executing && pendingAction === 'RELEASE' ? (
                     <span>RELEASING FUNDS...</span>
@@ -592,7 +592,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('DISPUTE')}
                   disabled={loading || executing || isFrozenAccount}
-                  className="w-full min-h-[44px] px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                  className="w-full min-h-11 px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                 >
                   OPEN DISPUTE
                 </button>
@@ -601,7 +601,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('REFUND')}
                   disabled={loading || executing || !isExpired || isFrozenAccount}
-                  className={`w-full min-h-[44px] px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
+                  className={`w-full min-h-11 px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
                     isExpired && !isFrozenAccount
                       ? 'bg-cyan-950/50 hover:bg-cyan-900/50 text-cyan-200 border-cyan-800/70 cursor-pointer'
                       : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
@@ -629,7 +629,7 @@ export function EscrowCard({
                       onChange={(e) => setDisputeReason(e.target.value)}
                       placeholder="Briefly describe the issue (optional)..."
                       disabled={executing}
-                      className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-sans text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
+                      className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-sans text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
                     />
                   ) : (
                     <p className="text-[11px] font-sans text-slate-300 leading-relaxed">
@@ -647,7 +647,7 @@ export function EscrowCard({
                         setPendingAction(null);
                         setDisputeReason('');
                       }}
-                      className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 text-slate-300 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 text-slate-300 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                     >
                       CANCEL
                     </button>
@@ -655,7 +655,7 @@ export function EscrowCard({
                       type="button"
                       disabled={executing}
                       onClick={() => void executeDirectEscrowAction(pendingAction)}
-                      className={`min-h-[44px] px-3 py-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
+                      className={`min-h-11 px-3 py-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
                         pendingAction === 'DISPUTE'
                           ? 'bg-rose-500 hover:bg-rose-400 text-slate-950'
                           : pendingAction === 'REFUND'
@@ -683,7 +683,7 @@ export function EscrowCard({
                     setPendingAction(null);
                     setForceQrOverride((prev) => !prev);
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <QrCode size={12} className="shrink-0" />
                   <span>

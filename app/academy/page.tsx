@@ -390,7 +390,7 @@ export default function AcademyPage() {
             href="/dashboard"
             aria-label="Back to Dashboard"
             title="Back to Dashboard"
-            className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
+            className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -411,7 +411,7 @@ export default function AcademyPage() {
           disabled={isLoading}
           aria-label="Refresh Academy Progress"
           title="Refresh Academy Progress"
-          className="shrink-0 whitespace-nowrap min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 disabled:opacity-50 transition-colors duration-150 cursor-pointer text-xs font-mono"
+          className="shrink-0 whitespace-nowrap min-h-11 min-w-11 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 disabled:opacity-50 transition-colors duration-150 cursor-pointer text-xs font-mono"
         >
           <RefreshCw
             className={`w-3.5 h-3.5 shrink-0 ${
@@ -554,14 +554,14 @@ export default function AcademyPage() {
       {statusNotice && (
         <div className="p-3 rounded-2xl border border-emerald-800/70 bg-emerald-950/40 text-xs text-emerald-200 flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-          <span className="min-w-0 break-words">{statusNotice}</span>
+          <span className="min-w-0 wrap-break-word">{statusNotice}</span>
         </div>
       )}
 
       {error && (
         <div className="p-3 rounded-2xl border border-rose-800/70 bg-rose-950/40 text-xs text-rose-200 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-          <span className="min-w-0 break-words">{error}</span>
+          <span className="min-w-0 wrap-break-word">{error}</span>
         </div>
       )}
 
@@ -594,7 +594,7 @@ export default function AcademyPage() {
                   setHasUserPickedStep(true);
                   setSelectedPhaseNum(phase.phaseNumber);
                 }}
-                className={`min-h-[48px] min-w-0 rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
+                className={`min-h-12 min-w-0 rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
                   isSelected
                     ? 'border-emerald-600 bg-emerald-950/60 text-emerald-200 font-semibold'
                     : isDone
@@ -678,7 +678,7 @@ export default function AcademyPage() {
             {activeStepStatus === 'COMPLETED' ? (
               <Link
                 href={activePhase.primaryRoute}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Completed — Review Step</span>
@@ -690,7 +690,7 @@ export default function AcademyPage() {
                   setHasUserPickedStep(false);
                   setSelectedPhaseNum(currentPhaseNumber);
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <span>Go to Current Step (Step {currentPhaseNumber})</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -698,7 +698,7 @@ export default function AcademyPage() {
             ) : !activeUid ? (
               <Link
                 href="/scan"
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <span>Sign In to Start Step</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -708,7 +708,7 @@ export default function AcademyPage() {
                 type="button"
                 onClick={handleStep1QuickUpgrade}
                 disabled={isUpgrading}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 {isUpgrading ? (
                   <>
@@ -725,7 +725,7 @@ export default function AcademyPage() {
             ) : (
               <Link
                 href={activePhase.primaryRoute}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <span>Start Step</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -737,7 +737,7 @@ export default function AcademyPage() {
               {activePhase.phaseNumber === 1 && activeStepStatus === 'CURRENT' && activeUid ? (
                 <Link
                   href={activePhase.primaryRoute}
-                  className="min-h-[44px] flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                  className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
                   <span>Full Step Guide</span>
                 </Link>
@@ -745,7 +745,7 @@ export default function AcademyPage() {
 
               <Link
                 href={activePhase.practiceRoute}
-                className="min-h-[44px] flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
                 <span>Practice Tool · {activePhase.practiceLabel}</span>
@@ -789,7 +789,7 @@ export default function AcademyPage() {
                   setHasUserPickedStep(true);
                   setSelectedPhaseNum(phase.phaseNumber);
                 }}
-                className={`w-full min-h-[56px] rounded-2xl border p-3 text-left flex items-center justify-between gap-2.5 transition-colors duration-150 cursor-pointer ${
+                className={`w-full min-h-14 rounded-2xl border p-3 text-left flex items-center justify-between gap-2.5 transition-colors duration-150 cursor-pointer ${
                   isSelected
                     ? 'border-emerald-700/70 bg-slate-900'
                     : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'
@@ -896,7 +896,7 @@ export default function AcademyPage() {
               (highlight) => (
                 <li key={highlight} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="min-w-0 break-words">{highlight}</span>
+                  <span className="min-w-0 wrap-break-word">{highlight}</span>
                 </li>
               )
             )}
@@ -916,7 +916,7 @@ export default function AcademyPage() {
               const target = document.getElementById('pi-network-curriculum');
               target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="w-full min-h-11 px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             <span>Read Full KYC &amp; Mainnet Migration Lesson</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -967,7 +967,7 @@ export default function AcademyPage() {
                 aria-selected={isSelected}
                 aria-controls={`curriculum-panel-${lesson.id}`}
                 onClick={() => setSelectedCurriculumId(lesson.id)}
-                className={`min-h-[44px] min-w-0 rounded-xl border px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs transition-colors duration-150 cursor-pointer ${
+                className={`min-h-11 min-w-0 rounded-xl border px-2.5 py-2 flex items-center justify-center gap-1.5 text-xs transition-colors duration-150 cursor-pointer ${
                   isSelected
                     ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200 font-semibold'
                     : isKyc
@@ -1140,7 +1140,7 @@ export default function AcademyPage() {
                     <span className="w-5 h-5 rounded-md border border-emerald-800/70 bg-emerald-950/60 text-emerald-300 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       {index + 1}
                     </span>
-                    <span className="min-w-0 break-words">{step}</span>
+                    <span className="min-w-0 wrap-break-word">{step}</span>
                   </li>
                 ))}
               </ol>
@@ -1174,7 +1174,7 @@ export default function AcademyPage() {
               {activeCurriculumLesson.keyTakeaways.map((takeaway) => (
                 <li key={takeaway} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="min-w-0 break-words">{takeaway}</span>
+                  <span className="min-w-0 wrap-break-word">{takeaway}</span>
                 </li>
               ))}
             </ul>

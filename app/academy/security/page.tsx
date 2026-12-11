@@ -76,7 +76,7 @@ export default function SecurityTraining() {
         <div className="flex justify-between items-center gap-2 border-b border-slate-800 pb-3">
           <Link
             href="/academy"
-            className="min-h-[44px] px-3 rounded-xl border border-slate-800 bg-slate-900 inline-flex items-center text-xs font-mono text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors shrink-0 whitespace-nowrap"
+            className="min-h-11 px-3 rounded-xl border border-slate-800 bg-slate-900 inline-flex items-center text-xs font-mono text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors shrink-0 whitespace-nowrap"
           >
             &larr; Back to Academy
           </Link>
@@ -126,7 +126,7 @@ export default function SecurityTraining() {
               type="button"
               disabled={saving}
               onClick={() => void nextModule()}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-between transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-between transition-colors shrink-0 whitespace-nowrap cursor-pointer"
             >
               <span>
                 {saving

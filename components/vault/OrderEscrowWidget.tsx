@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useBazaarVault, EscrowDetails } from '@/hooks/useBazaarVault';
@@ -170,7 +170,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
         <button
           type="button"
           onClick={() => loadState()}
-          className="min-h-[44px] w-full px-3 py-2 text-xs font-semibold bg-slate-950 border border-slate-800 hover:border-slate-700 text-cyan-300 rounded-xl transition-colors cursor-pointer"
+          className="min-h-11 w-full px-3 py-2 text-xs font-semibold bg-slate-950 border border-slate-800 hover:border-slate-700 text-cyan-300 rounded-xl transition-colors cursor-pointer"
         >
           Retry Lookup
         </button>
@@ -218,7 +218,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
           type="button"
           onClick={() => handleLockOnChain(false)}
           disabled={actionLoading || autoSyncing}
-          className="w-full min-h-[44px] py-2.5 px-4 bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+          className="w-full min-h-11 py-2.5 px-4 bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
         >
           {actionLoading || autoSyncing
             ? 'Sealing Escrow On-Chain...'
@@ -231,7 +231,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
           type="button"
           onClick={handleRelease}
           disabled={actionLoading}
-          className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+          className="w-full min-h-11 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
         >
           {actionLoading
             ? 'Releasing Funds...'

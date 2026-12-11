@@ -57,7 +57,7 @@ export default function EldersChatSector() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-slate-700 transition-colors"
+            className="min-h-11 min-w-11 shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-slate-700 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -77,7 +77,7 @@ export default function EldersChatSector() {
         </div>
 
         {/* Message List */}
-        <div className="flex-1 min-h-[280px] max-h-[52dvh] overflow-y-auto px-3.5 py-4 space-y-3">
+        <div className="flex-1 min-h-70 max-h-[52dvh] overflow-y-auto px-3.5 py-4 space-y-3">
           {messages.map((msg: Message) => (
             <div
               key={msg.id}
@@ -111,7 +111,7 @@ export default function EldersChatSector() {
               <span className="text-[11px] font-mono text-rose-300 font-semibold block mb-0.5">
                 Message Blocked
               </span>
-              <p className="text-xs text-rose-200 break-words">
+              <p className="text-xs text-rose-200 wrap-break-word">
                 {parseErrorMessage(error)}
               </p>
             </div>
@@ -128,13 +128,13 @@ export default function EldersChatSector() {
               onChange={handleInputChange}
               placeholder="Ask a question..."
               disabled={isLoading || !!error}
-              className="flex-1 min-w-0 min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-600 disabled:opacity-50"
+              className="flex-1 min-w-0 min-h-11 bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-600 disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading || !!error}
               aria-label="Send message"
-              className="min-h-[44px] min-w-[44px] px-3 flex items-center justify-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition-colors disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shrink-0 whitespace-nowrap cursor-pointer"
+              className="min-h-11 min-w-11 px-3 flex items-center justify-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition-colors disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shrink-0 whitespace-nowrap cursor-pointer"
             >
               {isLoading ? (
                 <span className="w-4 h-4 border-2 border-slate-700 border-t-slate-950 rounded-full animate-spin motion-reduce:animate-none" />

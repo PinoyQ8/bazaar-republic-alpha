@@ -1,4 +1,4 @@
-ï»¿'use client';
+'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
@@ -100,7 +100,7 @@ export default function MeshNodePage() {
   useEffect(() => {
     if (!heartbeat.lastHeartbeatAt) return;
     appendLog(
-      `[HEARTBEAT] ${friendlyLabel} (${activeUid}) Â· status=${heartbeat.nodeStatus} Â· shield=${heartbeat.uptimeShield.toFixed(1)}%`
+      `[HEARTBEAT] ${friendlyLabel} (${activeUid}) · status=${heartbeat.nodeStatus} · shield=${heartbeat.uptimeShield.toFixed(1)}%`
     );
   }, [
     activeUid,
@@ -221,7 +221,7 @@ export default function MeshNodePage() {
             onClick={handleToggleNode}
             disabled={isTogglingPower}
             aria-label={isOnline ? 'Turn Node Offline' : 'Turn Node Online'}
-            className={`shrink-0 min-h-[44px] min-w-[44px] p-2.5 rounded-xl border transition-colors duration-150 flex items-center justify-center cursor-pointer ${
+            className={`shrink-0 min-h-11 min-w-[44px] p-2.5 rounded-xl border transition-colors duration-150 flex items-center justify-center cursor-pointer ${
               isOnline
                 ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/60'
                 : 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'

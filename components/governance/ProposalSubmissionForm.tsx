@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useMemo, useState } from "react";
 import { FilePlus2, Lock, Send } from "lucide-react";
@@ -252,7 +252,7 @@ export default function ProposalSubmissionForm({
           id="proposal-domain-scope"
           value={domain}
           onChange={(e) => handleDomainChange(e.target.value as ProposalDomainScope)}
-          className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
+          className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
         >
           {DOMAIN_OPTIONS.map((opt) => {
             const unlocked =
@@ -261,7 +261,7 @@ export default function ProposalSubmissionForm({
               <option key={opt.value} value={opt.value}>
                 {opt.label} [{opt.chamber}] (Req: T{opt.requiredTier}
                 {opt.requiresFounder ? " + Founder" : ""}
-                {unlocked ? "" : " · LOCKED"})
+                {unlocked ? "" : " � LOCKED"})
               </option>
             );
           })}
@@ -289,7 +289,7 @@ export default function ProposalSubmissionForm({
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g., Mutual Aid Cap or 72h Hold Review"
           disabled={!permission.allowed || submitting}
-          className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
+          className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
         />
       </div>
 
@@ -325,7 +325,7 @@ export default function ProposalSubmissionForm({
             value={targetParameter}
             onChange={(e) => setTargetParameter(e.target.value)}
             disabled={!permission.allowed || submitting}
-            className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
+            className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-slate-200 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
           />
         </div>
         <div className="min-w-0 space-y-1.5">
@@ -342,7 +342,7 @@ export default function ProposalSubmissionForm({
             onChange={(e) => setProposedValue(e.target.value)}
             placeholder="e.g., 5000"
             disabled={!permission.allowed || submitting}
-            className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
+            className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
           />
         </div>
       </div>
@@ -362,7 +362,7 @@ export default function ProposalSubmissionForm({
       <button
         type="submit"
         disabled={!permission.allowed || submitting}
-        className="w-full min-h-[44px] rounded-xl bg-cyan-500 px-4 py-2.5 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+        className="w-full min-h-11 rounded-xl bg-cyan-500 px-4 py-2.5 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
       >
         {permission.allowed ? (
           <Send size={13} className="shrink-0" />

@@ -580,7 +580,7 @@ export function SoloHostLoginGate({
               refreshMode();
               void createChallenge();
             }}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-2 font-mono text-xs font-semibold text-slate-950 transition-colors duration-150 cursor-pointer"
+            className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-2 font-mono text-xs font-semibold text-slate-950 transition-colors duration-150 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5 shrink-0" />
             <span>Check Internet &amp; Retry</span>
@@ -696,7 +696,7 @@ export function SoloHostLoginGate({
           type="button"
           disabled={minting}
           onClick={() => void createChallenge()}
-          className="shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-50 px-3 py-2 font-mono text-xs font-semibold text-slate-100 transition-colors duration-150 cursor-pointer"
+          className="shrink-0 whitespace-nowrap min-h-11 inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-50 px-3 py-2 font-mono text-xs font-semibold text-slate-100 transition-colors duration-150 cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5 shrink-0" />
           <span>

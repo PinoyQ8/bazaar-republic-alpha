@@ -245,7 +245,7 @@ export default function HeirSuccessionPanel({
             type="button"
             onClick={() => runAction("PING")}
             disabled={busyAction !== null}
-            className="w-full min-h-[44px] py-2.5 px-4 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-11 py-2.5 px-4 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {busyAction === "PING" ? (
               <>
@@ -265,7 +265,7 @@ export default function HeirSuccessionPanel({
               type="button"
               onClick={() => runAction("TRIGGER_GRACE")}
               disabled={busyAction !== null}
-              className="min-h-[44px] py-2 px-3 bg-slate-950 hover:border-amber-700 disabled:opacity-50 border border-slate-800 text-amber-300 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-11 py-2 px-3 bg-slate-950 hover:border-amber-700 disabled:opacity-50 border border-slate-800 text-amber-300 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ShieldAlert size={13} className="shrink-0" />
               <span>Start 14d Grace</span>
@@ -274,7 +274,7 @@ export default function HeirSuccessionPanel({
               type="button"
               onClick={() => runAction("RETIRE_FOUNDER")}
               disabled={busyAction !== null}
-              className="min-h-[44px] py-2 px-3 bg-rose-950/50 hover:bg-rose-900/50 disabled:opacity-50 border border-rose-800/70 text-rose-300 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-11 py-2 px-3 bg-rose-950/50 hover:bg-rose-900/50 disabled:opacity-50 border border-rose-800/70 text-rose-300 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <UserMinus size={13} className="shrink-0" />
               <span>Retire Anchor</span>
@@ -284,7 +284,7 @@ export default function HeirSuccessionPanel({
       )}
 
       {feedback && (
-        <p className="text-xs text-cyan-200 bg-cyan-950/40 border border-cyan-800/60 rounded-xl px-3 py-2 break-words">
+        <p className="text-xs text-cyan-200 bg-cyan-950/40 border border-cyan-800/60 rounded-xl px-3 py-2 wrap-break-word">
           {feedback}
         </p>
       )}

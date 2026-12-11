@@ -96,7 +96,7 @@ export default function FounderAccountRoleCard() {
               if (nextTier === "GENESIS") setSelectedRole("GENESIS");
               else if (nextTier === "BAZAAR_FOUNDER") setSelectedRole("FOUNDER");
             }}
-            className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+            className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
           >
             <option value="CITIZEN">Tier 1 • CITIZEN</option>
             <option value="NOVICE">Tier 2 • NOVICE</option>
@@ -112,7 +112,7 @@ export default function FounderAccountRoleCard() {
           <select
             value={selectedRole}
             onChange={(e) => setSelectedRole(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+            className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
           >
             <option value="NONE">NONE (Unassigned Role Lock Test)</option>
             <option value="CITIZEN">CITIZEN (Chamber 5: Citizen)</option>
@@ -140,7 +140,7 @@ export default function FounderAccountRoleCard() {
           type="button"
           disabled={submitting}
           onClick={handleApplyRole}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-700/70 bg-cyan-950/60 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/60 disabled:opacity-50 cursor-pointer transition-colors"
+          className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-700/70 bg-cyan-950/60 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/60 disabled:opacity-50 cursor-pointer transition-colors"
         >
           {submitting ? (
             <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
@@ -154,7 +154,7 @@ export default function FounderAccountRoleCard() {
           type="button"
           disabled={submitting}
           onClick={handleRestoreFounder}
-          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-700/70 bg-amber-950/60 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-900/60 disabled:opacity-50 cursor-pointer transition-colors"
+          className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-700/70 bg-amber-950/60 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-900/60 disabled:opacity-50 cursor-pointer transition-colors"
         >
           <Crown className="h-3.5 w-3.5" />
           <span>Restore Founder</span>

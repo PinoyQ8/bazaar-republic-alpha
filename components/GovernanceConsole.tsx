@@ -184,7 +184,7 @@ export default function GovernanceConsole({
             onClick={() => void fetchLiveProposals()}
             disabled={loading}
             aria-label="Refresh DAO proposals"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 cursor-pointer disabled:opacity-50"
+            className="min-h-11 min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${
@@ -194,7 +194,7 @@ export default function GovernanceConsole({
           </button>
           <Link
             href="/governance"
-            className="min-h-[44px] inline-flex items-center gap-1 rounded-xl border border-cyan-800/70 bg-cyan-950/40 px-3 text-[11px] font-semibold text-cyan-200 hover:border-cyan-600"
+            className="min-h-11 inline-flex items-center gap-1 rounded-xl border border-cyan-800/70 bg-cyan-950/40 px-3 text-[11px] font-semibold text-cyan-200 hover:border-cyan-600"
           >
             <span>Full Hub</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -238,7 +238,7 @@ export default function GovernanceConsole({
             <p>No live governance proposals found yet.</p>
             <Link
               href="/governance"
-              className="min-h-[44px] inline-flex items-center gap-1 rounded-xl border border-cyan-800/70 bg-cyan-950/40 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-600"
+              className="min-h-11 inline-flex items-center gap-1 rounded-xl border border-cyan-800/70 bg-cyan-950/40 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-600"
             >
               <span>Create First Proposal</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -281,7 +281,7 @@ export default function GovernanceConsole({
                   {isElderReview ? (
                     <Link
                       href="/governance"
-                      className="min-h-[44px] rounded-xl border border-amber-700/80 bg-amber-950/60 px-3 py-2 font-semibold text-amber-200 hover:bg-amber-900/60 inline-flex items-center gap-1.5"
+                      className="min-h-11 rounded-xl border border-amber-700/80 bg-amber-950/60 px-3 py-2 font-semibold text-amber-200 hover:bg-amber-900/60 inline-flex items-center gap-1.5"
                     >
                       <Gavel className="h-3.5 w-3.5" />
                       <span>Review in Hub</span>
@@ -293,7 +293,7 @@ export default function GovernanceConsole({
                         disabled={!votePerm.allowed || isBusy}
                         onClick={() => void handleVote(prop.id, "YES")}
                         title={votePerm.allowed ? "Vote Yes" : votePerm.reason}
-                        className="min-h-[44px] rounded-xl border border-emerald-700 bg-emerald-950/60 px-3 py-2 font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
+                        className="min-h-11 rounded-xl border border-emerald-700 bg-emerald-950/60 px-3 py-2 font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
                       >
                         <ThumbsUp className="h-3.5 w-3.5" />
                         <span>Yes</span>
@@ -303,7 +303,7 @@ export default function GovernanceConsole({
                         disabled={!votePerm.allowed || isBusy}
                         onClick={() => void handleVote(prop.id, "NO")}
                         title={votePerm.allowed ? "Vote No" : votePerm.reason}
-                        className="min-h-[44px] rounded-xl border border-rose-800 bg-rose-950/50 px-3 py-2 font-semibold text-rose-200 hover:bg-rose-900/60 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
+                        className="min-h-11 rounded-xl border border-rose-800 bg-rose-950/50 px-3 py-2 font-semibold text-rose-200 hover:bg-rose-900/60 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
                       >
                         <ThumbsDown className="h-3.5 w-3.5" />
                         <span>No</span>
@@ -312,7 +312,7 @@ export default function GovernanceConsole({
                   ) : (
                     <Link
                       href="/governance"
-                      className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-semibold text-slate-300 hover:border-slate-600 inline-flex items-center gap-1"
+                      className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-semibold text-slate-300 hover:border-slate-600 inline-flex items-center gap-1"
                     >
                       <span>View Outcome</span>
                       <ArrowUpRight className="h-3.5 w-3.5" />

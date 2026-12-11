@@ -19,7 +19,7 @@ export default function RemoteAccessManual() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+            className="min-h-11 min-w-11 shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -49,7 +49,7 @@ export default function RemoteAccessManual() {
           </p>
           <Link
             href="/academy"
-            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+            className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
           >
             Return to Academy Path
           </Link>
@@ -109,7 +109,7 @@ curl http://localhost:31401/`}</pre>
                 </span>
               </div>
               <div className="p-3.5 border border-slate-800 bg-slate-900 rounded-xl space-y-1">
-                <strong className="text-cyan-300 block flex items-center gap-1.5">
+                <strong className="text-cyan-300 flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 shrink-0" />
                   <span>Container Validation</span>
                 </strong>
@@ -118,7 +118,7 @@ curl http://localhost:31401/`}</pre>
                 </span>
               </div>
               <div className="p-3.5 border border-slate-800 bg-slate-900 rounded-xl space-y-1">
-                <strong className="text-emerald-300 block flex items-center gap-1.5">
+                <strong className="text-emerald-300 flex items-center gap-1.5">
                   <Box className="w-3.5 h-3.5 shrink-0" />
                   <span>Uptime Shield Target</span>
                 </strong>

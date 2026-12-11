@@ -45,13 +45,13 @@ function CheckoutSuccessContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
         <Link
           href="/mesh/escrow"
-          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
+          className="min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center transition-colors"
         >
           Open Escrow Vault
         </Link>
         <Link
           href="/dashboard/marketplace"
-          className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-center transition-colors"
+          className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-center transition-colors"
         >
           Back to Marketplace
         </Link>

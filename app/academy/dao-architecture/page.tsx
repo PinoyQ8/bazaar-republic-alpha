@@ -40,7 +40,7 @@ export default function DaoArchitectureModule() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+            className="min-h-11 min-w-11 shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -144,13 +144,13 @@ export default function DaoArchitectureModule() {
       <div className="flex flex-col gap-2">
         <Link
           href="/governance"
-          className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
+          className="w-full min-h-11 py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
         >
           Open Web3 DAO Hub
         </Link>
         <Link
           href="/academy"
-          className="w-full min-h-[44px] py-3 px-4 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
+          className="w-full min-h-11 py-3 px-4 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center transition-colors shrink-0 whitespace-nowrap"
         >
           Back to Academy
         </Link>

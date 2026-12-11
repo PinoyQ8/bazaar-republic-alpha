@@ -1,4 +1,4 @@
-ï»¿'use client';
+'use client';
 import { safePiAuthenticate } from '@/app/utils/safePi';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
@@ -609,7 +609,7 @@ function ScanBridgeContent() {
             className="rounded-2xl border border-amber-700/70 bg-amber-950/35 p-3.5 sm:p-4 space-y-2.5 text-xs"
           >
             <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              WAN_REQUIRED Â· Internet / HTTPS Needed for Pi Auth &amp; Payments
+              WAN_REQUIRED · Internet / HTTPS Needed for Pi Auth &amp; Payments
             </div>
             <p className="text-amber-100/90 leading-relaxed">
               {solohostMode === 'lan_only'
@@ -624,7 +624,7 @@ function ScanBridgeContent() {
             <button
               type="button"
               onClick={() => refreshMode()}
-              className="w-full min-h-[44px] rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
             >
               Check Internet Connection
             </button>
@@ -638,7 +638,7 @@ function ScanBridgeContent() {
             className="rounded-2xl border border-amber-800/60 bg-amber-950/25 p-3 space-y-1 text-[11px] text-amber-200"
           >
             <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-              WAN_REQUIRED Â· Store LAN Mode ({lanOrigin})
+              WAN_REQUIRED · Store LAN Mode ({lanOrigin})
             </div>
             <p className="text-amber-100/85 leading-snug">
               No public HTTPS origin (SOLOHOST_PUBLIC_URL) is configured. Pi Wallet &amp; remote Pi Sign-In require HTTPS; local store Wi-Fi links use {lanOrigin}.
@@ -670,7 +670,7 @@ function ScanBridgeContent() {
               className="w-full min-h-[48px] rounded-xl bg-amber-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
             >
               {isWanOffline
-                ? 'WAN_REQUIRED Â· Internet Needed'
+                ? 'WAN_REQUIRED · Internet Needed'
                 : signingIn
                 ? 'Connecting to Pi...'
                 : 'Sign In with Pi'}
@@ -688,7 +688,7 @@ function ScanBridgeContent() {
                 <button
                   type="button"
                   onClick={startScanner}
-                  className="shrink-0 whitespace-nowrap min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-[11px] font-semibold text-slate-100 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-[11px] font-semibold text-slate-100 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
                 >
                   Open Camera
                 </button>
@@ -696,7 +696,7 @@ function ScanBridgeContent() {
                 <button
                   type="button"
                   onClick={stopScanner}
-                  className="shrink-0 whitespace-nowrap min-h-[44px] rounded-xl border border-rose-800/70 bg-rose-950/60 px-3 py-2 font-mono text-[11px] font-semibold text-rose-200 hover:bg-rose-900/60 transition-colors duration-150 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-rose-800/70 bg-rose-950/60 px-3 py-2 font-mono text-[11px] font-semibold text-rose-200 hover:bg-rose-900/60 transition-colors duration-150 cursor-pointer"
                 >
                   Stop Camera
                 </button>
@@ -846,7 +846,7 @@ function ScanBridgeContent() {
                 className="w-full min-h-[48px] rounded-xl bg-amber-500 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
               >
                 {isWanOffline
-                  ? 'WAN_REQUIRED Â· Pi Wallet Offline'
+                  ? 'WAN_REQUIRED · Pi Wallet Offline'
                   : signingIn
                   ? 'Processing Pi Wallet...'
                   : isAlreadyConfirmed
@@ -874,7 +874,7 @@ function ScanBridgeContent() {
             <button
               type="button"
               onClick={handleResetChallenge}
-              className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 font-mono text-xs font-semibold text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 font-mono text-xs font-semibold text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
             >
               Scan or Enter Another Challenge
             </button>

@@ -189,7 +189,7 @@ export default function FounderAccountSettingsCard() {
             else if (nextTier === "BAZAAR_FOUNDER") setSelectedRole("BAZAAR_FOUNDER");
           }}
           disabled={saving}
-          className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+          className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
         >
           {TIER_CHOICES.map((choice) => (
             <option key={choice.value} value={choice.value}>
@@ -217,7 +217,7 @@ export default function FounderAccountSettingsCard() {
           value={selectedRole}
           onChange={(e) => setSelectedRole(e.target.value)}
           disabled={saving}
-          className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+          className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
         >
           {ROLE_CHOICES.map((role) => (
             <option key={role.value} value={role.value}>
@@ -244,7 +244,7 @@ export default function FounderAccountSettingsCard() {
           type="button"
           disabled={saving}
           onClick={() => applyAccountRole(selectedTier, selectedRole)}
-          className="min-h-[44px] rounded-xl bg-amber-500 py-2 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          className="min-h-11 rounded-xl bg-amber-500 py-2 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
         >
           <Save size={13} />
           <span>{saving ? "Syncing..." : "Apply Role"}</span>
@@ -254,7 +254,7 @@ export default function FounderAccountSettingsCard() {
           type="button"
           disabled={saving}
           onClick={() => applyAccountRole("BAZAAR_FOUNDER", "BAZAAR_FOUNDER")}
-          className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 py-2 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          className="min-h-11 rounded-xl border border-slate-700 bg-slate-900 py-2 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
         >
           <RotateCcw size={13} />
           <span>Restore Founder</span>

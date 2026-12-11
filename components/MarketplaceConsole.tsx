@@ -270,7 +270,7 @@ export default function MarketplaceConsole({
               type="button"
               onClick={() => handleModeSwitch("lan")}
               aria-pressed={isLan}
-              className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 isLan
                   ? "bg-emerald-950/70 text-emerald-200 border border-emerald-700/70"
                   : "bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200"
@@ -284,7 +284,7 @@ export default function MarketplaceConsole({
               type="button"
               onClick={() => handleModeSwitch("web")}
               aria-pressed={isWeb}
-              className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+              className={`min-h-11 min-w-0 flex items-center justify-center gap-1.5 rounded-xl py-1.5 px-2 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
                 isWeb
                   ? "bg-cyan-950/70 text-cyan-200 border border-cyan-700/70"
                   : "bg-slate-950 text-slate-400 border border-slate-800 hover:text-slate-200"
@@ -313,7 +313,7 @@ export default function MarketplaceConsole({
             role="tab"
             aria-selected={activeTab === "MARKET"}
             onClick={() => setActiveTab("MARKET")}
-            className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
+            className={`min-h-11 min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
               activeTab === "MARKET"
                 ? "border-emerald-700/80 bg-emerald-950/60 text-emerald-200"
                 : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -328,7 +328,7 @@ export default function MarketplaceConsole({
             role="tab"
             aria-selected={activeTab === "INVENTORY"}
             onClick={() => setActiveTab("INVENTORY")}
-            className={`min-h-[44px] min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
+            className={`min-h-11 min-w-0 flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
               activeTab === "INVENTORY"
                 ? inventoryAccess.allowed
                   ? "border-cyan-700/80 bg-cyan-950/60 text-cyan-200"
@@ -358,14 +358,14 @@ export default function MarketplaceConsole({
           <div className="grid grid-cols-2 gap-2 pt-1">
             <Link
               href={lastOrderUrl}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
+              className="min-h-11 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
             >
               <span>Open Order Receipt</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
             <Link
               href="/mesh/escrow"
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center gap-1.5"
+              className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center gap-1.5"
             >
               <span>Escrow Vault</span>
             </Link>
@@ -387,7 +387,7 @@ export default function MarketplaceConsole({
                   <select
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
+                    className="w-full min-w-0 min-h-11 appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
                     {categoryOptions.map((category) => (
                       <option key={category} value={category}>
@@ -411,7 +411,7 @@ export default function MarketplaceConsole({
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
-                    className="w-full min-w-0 min-h-[44px] appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
+                    className="w-full min-w-0 min-h-11 appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
                     <option value="DEFAULT">Newest First</option>
                     <option value="PRICE_ASC">Price: Low to High (Pi)</option>
@@ -431,7 +431,7 @@ export default function MarketplaceConsole({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search listings by title, ID, or seller..."
-                  className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
                 />
               </div>
 
@@ -443,7 +443,7 @@ export default function MarketplaceConsole({
                     setSortBy("DEFAULT");
                     setSearchQuery("");
                   }}
-                  className="shrink-0 whitespace-nowrap min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] font-semibold uppercase text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] font-semibold uppercase text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
                 >
                   Reset
                 </button>
@@ -507,7 +507,7 @@ export default function MarketplaceConsole({
                       type="button"
                       disabled={isLoading || effectiveFrozen}
                       onClick={() => handlePurchase(item.providerId, item.pricePi)}
-                      className="shrink-0 whitespace-nowrap min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      className="shrink-0 whitespace-nowrap min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       Buy with Escrow
                     </button>
@@ -534,7 +534,7 @@ export default function MarketplaceConsole({
           </p>
           <Link
             href="/academy/module-01"
-            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+            className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
           >
             Complete Step 1 in Academy
           </Link>
@@ -563,7 +563,7 @@ export default function MarketplaceConsole({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Listing title (e.g. SoloHost Setup Help)"
-                className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <textarea
                 rows={2}
@@ -577,7 +577,7 @@ export default function MarketplaceConsole({
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as ServiceCategory)}
-                  className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="DIGITAL_ASSET">Digital Asset</option>
                   <option value="COMPUTE">Compute</option>
@@ -592,7 +592,7 @@ export default function MarketplaceConsole({
                   value={newPricePi}
                   onChange={(e) => setNewPricePi(e.target.value)}
                   placeholder="Price in Pi"
-                  className="w-full min-w-0 min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -600,7 +600,7 @@ export default function MarketplaceConsole({
             <button
               type="submit"
               disabled={effectiveFrozen || isCreatingListing}
-              className="w-full min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isCreatingListing ? "Publishing Listing..." : "Publish Listing"}
             </button>
@@ -629,7 +629,7 @@ export default function MarketplaceConsole({
                     <button
                       type="button"
                       onClick={() => handleToggleListing(item.listingId, "PAUSED")}
-                      className="min-h-[44px] px-3 py-2 rounded-xl border border-amber-800/70 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50 text-xs font-semibold shrink-0 cursor-pointer"
+                      className="min-h-11 px-3 py-2 rounded-xl border border-amber-800/70 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50 text-xs font-semibold shrink-0 cursor-pointer"
                     >
                       Pause
                     </button>
@@ -655,7 +655,7 @@ export default function MarketplaceConsole({
                   setStatusMsg(res.message);
                   await fetchMarketData();
                 }}
-                className="w-full min-h-[44px] bg-slate-950 hover:border-amber-600 border border-slate-800 text-amber-300 px-4 py-2.5 rounded-xl font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full min-h-11 bg-slate-950 hover:border-amber-600 border border-slate-800 text-amber-300 px-4 py-2.5 rounded-xl font-mono text-xs font-semibold transition-colors cursor-pointer"
               >
                 Seed Sandbox Listings (Dev Only)
               </button>

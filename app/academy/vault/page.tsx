@@ -72,7 +72,7 @@ export default function VaultSector() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
+            className="min-h-11 min-w-[44px] shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -91,7 +91,7 @@ export default function VaultSector() {
           onClick={() => void loadVault()}
           disabled={loading}
           aria-label="Refresh vault status"
-          className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 inline-flex items-center justify-center gap-1.5 text-xs font-mono cursor-pointer disabled:opacity-50 shrink-0"
+          className="min-h-11 min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 inline-flex items-center justify-center gap-1.5 text-xs font-mono cursor-pointer disabled:opacity-50 shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin motion-reduce:animate-none" : ""}`} />
           <span className="hidden sm:inline">Refresh</span>
@@ -110,7 +110,7 @@ export default function VaultSector() {
           <p>Sign in with Pi Browser to inspect your live account vault, passkeys, and wallet shield status.</p>
           <Link
             href="/scan"
-            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+            className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
           >
             Sign In with Pi
           </Link>

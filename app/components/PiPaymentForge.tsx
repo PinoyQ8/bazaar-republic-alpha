@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -202,7 +202,7 @@ export default function PiPaymentForge({
         type="button"
         onClick={handleStake}
         disabled={processing}
-        className="w-full min-h-[44px] py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap cursor-pointer"
+        className="w-full min-h-11 py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap cursor-pointer"
       >
         {processing ? (
           <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none text-slate-950" />
