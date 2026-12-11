@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { BAZAAR_VAULT_CONTRACT_ID } from '@/services/bazaarVaultService';
 import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
 import {
+  isUnassignedOrPlaceholder,
   isValidSoloHostNodeId,
   resolveAndValidateSoloHostRuntimeIdentity,
   type BoundOperatorContext,
@@ -23,6 +24,22 @@ function detectLocalIpv4(): string {
     }
   }
   return '127.0.0.1';
+}
+
+function isUsablePioneerRecord(record: {
+  uid?: string | null;
+  username?: string | null;
+} | null): boolean {
+  if (!record || typeof record.uid !== 'string') return false;
+  if (record.uid.startsWith('host:')) return false;
+  if (isUnassignedOrPlaceholder(record.uid)) return false;
+  if (
+    typeof record.username === 'string' &&
+    record.username.trim().startsWith('Host-')
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export async function GET() {
@@ -51,33 +68,68 @@ export async function GET() {
         where: { status: 'ACTIVE' },
       });
 
-      // Best-effort lookup of bound operator identity when DB is reachable (non-secret fields only)
       const configuredUid = (
         process.env.SOLOHOST_OPERATOR_UID ||
         process.env.FOUNDER_PI_UID ||
         ''
       ).trim();
 
-      const matchedPioneer = configuredUid
-        ? await db.pioneerNode
-            .findUnique({
-              where: { uid: configuredUid },
-              select: { uid: true, username: true, walletAddress: true },
-            })
-            .catch(() => null)
-        : rawConfiguredNodeId && isValidSoloHostNodeId(rawConfiguredNodeId)
-        ? await db.pioneerNode
-            .findFirst({
-              where: { nodeId: rawConfiguredNodeId },
-              select: { uid: true, username: true, walletAddress: true },
-            })
-            .catch(() => null)
-        : null;
+      let matchedPioneer: {
+        uid: string;
+        username: string | null;
+        walletAddress: string | null;
+      } | null = null;
+
+      if (configuredUid) {
+        matchedPioneer = await db.pioneerNode
+          .findUnique({
+            where: { uid: configuredUid },
+            select: { uid: true, username: true, walletAddress: true },
+          })
+          .catch(() => null);
+      }
+
+      if (!matchedPioneer && rawConfiguredNodeId && isValidSoloHostNodeId(rawConfiguredNodeId)) {
+        const nodeMatch = await db.pioneerNode
+          .findFirst({
+            where: {
+              nodeId: rawConfiguredNodeId,
+              NOT: { uid: { startsWith: 'host:' } },
+            },
+            orderBy: { lastHeartbeat: 'desc' },
+            select: { uid: true, username: true, walletAddress: true },
+          })
+          .catch(() => null);
+
+        if (isUsablePioneerRecord(nodeMatch)) {
+          matchedPioneer = nodeMatch;
+        }
+      }
+
+      if (!matchedPioneer && db.pioneerNode?.findFirst) {
+        const latestActivePioneer = await db.pioneerNode
+          .findFirst({
+            where: {
+              status: 'ACTIVE',
+              NOT: { uid: { startsWith: 'host:' } },
+            },
+            orderBy: { lastHeartbeat: 'desc' },
+            select: { uid: true, username: true, walletAddress: true },
+          })
+          .catch(() => null);
+
+        if (isUsablePioneerRecord(latestActivePioneer)) {
+          matchedPioneer = latestActivePioneer;
+        }
+      }
 
       if (matchedPioneer) {
         boundOperator = {
           uid: matchedPioneer.uid,
-          username: matchedPioneer.username,
+          username:
+            matchedPioneer.username && !isUnassignedOrPlaceholder(matchedPioneer.username)
+              ? matchedPioneer.username
+              : null,
           walletAddress: matchedPioneer.walletAddress,
         };
       }
