@@ -1,4 +1,15 @@
+// Location: app/api/genesis-handshake/route.ts
+import os from 'os';
 import { NextResponse } from 'next/server';
+import {
+  getAuthoritativePioneerByUid,
+  readMeshSessionCookie,
+} from '@/lib/solohost-auth';
+import {
+  isValidSoloHostNodeId,
+  resolveAndValidateSoloHostRuntimeIdentity,
+  separateSoloHostIdentities,
+} from '@/lib/solohost-identity';
 
 // Academy Payload
 const ACADEMY_PAYLOAD = {
@@ -42,7 +53,7 @@ export async function POST(request: Request) {
   try {
     // 1. Extract IP for Rate Limiting
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
-    
+
     if (!applyRateLimit(ip)) {
       return NextResponse.json(
         { error: "MESH Shield Active: Rate Limit Exceeded. Cool down node." },
@@ -51,11 +62,17 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { nodeId, masterTS } = body;
+    const { nodeId, soloHostId, masterTS } = body;
 
     // 2. Strict Data Sanitization & Node Signature Check
     const nodeRegex = /^genesis-(0[0-9]{2}|100)$/;
-    if (!nodeId || !nodeRegex.test(nodeId)) {
+    const isGenesisSlot = typeof nodeId === 'string' && nodeRegex.test(nodeId);
+    const isSoloHostNode =
+      typeof nodeId === 'string' &&
+      isValidSoloHostNodeId(nodeId) &&
+      (/^(Node-|BZR-SH-)/i.test(nodeId) || /SoloHost$/i.test(nodeId));
+
+    if (!nodeId || (!isGenesisSlot && !isSoloHostNode)) {
       return NextResponse.json(
         { error: "Handshake Refused: Invalid Node Signature Key." },
         { status: 401 }
@@ -78,10 +95,38 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Successful Execution
+    // 4. Separate verified userId (only from server-verified HttpOnly session) from host soloHostId / nodeId
+    const sessionUid = readMeshSessionCookie(request);
+    const sessionStanding = sessionUid
+      ? await getAuthoritativePioneerByUid(sessionUid)
+      : null;
+    const authenticatedStanding =
+      sessionStanding && sessionStanding.ok ? sessionStanding.standing : null;
+
+    const runtimeIdentity = resolveAndValidateSoloHostRuntimeIdentity({
+      hostName: os.hostname(),
+    });
+    const separated = separateSoloHostIdentities({
+      piUid: authenticatedStanding?.uid || null,
+      soloHostId:
+        typeof soloHostId === 'string'
+          ? soloHostId
+          : isSoloHostNode
+          ? nodeId
+          : null,
+      fallbackEnvHost: true,
+    });
+
+    // 5. Successful Execution (never auto-trust unauthenticated handshake payloads for payment eligibility)
     return NextResponse.json({
       success: true,
       nodeId,
+      soloHostId: separated.soloHostId ?? runtimeIdentity.soloHostId,
+      nodeLabel: separated.nodeLabel ?? runtimeIdentity.nodeLabel,
+      userId: authenticatedStanding?.userId ?? null,
+      identityAuthenticated: Boolean(authenticatedStanding),
+      paymentEligible: false,
+      identityValid: runtimeIdentity.identityValid,
       timestamp: Date.now(),
       message: `Handshake verified. Welcome to the Academy, Node ${nodeId}.`,
       payload: ACADEMY_PAYLOAD

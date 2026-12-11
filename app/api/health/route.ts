@@ -4,6 +4,11 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { BAZAAR_VAULT_CONTRACT_ID } from '@/services/bazaarVaultService';
 import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
+import {
+  isValidSoloHostNodeId,
+  resolveAndValidateSoloHostRuntimeIdentity,
+  type BoundOperatorContext,
+} from '@/lib/solohost-identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +29,14 @@ export async function GET() {
   ensureReconnectWorkerStarted();
   let dbStatus = 'DISCONNECTED';
   let activeNodes = 0;
+  let boundOperator: BoundOperatorContext | null = null;
+
+  const hostName = os.hostname();
+  const rawConfiguredNodeId = (
+    process.env.SOLOHOST_ID ||
+    process.env.NODE_ID ||
+    ''
+  ).trim();
 
   try {
     const db = prisma as any;
@@ -37,22 +50,55 @@ export async function GET() {
       activeNodes = await db.pioneerNode.count({
         where: { status: 'ACTIVE' },
       });
+
+      // Best-effort lookup of bound operator identity when DB is reachable (non-secret fields only)
+      const configuredUid = (
+        process.env.SOLOHOST_OPERATOR_UID ||
+        process.env.FOUNDER_PI_UID ||
+        ''
+      ).trim();
+
+      const matchedPioneer = configuredUid
+        ? await db.pioneerNode
+            .findUnique({
+              where: { uid: configuredUid },
+              select: { uid: true, username: true, walletAddress: true },
+            })
+            .catch(() => null)
+        : rawConfiguredNodeId && isValidSoloHostNodeId(rawConfiguredNodeId)
+        ? await db.pioneerNode
+            .findFirst({
+              where: { nodeId: rawConfiguredNodeId },
+              select: { uid: true, username: true, walletAddress: true },
+            })
+            .catch(() => null)
+        : null;
+
+      if (matchedPioneer) {
+        boundOperator = {
+          uid: matchedPioneer.uid,
+          username: matchedPioneer.username,
+          walletAddress: matchedPioneer.walletAddress,
+        };
+      }
     }
   } catch (err: any) {
     console.warn('[HEALTH_CHECK_WARNING] Database check degraded:', err?.message || err);
   }
 
-  const hostName = os.hostname();
+  const identity = resolveAndValidateSoloHostRuntimeIdentity({
+    hostName,
+    boundPioneer: boundOperator,
+  });
+
   const deviceId = process.env.DEVICE_ID || hostName;
-  const nodeId = process.env.NODE_ID || `UNASSIGNED-${hostName}`;
-  const nodeLabel = process.env.NODE_LABEL || nodeId;
+  const nodeId = identity.nodeId || process.env.NODE_ID?.trim() || `UNASSIGNED-${hostName}`;
+  const nodeLabel = identity.nodeLabel || process.env.NODE_LABEL?.trim() || nodeId;
   const nodeIp = process.env.NODE_IP || detectLocalIpv4();
-  const isSoloHost =
-    process.env.SOLOHOST === 'true' ||
-    Boolean(process.env.SOLOHOST_RUNTIME || process.env.SOLOHOST_PUBLIC_URL);
+  const isSoloHost = identity.isSoloHost;
   const runtimeType = isSoloHost ? 'SOLOHOST' : process.env.RUNTIME_TYPE || 'STANDALONE';
   const runtime = process.env.RUNTIME_LABEL || process.env.SOLOHOST_RUNTIME || `${hostName}-Runtime`;
-  const operator = process.env.PIONEER_USERNAME || process.env.NODE_OPERATOR || 'UNASSIGNED';
+  const operator = identity.operator;
 
   return NextResponse.json(
     {
@@ -64,12 +110,30 @@ export async function GET() {
       runtime,
       runtimeType,
       isSoloHost,
+      identityValid: identity.identityValid,
+      identityErrors: identity.identityErrors,
+      identityWarnings: identity.identityWarnings,
+      identity: {
+        valid: identity.valid,
+        soloHostId: identity.soloHostId,
+        nodeId: identity.nodeId,
+        nodeLabel: identity.nodeLabel,
+        userId: identity.userId,
+        operator: identity.operator,
+        operatorResolved: identity.operatorResolved,
+        operatorSource: identity.operatorSource,
+        crossHostMismatch: identity.crossHostMismatch,
+        errors: identity.errors,
+        warnings: identity.warnings,
+      },
       node: {
         nodeId,
+        soloHostId: identity.soloHostId,
         nodeLabel,
         deviceId,
         ip: nodeIp,
         operator,
+        userId: identity.userId,
       },
     },
     { status: 200 }

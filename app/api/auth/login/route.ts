@@ -1,6 +1,7 @@
 // 🛡️ MESH API: Pioneer Authentication Node
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { resolveHostNodeIdentityFromEnv } from "@/lib/solohost-identity";
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,11 +38,16 @@ export async function POST(request: NextRequest) {
     if (isIdValid && isKeyValid) {
       console.log(`[ADJUDICATOR] ✅ Handshake Verified. Injecting Cookie Shield.`);
       
+      const hostEnv = resolveHostNodeIdentityFromEnv();
       const response = NextResponse.json(
         { 
           success: true, 
           message: "Founder Identity Verified. Welcome to the MESH.",
           user: { uid: "FOUNDER_NODE_ACTIVE_777", username: "PinoyQ8" },
+          userId: null,
+          soloHostId: hostEnv.rawSoloHostId || hostEnv.rawNodeId || null,
+          nodeId: hostEnv.rawNodeId || hostEnv.rawSoloHostId || null,
+          paymentEligible: false,
           accessToken: "MESH_ALPHA_TOKEN_SECURE"
         }, 
         { status: 200 }

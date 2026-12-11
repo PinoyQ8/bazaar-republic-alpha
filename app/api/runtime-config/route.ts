@@ -1,4 +1,5 @@
 // Location: app/api/runtime-config/route.ts
+import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import {
   checkWanReachableCached,
@@ -7,6 +8,7 @@ import {
   resolvePublicOrigin,
   type SoloHostOperatingMode,
 } from "@/lib/solohost-origin";
+import { resolveAndValidateSoloHostRuntimeIdentity } from "@/lib/solohost-identity";
 import { resolveVaultContractId } from "@/lib/soroban-config";
 import { ensureReconnectWorkerStarted } from "@/lib/pos/reconnect-worker";
 
@@ -72,16 +74,13 @@ export async function GET(req: NextRequest) {
   );
   const vaultContractId = resolveVaultContractId();
 
-  const isSoloHost =
-    process.env.SOLOHOST === "true" ||
-    Boolean(
-      process.env.SOLOHOST_RUNTIME ||
-        process.env.SOLOHOST_PUBLIC_URL ||
-        process.env.SOLOHOST_LAN_IP
-    );
+  const identity = resolveAndValidateSoloHostRuntimeIdentity({
+    hostName: os.hostname(),
+  });
+  const isSoloHost = identity.isSoloHost;
   const posEnabled = parseBooleanFlag(process.env.POS_ENABLED, true);
-  const nodeId = process.env.NODE_ID?.trim() || null;
-  const nodeLabel = process.env.NODE_LABEL?.trim() || null;
+  const nodeId = identity.nodeId || process.env.NODE_ID?.trim() || null;
+  const nodeLabel = identity.nodeLabel || process.env.NODE_LABEL?.trim() || null;
 
   return NextResponse.json(
     {
@@ -98,8 +97,27 @@ export async function GET(req: NextRequest) {
       wanReachable: wanStatus.reachable,
       posEnabled,
       isSoloHost,
+      soloHostId: identity.soloHostId,
       nodeId,
       nodeLabel,
+      userId: identity.userId,
+      operator: identity.operator,
+      identityValid: identity.identityValid,
+      identityErrors: identity.identityErrors,
+      identityWarnings: identity.identityWarnings,
+      identity: {
+        valid: identity.valid,
+        soloHostId: identity.soloHostId,
+        nodeId: identity.nodeId,
+        nodeLabel: identity.nodeLabel,
+        userId: identity.userId,
+        operator: identity.operator,
+        operatorResolved: identity.operatorResolved,
+        operatorSource: identity.operatorSource,
+        crossHostMismatch: identity.crossHostMismatch,
+        errors: identity.errors,
+        warnings: identity.warnings,
+      },
       checkedAt: new Date(wanStatus.checkedAt).toISOString(),
     },
     {
