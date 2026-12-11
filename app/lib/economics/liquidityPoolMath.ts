@@ -205,13 +205,20 @@ export function computeSwapAndFeeSplit(
   grossInputUnits: bigint,
   direction: SwapDirection,
   rebateBps: bigint = 0n,
-  baseFeeBps: bigint = SWAP_FEE_BPS
+  baseFeeBps: bigint = SWAP_FEE_BPS,
+  stakerShareBps: bigint = STAKER_SHARE_BPS
 ): SwapAndFeeSplitResult {
   if (grossInputUnits < 0n) {
     throw new Error("Swap gross input cannot be negative.");
   }
 
   const clampedRebateBps = rebateBps < 0n ? 0n : rebateBps > BPS_DENOMINATOR ? BPS_DENOMINATOR : rebateBps;
+  const clampedStakerShareBps =
+    stakerShareBps < 0n
+      ? 0n
+      : stakerShareBps > BPS_DENOMINATOR
+        ? BPS_DENOMINATOR
+        : stakerShareBps;
   const effectiveFeeBps = (baseFeeBps * (BPS_DENOMINATOR - clampedRebateBps)) / BPS_DENOMINATOR;
   const feeInputUnits = (grossInputUnits * effectiveFeeBps) / BPS_DENOMINATOR;
   const netInputUnits = grossInputUnits - feeInputUnits;
@@ -219,7 +226,7 @@ export function computeSwapAndFeeSplit(
   const feeMbzrSubunits =
     direction === "PI_TO_MBZR" ? piStroopsToMbzrSubunits(feeInputUnits) : feeInputUnits;
 
-  const stakerShareMbzrSubunits = (feeMbzrSubunits * STAKER_SHARE_BPS) / BPS_DENOMINATOR;
+  const stakerShareMbzrSubunits = (feeMbzrSubunits * clampedStakerShareBps) / BPS_DENOMINATOR;
   const polShareMbzrSubunits = feeMbzrSubunits - stakerShareMbzrSubunits;
 
   const netOutputUnits =
