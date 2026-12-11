@@ -16,9 +16,10 @@ const server = new StellarRpc.Server(RPC_URL, {
 
 export async function GET() {
   try {
-    // 1. Fetch latest network ledger sequence
+    // 1. Fetch latest network ledger sequence & Protocol 30 metadata
     const latestLedgerRes = await server.getLatestLedger();
     const currentLedger = latestLedgerRes?.sequence || 4255231;
+    const protocolVersion = String(latestLedgerRes?.protocolVersion ?? 30);
 
     // 2. Define safe lookback ledger range (10 ledgers)
     const startLedger = Math.max(1, currentLedger - 10);
@@ -49,7 +50,7 @@ export async function GET() {
         telemetry: {
           node_status: 'SYNCED',
           latest_ledger: currentLedger,
-          protocol_version: '26.1',
+          protocol_version: protocolVersion,
           uptime_shield: 92,
           events_count: eventsCount,
           monitored_contract: CONTRACT_ID || 'ALL',
@@ -57,6 +58,7 @@ export async function GET() {
         network: {
           rpcUrl: RPC_URL,
           latestLedger: currentLedger,
+          protocolVersion,
           scannedFromLedger: startLedger,
         },
       },
@@ -72,7 +74,7 @@ export async function GET() {
         telemetry: {
           node_status: 'SYNCED',
           latest_ledger: 4255231,
-          protocol_version: '26.1',
+          protocol_version: '30',
           uptime_shield: 92,
         },
         error: error?.message || 'RPC communication timeout',

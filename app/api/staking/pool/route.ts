@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getStakingDb, safeBigInt } from "@/app/lib/db/stakingDbHelper";
 import {
   EPOCH_REWARD_LEDGER_INDEXES,
+  EpochRewardLedgerRecord,
   LIQUIDITY_POOL_COLLECTIONS,
   LIQUIDITY_POOL_ID,
   LiquidityPoolConfigRecord,
@@ -13,6 +14,10 @@ import {
   GLOBAL_POOL_CAP_PI_STROOPS,
   piStroopsToMbzrSubunits,
 } from "@/app/lib/economics/liquidityPoolMath";
+import {
+  evaluateGenesisPoolTokenomics,
+  loadGenesisTokenomicsConfig,
+} from "@/app/lib/economics/dynamicTokenomicsEngine";
 
 export async function GET(req: NextRequest) {
   try {
@@ -47,9 +52,12 @@ export async function GET(req: NextRequest) {
       activeMbzrIssuedSubunits
     );
 
-    const activeEpoch = await db
-      .collection(LIQUIDITY_POOL_COLLECTIONS.epochs)
-      .findOne({ poolId: LIQUIDITY_POOL_ID, status: "OPEN" }, { sort: { epochNumber: -1 } });
+    const activeEpoch = (await db
+      .collection<EpochRewardLedgerRecord>(LIQUIDITY_POOL_COLLECTIONS.epochs)
+      .findOne(
+        { poolId: LIQUIDITY_POOL_ID, status: "OPEN" },
+        { sort: { epochNumber: -1 } }
+      )) as EpochRewardLedgerRecord | null;
 
     let stakes: StakePositionRecord[] = [];
     if (pioneerUid) {
@@ -59,6 +67,20 @@ export async function GET(req: NextRequest) {
         .sort({ stakedAt: -1 })
         .toArray()) as StakePositionRecord[];
     }
+
+    const tokenomicsConfig = await loadGenesisTokenomicsConfig(db, LIQUIDITY_POOL_ID);
+    const tokenomicsResult = evaluateGenesisPoolTokenomics({
+      pool: poolDoc,
+      activeEpoch,
+      config: tokenomicsConfig,
+      pioneer:
+        stakes.length > 0
+          ? {
+              uid: pioneerUid || undefined,
+              uptimePercentage: stakes[0].uptimeShieldPct,
+            }
+          : undefined,
+    });
 
     return NextResponse.json({
       success: true,
@@ -77,6 +99,30 @@ export async function GET(req: NextRequest) {
       },
       activeEpoch,
       stakes,
+      tokenomics: {
+        poolGuardrails: {
+          poolId: tokenomicsResult.poolGuardrails.poolId,
+          status: tokenomicsResult.poolGuardrails.status,
+          pegRatioMbzrPerPi: tokenomicsResult.poolGuardrails.pegRatioMbzrPerPi.toString(),
+          pegInvariantOk: tokenomicsResult.poolGuardrails.pegInvariantOk,
+          poolCapOk: tokenomicsResult.poolGuardrails.poolCapOk,
+          effectivePoolCapPiStroops:
+            tokenomicsResult.poolGuardrails.effectivePoolCapPiStroops.toString(),
+          remainingPoolCapPiStroops:
+            tokenomicsResult.poolGuardrails.remainingPoolCapPiStroops.toString(),
+          poolUtilizationBps:
+            tokenomicsResult.poolGuardrails.poolUtilizationBps.toString(),
+        },
+        uptimeShield: {
+          uptimePercentage: tokenomicsResult.uptimeShield.uptimePercentage,
+          status: tokenomicsResult.uptimeShield.status,
+          minUptimeThresholdPct: tokenomicsResult.uptimeShield.minUptimeThresholdPct,
+          targetUptimeShieldPct: tokenomicsResult.uptimeShield.targetUptimeShieldPct,
+          activityMultiplierBps:
+            tokenomicsResult.uptimeShield.activityMultiplierBps.toString(),
+        },
+        telemetry: tokenomicsResult.telemetry,
+      },
       indexedCollections: Object.keys(EPOCH_REWARD_LEDGER_INDEXES).length > 0 ? LIQUIDITY_POOL_COLLECTIONS : undefined,
     });
   } catch (err: unknown) {

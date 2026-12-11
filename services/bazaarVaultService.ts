@@ -16,6 +16,12 @@ import {
 import { VaultEscrowRecord, LockFundsParams, EscrowStatus } from "@/types/bazaar-vault";
 import { signEscrowAuthWithMlDsa65 } from "@/lib/pqEscrowAuth";
 import {
+  isTimelockActive,
+  isValidSorobanAddress,
+  resolveBaseAccountAddress,
+  resolveBaseContractAddress,
+} from "@/lib/protocol30";
+import {
   resolveVaultContractId,
   resolveTokenContractId,
   resolveSorobanRpcUrl,
@@ -86,8 +92,10 @@ export class BazaarVaultService {
 
   private assertValidStellarAddress(address: string, label: string): void {
     const trimmed = String(address || "").trim();
-    if (!StrKey.isValidEd25519PublicKey(trimmed) && !StrKey.isValidContract(trimmed)) {
-      throw new Error(`[VAULT-GUARD] Invalid ${label} address: ${address}`);
+    if (!isValidSorobanAddress(trimmed)) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid ${label} address: ${address} (expected G..., M..., C..., or W... StrKey)`
+      );
     }
   }
 
@@ -164,7 +172,10 @@ export class BazaarVaultService {
     const address = (callerAddress || SIMULATION_FALLBACK_ACCOUNT).trim();
     this.assertValidStellarAddress(address, "caller");
 
-    const dummyAccount = new Account(address, "0");
+    // Simulation source Account requires an unmuxed G... L1 account (unwrap M... or fall back if C.../W...)
+    const simSourceAccount =
+      resolveBaseAccountAddress(address) || SIMULATION_FALLBACK_ACCOUNT;
+    const dummyAccount = new Account(simSourceAccount, "0");
     const tx = new TransactionBuilder(dummyAccount, {
       fee: PI_BASE_FEE,
       networkPassphrase: this.networkPassphrase,
@@ -291,11 +302,11 @@ export class BazaarVaultService {
       "refundFunds"
     );
 
-    const nowUnix = BigInt(Math.floor(Date.now() / 1000));
-    if (vault.expires_at !== undefined && vault.expires_at > 0n && nowUnix < vault.expires_at) {
-      const expiresIso = new Date(Number(vault.expires_at) * 1000).toISOString();
+    const timelock = isTimelockActive(vault.expires_at);
+    if (timelock.active) {
+      const expiresIso = timelock.expiresAtIso || vault.expires_at?.toString() || "";
       throw new Error(
-        `[VAULT-GUARD] TIMELOCK_ACTIVE: Cannot refund escrow '${sanitizedId}' before on-chain expiry ${expiresIso} (expires_at=${vault.expires_at.toString()}).`
+        `[VAULT-GUARD] TIMELOCK_ACTIVE: Cannot refund escrow '${sanitizedId}' before on-chain expiry ${expiresIso} (expires_at=${vault.expires_at?.toString()}).`
       );
     }
 
@@ -384,10 +395,16 @@ export class BazaarVaultService {
     }
     const nonceVal = this.parsePositiveBigInt(params.nonce, "nonce");
 
-    const targetContractId = String(
+    const rawContractId = String(
       params.contractId || this.contract.contractId() || BAZAAR_VAULT_CONTRACT_ID
     ).trim();
-    this.assertValidStellarAddress(targetContractId, "targetContractId");
+    this.assertValidStellarAddress(rawContractId, "targetContractId");
+    const targetContractId = resolveBaseContractAddress(rawContractId);
+    if (!targetContractId) {
+      throw new Error(
+        `[VAULT-GUARD] targetContractId (${rawContractId}) must be a valid C... or W... contract address.`
+      );
+    }
 
     if (targetContractId !== this.contract.contractId()) {
       throw new Error(
@@ -504,7 +521,12 @@ export class BazaarVaultService {
     operation: xdr.Operation,
     signer: Keypair | ((txXdr: string) => Promise<string>)
   ): Promise<VaultTxResponse> {
-    const trimmedSource = sourceAddress.trim();
+    const trimmedSource = resolveBaseAccountAddress(sourceAddress);
+    if (!trimmedSource) {
+      throw new Error(
+        `[VAULT-GUARD] Transaction source must resolve to an L1 G... account (got "${sourceAddress}").`
+      );
+    }
     const sequence = await this.getAccountSequence(trimmedSource);
     const account = new Account(trimmedSource, sequence);
 

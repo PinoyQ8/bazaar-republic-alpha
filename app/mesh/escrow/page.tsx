@@ -24,6 +24,10 @@ import {
   GOVERNANCE_TIER_META,
   normalizeTierLevel,
 } from '@/app/lib/governance/tierRbac';
+import {
+  getWebAuthnEnvironmentStatus,
+  type WebAuthnEnvironmentStatus,
+} from '@/app/utils/webauthSupport';
 
 export interface EscrowVaultItem {
   id: string;
@@ -101,6 +105,11 @@ export default function MeshEscrowPage() {
   const [description, setDescription] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [webAuthnEnv, setWebAuthnEnv] = useState<WebAuthnEnvironmentStatus | null>(null);
+
+  useEffect(() => {
+    setWebAuthnEnv(getWebAuthnEnvironmentStatus());
+  }, []);
 
   // RBAC Evaluation
   const effectiveTier = normalizeTierLevel(pioneer?.tier ?? 1);
@@ -371,7 +380,7 @@ export default function MeshEscrowPage() {
 
   return (
     <PioneerAuthGate>
-      <div className="w-full min-w-0 space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100">
+      <div className="w-full min-w-0 max-w-2xl mx-auto px-3 sm:px-4 py-3 space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] text-slate-100 overflow-x-hidden">
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <Link
@@ -405,6 +414,33 @@ export default function MeshEscrowPage() {
             100% Settled in Pi (PI)
           </span>
         </div>
+
+        {/* Passkey / Secure Context Readiness Banner (when on plain HTTP LAN or iframe) */}
+        {webAuthnEnv && !webAuthnEnv.supported && (
+          <div
+            role="status"
+            className="bg-amber-950/30 border border-amber-800/70 p-3 rounded-2xl text-[11px] text-amber-200 space-y-1 font-mono"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1.5 font-semibold text-amber-300">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <AlertCircle size={13} className="shrink-0 text-amber-400" />
+                <span className="truncate">
+                  Passkey Enclave Notice ({webAuthnEnv.code})
+                </span>
+              </span>
+              <Link
+                href="/mesh/harness"
+                className="shrink-0 whitespace-nowrap underline text-[10px] text-cyan-300 hover:text-cyan-200"
+              >
+                Check Harness
+              </Link>
+            </div>
+            <p className="text-[11px] font-sans text-slate-300 leading-snug break-words">
+              {webAuthnEnv.reason ||
+                'Biometric passkeys require an HTTPS tunnel or localhost. Vault inspection and QR approval handoff remain active without passphrases.'}
+            </p>
+          </div>
+        )}
 
         {/* Execution / View Clearance Notice */}
         {!executeAccess.allowed && (

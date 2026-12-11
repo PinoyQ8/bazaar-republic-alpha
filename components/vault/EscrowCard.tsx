@@ -592,7 +592,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('DISPUTE')}
                   disabled={loading || executing || isFrozenAccount}
-                  className="w-full min-h-11 px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                  className="w-full min-w-0 min-h-11 px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[10px] sm:text-[11px] cursor-pointer disabled:cursor-not-allowed truncate"
                 >
                   OPEN DISPUTE
                 </button>
@@ -601,13 +601,13 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('REFUND')}
                   disabled={loading || executing || !isExpired || isFrozenAccount}
-                  className={`w-full min-h-11 px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[11px] whitespace-nowrap shrink-0 ${
+                  className={`w-full min-w-0 min-h-11 px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[10px] sm:text-[11px] truncate ${
                     isExpired && !isFrozenAccount
                       ? 'bg-cyan-950/50 hover:bg-cyan-900/50 text-cyan-200 border-cyan-800/70 cursor-pointer'
                       : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
                   }`}
                 >
-                  REQUEST 48H REFUND
+                  48H REFUND
                 </button>
               </div>
 

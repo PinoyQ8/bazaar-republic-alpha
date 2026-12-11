@@ -7,6 +7,7 @@ import {
   resolveServerSignerSecret,
   resolveVaultContractId,
 } from "@/lib/soroban-config";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 
@@ -778,10 +779,10 @@ export async function POST(req: NextRequest) {
 
         const resolvedWinnerWallet =
           (typeof payoutToAddress === "string" &&
-          StrKey.isValidEd25519PublicKey(payoutToAddress.trim())
+          isValidSorobanAddress(payoutToAddress.trim())
             ? payoutToAddress.trim()
             : null) ||
-          (StrKey.isValidEd25519PublicKey(onChainWinnerWallet)
+          (isValidSorobanAddress(onChainWinnerWallet)
             ? onChainWinnerWallet
             : null) ||
           (await resolvePioneerWalletAddress(db, winnerUid));
@@ -791,7 +792,7 @@ export async function POST(req: NextRequest) {
             {
               success: false,
               error:
-                "UNRESOLVED_PAYOUT_WALLET: Cannot determine winner Stellar G-address for on-chain dispute payout.",
+                "UNRESOLVED_PAYOUT_WALLET: Cannot determine winner Stellar/Soroban address (G..., M..., C..., or W...) for on-chain dispute payout.",
             },
             { status: 400 }
           );

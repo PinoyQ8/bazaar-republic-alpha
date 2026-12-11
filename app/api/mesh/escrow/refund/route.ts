@@ -14,6 +14,7 @@ import {
   verifyEscrowCaller,
   isBuyerOrSteward,
 } from "@/lib/escrow/escrowAuth";
+import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 
@@ -136,14 +137,14 @@ export async function POST(req: NextRequest) {
         const onChainExpiresAt = liveVault.expires_at
           ? BigInt(liveVault.expires_at)
           : 0n;
-        const nowUnix = BigInt(Math.floor(Date.now() / 1000));
-        if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+        const timelock = isTimelockActive(onChainExpiresAt);
+        if (timelock.active) {
           return NextResponse.json(
             {
               success: false,
-              error: `TIMELOCK_ACTIVE: On-chain refund unlocks after ${new Date(
-                Number(onChainExpiresAt) * 1000
-              ).toISOString()}.`,
+              error: `TIMELOCK_ACTIVE: On-chain refund unlocks after ${
+                timelock.expiresAtIso || onChainExpiresAt.toString()
+              }.`,
             },
             { status: 409 }
           );
@@ -159,9 +160,9 @@ export async function POST(req: NextRequest) {
 
         try {
           const signer = Keypair.fromSecret(rawSecret);
-          const callerAddr = StrKey.isValidEd25519PublicKey(liveVault.consumer)
+          const callerAddr = isValidSorobanAddress(liveVault.consumer)
             ? liveVault.consumer
-            : StrKey.isValidEd25519PublicKey(lock.consumerUid)
+            : isValidSorobanAddress(lock.consumerUid)
             ? lock.consumerUid
             : signer.publicKey();
           const chainRes: any = await bazaarVaultService.refundFunds(

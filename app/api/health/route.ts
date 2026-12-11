@@ -1,15 +1,24 @@
 // Location: app/api/health/route.ts
 import os from 'os';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { BAZAAR_VAULT_CONTRACT_ID } from '@/services/bazaarVaultService';
 import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
+import {
+  getAuthoritativePioneerByUid,
+  readMeshSessionCookie,
+} from '@/lib/solohost-auth';
 import {
   isUnassignedOrPlaceholder,
   isValidSoloHostNodeId,
   resolveAndValidateSoloHostRuntimeIdentity,
   type BoundOperatorContext,
+  type CentralNodeRegistryBinding,
 } from '@/lib/solohost-identity';
+import {
+  findCentralSoloHostBindingByNodeId,
+  findCentralSoloHostBindingByOperatorUid,
+} from '@/lib/solohost-registry';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,10 +51,12 @@ function isUsablePioneerRecord(record: {
   return true;
 }
 
-export async function GET() {
+export async function GET(req?: NextRequest) {
   ensureReconnectWorkerStarted();
   let dbStatus = 'DISCONNECTED';
   let activeNodes = 0;
+  let centralBinding: CentralNodeRegistryBinding | null = null;
+  let verifiedSession: BoundOperatorContext | null = null;
   let boundOperator: BoundOperatorContext | null = null;
 
   const hostName = os.hostname();
@@ -63,75 +74,118 @@ export async function GET() {
     ]);
     dbStatus = 'CONNECTED';
 
+    // 1. Resolve verified HttpOnly mesh_session if present on the request
+    const sessionUid = req ? readMeshSessionCookie(req) : '';
+    if (sessionUid) {
+      const sessionRes = await getAuthoritativePioneerByUid(sessionUid).catch(() => null);
+      if (sessionRes && sessionRes.ok) {
+        verifiedSession = {
+          uid: sessionRes.standing.uid,
+          username: sessionRes.standing.username,
+          walletAddress: sessionRes.standing.walletAddress,
+          userId: sessionRes.standing.userId,
+          verified: true,
+          sourceKind: 'VERIFIED_SESSION',
+          status: sessionRes.standing.status,
+          isFrozen: sessionRes.standing.isFrozen,
+          isUnderRemoteRescue: Boolean(sessionRes.pioneer?.isUnderRemoteRescue),
+          quarantineStatus: sessionRes.pioneer?.quarantineStatus ?? 'NONE',
+        };
+      }
+    }
+
+    // 2. Query central Pi-Node-style SoloHostNode -> SoloHostOperator registry by nodeId
+    if (rawConfiguredNodeId && isValidSoloHostNodeId(rawConfiguredNodeId)) {
+      centralBinding = await findCentralSoloHostBindingByNodeId(rawConfiguredNodeId);
+    }
+
+    // Only look up central binding by verified session when no explicit nodeId is configured
+    // (prevents one machine from inheriting a different machine's node binding)
+    if (!centralBinding && !rawConfiguredNodeId && verifiedSession?.uid) {
+      centralBinding = await findCentralSoloHostBindingByOperatorUid(
+        verifiedSession.uid
+      );
+    }
+
     if (db.pioneerNode) {
       activeNodes = await db.pioneerNode.count({
         where: { status: 'ACTIVE' },
       });
 
-      const configuredUid = (
-        process.env.SOLOHOST_OPERATOR_UID ||
-        process.env.FOUNDER_PI_UID ||
-        ''
-      ).trim();
+      // 3. Backwards-compatible fallback to legacy PioneerNode only when central registry has no bound operator
+      if (!centralBinding?.operator && !verifiedSession) {
+        const configuredUid = (
+          process.env.SOLOHOST_OPERATOR_UID ||
+          process.env.FOUNDER_PI_UID ||
+          ''
+        ).trim();
 
-      let matchedPioneer: {
-        uid: string;
-        username: string | null;
-        walletAddress: string | null;
-      } | null = null;
+        let matchedPioneer: {
+          uid: string;
+          username: string | null;
+          walletAddress: string | null;
+        } | null = null;
 
-      if (configuredUid) {
-        matchedPioneer = await db.pioneerNode
-          .findUnique({
-            where: { uid: configuredUid },
-            select: { uid: true, username: true, walletAddress: true },
-          })
-          .catch(() => null);
-      }
-
-      if (!matchedPioneer && rawConfiguredNodeId && isValidSoloHostNodeId(rawConfiguredNodeId)) {
-        const nodeMatch = await db.pioneerNode
-          .findFirst({
-            where: {
-              nodeId: rawConfiguredNodeId,
-              NOT: { uid: { startsWith: 'host:' } },
-            },
-            orderBy: { lastHeartbeat: 'desc' },
-            select: { uid: true, username: true, walletAddress: true },
-          })
-          .catch(() => null);
-
-        if (isUsablePioneerRecord(nodeMatch)) {
-          matchedPioneer = nodeMatch;
+        if (configuredUid) {
+          matchedPioneer = await db.pioneerNode
+            .findUnique({
+              where: { uid: configuredUid },
+              select: { uid: true, username: true, walletAddress: true },
+            })
+            .catch(() => null);
         }
-      }
 
-      if (!matchedPioneer && db.pioneerNode?.findFirst) {
-        const latestActivePioneer = await db.pioneerNode
-          .findFirst({
-            where: {
-              status: 'ACTIVE',
-              NOT: { uid: { startsWith: 'host:' } },
-            },
-            orderBy: { lastHeartbeat: 'desc' },
-            select: { uid: true, username: true, walletAddress: true },
-          })
-          .catch(() => null);
+        if (
+          !matchedPioneer &&
+          rawConfiguredNodeId &&
+          isValidSoloHostNodeId(rawConfiguredNodeId)
+        ) {
+          const nodeMatch = await db.pioneerNode
+            .findFirst({
+              where: {
+                nodeId: rawConfiguredNodeId,
+                NOT: { uid: { startsWith: 'host:' } },
+              },
+              orderBy: { lastHeartbeat: 'desc' },
+              select: { uid: true, username: true, walletAddress: true },
+            })
+            .catch(() => null);
 
-        if (isUsablePioneerRecord(latestActivePioneer)) {
-          matchedPioneer = latestActivePioneer;
+          if (isUsablePioneerRecord(nodeMatch)) {
+            matchedPioneer = nodeMatch;
+          }
         }
-      }
 
-      if (matchedPioneer) {
-        boundOperator = {
-          uid: matchedPioneer.uid,
-          username:
-            matchedPioneer.username && !isUnassignedOrPlaceholder(matchedPioneer.username)
-              ? matchedPioneer.username
-              : null,
-          walletAddress: matchedPioneer.walletAddress,
-        };
+        if (!matchedPioneer && db.pioneerNode?.findFirst) {
+          const latestActivePioneer = await db.pioneerNode
+            .findFirst({
+              where: {
+                status: 'ACTIVE',
+                NOT: { uid: { startsWith: 'host:' } },
+              },
+              orderBy: { lastHeartbeat: 'desc' },
+              select: { uid: true, username: true, walletAddress: true },
+            })
+            .catch(() => null);
+
+          if (isUsablePioneerRecord(latestActivePioneer)) {
+            matchedPioneer = latestActivePioneer;
+          }
+        }
+
+        if (matchedPioneer) {
+          boundOperator = {
+            uid: matchedPioneer.uid,
+            username:
+              matchedPioneer.username &&
+              !isUnassignedOrPlaceholder(matchedPioneer.username)
+                ? matchedPioneer.username
+                : null,
+            walletAddress: matchedPioneer.walletAddress,
+            verified: false,
+            sourceKind: 'PIONEER_NODE',
+          };
+        }
       }
     }
   } catch (err: any) {
@@ -140,6 +194,8 @@ export async function GET() {
 
   const identity = resolveAndValidateSoloHostRuntimeIdentity({
     hostName,
+    centralBinding,
+    verifiedSession,
     boundPioneer: boundOperator,
   });
 
@@ -165,15 +221,21 @@ export async function GET() {
       identityValid: identity.identityValid,
       identityErrors: identity.identityErrors,
       identityWarnings: identity.identityWarnings,
+      paymentEligible: identity.paymentEligible,
+      paymentEligibilityReason: identity.paymentEligibilityReason,
       identity: {
         valid: identity.valid,
         soloHostId: identity.soloHostId,
         nodeId: identity.nodeId,
         nodeLabel: identity.nodeLabel,
+        nodeTier: identity.nodeTier,
+        bindingVerified: identity.bindingVerified,
         userId: identity.userId,
         operator: identity.operator,
         operatorResolved: identity.operatorResolved,
         operatorSource: identity.operatorSource,
+        paymentEligible: identity.paymentEligible,
+        paymentEligibilityReason: identity.paymentEligibilityReason,
         crossHostMismatch: identity.crossHostMismatch,
         errors: identity.errors,
         warnings: identity.warnings,
@@ -182,10 +244,14 @@ export async function GET() {
         nodeId,
         soloHostId: identity.soloHostId,
         nodeLabel,
+        nodeTier: identity.nodeTier,
+        bindingVerified: identity.bindingVerified,
         deviceId,
         ip: nodeIp,
         operator,
+        operatorSource: identity.operatorSource,
         userId: identity.userId,
+        paymentEligible: identity.paymentEligible,
       },
     },
     { status: 200 }

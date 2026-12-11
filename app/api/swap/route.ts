@@ -3,13 +3,25 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getStakingDb } from "@/app/lib/db/stakingDbHelper";
 import {
-  BPS_DENOMINATOR,
-  computeSwapAndFeeSplit,
+  buildGenesisPoolConfig,
+  buildInitialEpochLedger,
+  EpochRewardLedgerRecord,
+  LIQUIDITY_POOL_COLLECTIONS,
+  LIQUIDITY_POOL_ID,
+  LiquidityPoolConfigRecord,
+} from "@/app/lib/db/liquidityPoolSeed";
+import {
   format7Decimals,
   parseDecimalTo7Decimals,
   SwapDirection,
 } from "@/app/lib/economics/liquidityPoolMath";
 import { accumulateEpochFee } from "@/app/lib/economics/epochSettlementHelper";
+import {
+  evaluateGenesisSwapQuota,
+  loadGenesisTokenomicsConfig,
+  PioneerQuotaProfileInput,
+  serializeSwapQuotaTelemetry,
+} from "@/app/lib/economics/dynamicTokenomicsEngine";
 import {
   findPioneerNodeByIdentifier,
   isPioneerNodeSanctioned,
@@ -28,6 +40,7 @@ interface SwapRequestBody {
   rebateBps?: string | number;
   exactPeg?: boolean;
   feeFree?: boolean;
+  previewOnly?: boolean;
   uid?: string;
   pioneerUid?: string;
   txHash?: string;
@@ -39,6 +52,70 @@ const ANONYMOUS_SWAP_IDS = new Set([
   "mesh_swap_testnet",
   "mesh_swap_mainnet",
 ]);
+
+async function loadPioneerEpochUsageAndGovernance(
+  resolvedUid: string,
+  epochOpenedAt?: Date | string
+): Promise<{
+  epochUsedPiStroops: bigint;
+  proposalsVoted: number;
+  eligibleProposals: number;
+}> {
+  let epochUsedPiStroops = 0n;
+  let proposalsVoted = 0;
+  let eligibleProposals = 0;
+
+  try {
+    const sinceDate = epochOpenedAt ? new Date(epochOpenedAt) : new Date(0);
+    const dbClient = prisma as any;
+
+    const [epochSwaps, votedCount, eligibleCount] = await Promise.all([
+      dbClient.meshLedger?.findMany
+        ? dbClient.meshLedger.findMany({
+            where: {
+              walletId: resolvedUid,
+              txType: { in: ["GENESIS_MINT", "EARLY_REDEEM"] },
+              timestamp: { gte: sinceDate },
+            },
+            select: { piAmount: true },
+          })
+        : Promise.resolve([]),
+      dbClient.voteRecordModel?.count
+        ? dbClient.voteRecordModel.count({
+            where: {
+              OR: [{ voterUid: resolvedUid }, { voterId: resolvedUid }],
+            },
+          })
+        : Promise.resolve(0),
+      dbClient.internalProposal?.count
+        ? dbClient.internalProposal.count({
+            where: {
+              status: {
+                in: ["ACTIVE", "GLOBAL_ACTIVE", "PASSED", "EXECUTED", "REJECTED"],
+              },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    if (Array.isArray(epochSwaps)) {
+      for (const row of epochSwaps) {
+        const piFloat = Number(row?.piAmount ?? 0);
+        if (Number.isFinite(piFloat) && piFloat > 0) {
+          epochUsedPiStroops += parseDecimalTo7Decimals(piFloat.toFixed(7));
+        }
+      }
+    }
+    proposalsVoted = Number.isFinite(Number(votedCount)) ? Number(votedCount) : 0;
+    eligibleProposals = Number.isFinite(Number(eligibleCount))
+      ? Number(eligibleCount)
+      : 0;
+  } catch (err) {
+    console.warn("[POST /api/swap] Non-fatal epoch usage / governance lookup fallback:", err);
+  }
+
+  return { epochUsedPiStroops, proposalsVoted, eligibleProposals };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -74,18 +151,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let rebateBps = 0n;
-    if (body.exactPeg || body.feeFree) {
-      rebateBps = BPS_DENOMINATOR;
-    } else if (
+    const exactPeg = body.exactPeg === true;
+    const feeFree = body.feeFree === true;
+    const previewOnly = body.previewOnly === true;
+
+    let requestedRebateBps: bigint | undefined;
+    if (
+      !exactPeg &&
+      !feeFree &&
       body.rebateBps !== undefined &&
       body.rebateBps !== null &&
       `${body.rebateBps}`.trim() !== ""
     ) {
-      rebateBps = BigInt(`${body.rebateBps}`.trim());
+      requestedRebateBps = BigInt(`${body.rebateBps}`.trim());
     }
-
-    const swapCalc = computeSwapAndFeeSplit(grossInputUnits, direction, rebateBps);
 
     const nowMs = Date.now();
     const rawIdentifier = String(body.pioneerUid || body.uid || "").trim();
@@ -96,11 +175,32 @@ export async function POST(req: NextRequest) {
       body.txHash?.trim() ||
       `swap_${direction.toLowerCase()}_${nowMs}_${randomUUID().slice(0, 8)}`;
 
+    // Load live GENESIS_LP_1000_PI pool state, active EpochRewardLedger, and AUTO/MANUAL tokenomics config
+    const db = await getStakingDb();
+    const poolDoc =
+      ((await db
+        .collection<LiquidityPoolConfigRecord>(LIQUIDITY_POOL_COLLECTIONS.config)
+        .findOne({ poolId: LIQUIDITY_POOL_ID })) as LiquidityPoolConfigRecord | null) ??
+      buildGenesisPoolConfig(new Date(nowMs));
+
+    const activeEpoch =
+      ((await db
+        .collection<EpochRewardLedgerRecord>(LIQUIDITY_POOL_COLLECTIONS.epochs)
+        .findOne(
+          { poolId: LIQUIDITY_POOL_ID, status: "OPEN" },
+          { sort: { epochNumber: -1 } }
+        )) as EpochRewardLedgerRecord | null) ??
+      buildInitialEpochLedger(poolDoc.currentEpochNumber ?? 1, new Date(nowMs));
+
+    const tokenomicsConfig = await loadGenesisTokenomicsConfig(db, LIQUIDITY_POOL_ID);
+
+    let node: any = null;
+    let pioneerProfile: PioneerQuotaProfileInput | null = null;
     let pioneerBalances: PioneerBalanceSnapshot | null = null;
     let resolvedUid = rawIdentifier || "anonymous";
 
     if (isAuthenticatedSwap) {
-      const node = await findPioneerNodeByIdentifier(rawIdentifier);
+      node = await findPioneerNodeByIdentifier(rawIdentifier);
       if (!node) {
         return NextResponse.json(
           {
@@ -122,6 +222,88 @@ export async function POST(req: NextRequest) {
       }
 
       resolvedUid = String(node.uid);
+      const { epochUsedPiStroops, proposalsVoted, eligibleProposals } =
+        await loadPioneerEpochUsageAndGovernance(resolvedUid, activeEpoch?.openedAt);
+
+      pioneerProfile = {
+        uid: resolvedUid,
+        tier: node.tier ? String(node.tier) : "CITIZEN",
+        trustScore:
+          typeof node.trustScore === "number" && Number.isFinite(node.trustScore)
+            ? node.trustScore
+            : 100,
+        proposalsVoted,
+        eligibleProposals,
+        uptimePercentage:
+          typeof node.uptimeShield === "number" && Number.isFinite(node.uptimeShield)
+            ? node.uptimeShield
+            : 100,
+        epochUsedPiStroops,
+        mintedPiTotal: Number(node.mintedPiTotal ?? 0),
+        mbzrBalance: Number(node.mbzrBalance ?? 0),
+        mbzrBalanceSubunits:
+          typeof node.mbzrBalanceSubunits === "string" &&
+          /^\d+$/.test(node.mbzrBalanceSubunits)
+            ? node.mbzrBalanceSubunits
+            : undefined,
+      };
+    }
+
+    // Evaluate mode-aware AUTO / MANUAL swap quota, 1,000 Pi pool cap, 1B supply ceiling, CR >= 1.0, and fees
+    const quotaEval = evaluateGenesisSwapQuota({
+      direction,
+      grossInputUnits,
+      exactPeg,
+      feeFree,
+      requestedRebateBps,
+      pool: poolDoc,
+      activeEpoch,
+      pioneer: pioneerProfile,
+      config: tokenomicsConfig,
+      generatedAt: new Date(nowMs),
+    });
+
+    const tokenomicsPayload = serializeSwapQuotaTelemetry(quotaEval);
+
+    if (!quotaEval.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: quotaEval.error || "Swap blocked by tokenomics quota policy.",
+          reasonCode: quotaEval.reasonCode,
+          ...(quotaEval.reasonCode === "INSUFFICIENT_MBZR_BALANCE" && node
+            ? { availableMbzrBalance: Number(node.mbzrBalance ?? 0) }
+            : {}),
+          tokenomics: tokenomicsPayload,
+        },
+        { status: quotaEval.httpStatus }
+      );
+    }
+
+    const swapCalc = quotaEval.swapCalc;
+
+    // Read-only dry-run preview mode: return exact quote & side-by-side telemetry without mutating balances or ledgers
+    if (previewOnly) {
+      return NextResponse.json({
+        success: true,
+        previewOnly: true,
+        direction,
+        grossInputUnits: grossInputUnits.toString(),
+        grossInputFormatted: format7Decimals(grossInputUnits),
+        feeInputUnits: swapCalc.feeInputUnits.toString(),
+        netInputUnits: swapCalc.netInputUnits.toString(),
+        netOutputUnits: swapCalc.netOutputUnits.toString(),
+        netOutputFormatted: format7Decimals(swapCalc.netOutputUnits),
+        feeSplit: {
+          feeMbzrSubunits: swapCalc.feeMbzrSubunits.toString(),
+          stakerShare70MbzrSubunits: swapCalc.stakerShareMbzrSubunits.toString(),
+          polShare30MbzrSubunits: swapCalc.polShareMbzrSubunits.toString(),
+        },
+        tokenomics: tokenomicsPayload,
+      });
+    }
+
+    if (isAuthenticatedSwap && node) {
       const grossInputFloat = Number(format7Decimals(grossInputUnits));
       const netOutputFloat = Number(format7Decimals(swapCalc.netOutputUnits));
 
@@ -133,6 +315,8 @@ export async function POST(req: NextRequest) {
               success: false,
               error: `Insufficient mBZR balance. Available: ${availableMbzr.toLocaleString()} mBZR, Requested: ${grossInputFloat.toLocaleString()} mBZR.`,
               availableMbzrBalance: availableMbzr,
+              reasonCode: "INSUFFICIENT_MBZR_BALANCE",
+              tokenomics: tokenomicsPayload,
             },
             { status: 400 }
           );
@@ -197,18 +381,6 @@ export async function POST(req: NextRequest) {
 
         pioneerBalances = toPioneerBalanceSnapshot(updatedNode);
       } else {
-        const currentMinted = Number(node.mintedPiTotal ?? 0);
-        if (currentMinted + grossInputFloat > LIFETIME_MINT_CAP_PI) {
-          const remaining = Math.max(0, LIFETIME_MINT_CAP_PI - currentMinted);
-          return NextResponse.json(
-            {
-              success: false,
-              error: `Exceeds 1,000 Pi lifetime conversion cap. Remaining quota: ${remaining.toFixed(2)} Pi.`,
-            },
-            { status: 422 }
-          );
-        }
-
         const updatedNode = await prisma.$transaction(async (tx: any) => {
           const fresh = await tx.pioneerNode.findUnique({
             where: { id: node.id },
@@ -260,12 +432,11 @@ export async function POST(req: NextRequest) {
     let feeAccrual = {
       recorded: false,
       duplicate: false,
-      epochNumber: 1,
+      epochNumber: poolDoc.currentEpochNumber ?? 1,
       addedMbzrSubunits: "0",
     };
 
     if (swapCalc.feeMbzrSubunits > 0n) {
-      const db = await getStakingDb();
       feeAccrual = await accumulateEpochFee(
         {
           eventId: `swap_${swapTxHash}`,
@@ -299,6 +470,7 @@ export async function POST(req: NextRequest) {
         polShare30MbzrSubunits: swapCalc.polShareMbzrSubunits.toString(),
       },
       feeAccrual,
+      tokenomics: tokenomicsPayload,
       ...(pioneerBalances ? { pioneerBalances } : {}),
     });
   } catch (err: unknown) {
@@ -307,6 +479,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error: "Insufficient mBZR balance. Swap rejected to prevent overdraw.",
+          reasonCode: "INSUFFICIENT_MBZR_BALANCE",
         },
         { status: 400 }
       );
@@ -316,6 +489,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error: "Exceeds 1,000 Pi lifetime conversion cap.",
+          reasonCode: "LIFETIME_MINT_CAP_PI",
         },
         { status: 422 }
       );

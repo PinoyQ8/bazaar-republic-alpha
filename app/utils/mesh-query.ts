@@ -1,6 +1,10 @@
 // Location: app/utils/mesh-query.ts
-import { rpc, xdr, Address, StrKey } from "@stellar/stellar-sdk";
+import { rpc, xdr, Address } from "@stellar/stellar-sdk";
 import { resolveSorobanRpcUrl, resolveVaultContractId } from "@/lib/soroban-config";
+import {
+  isValidSorobanAddress,
+  resolveBaseContractAddress,
+} from "@/lib/protocol30";
 
 const RPC_URL = resolveSorobanRpcUrl();
 const CONTRACT_ID = resolveVaultContractId();
@@ -14,12 +18,7 @@ export interface OnChainEscrow {
 }
 
 function isValidAccountOrContractAddress(value?: string | null): value is string {
-  if (!value) return false;
-  const trimmed = value.trim();
-  return (
-    StrKey.isValidEd25519PublicKey(trimmed) ||
-    StrKey.isValidContract(trimmed)
-  );
+  return isValidSorobanAddress(value);
 }
 
 function getPersistentDurability(): xdr.ContractDataDurability {
@@ -43,11 +42,11 @@ function getPersistentDurability(): xdr.ContractDataDurability {
 export async function fetchLiveEscrows(
   consumerPubKey?: string | null
 ): Promise<OnChainEscrow[]> {
-  const normalizedContractId = CONTRACT_ID.trim();
+  const normalizedContractId = resolveBaseContractAddress(CONTRACT_ID);
   const normalizedConsumerKey = consumerPubKey?.trim();
 
   if (
-    !StrKey.isValidContract(normalizedContractId) ||
+    !normalizedContractId ||
     !isValidAccountOrContractAddress(normalizedConsumerKey)
   ) {
     return [];

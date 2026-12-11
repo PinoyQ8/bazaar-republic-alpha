@@ -18,11 +18,15 @@ export const SOLOHOST_SH_ID_PATTERN = /^BZR-SH-[A-Za-z0-9][A-Za-z0-9._-]{2,56}$/
 export const SOLOHOST_NODE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/;
 
 /**
- * Stellar/Pi Ed25519 public key (G...) and secret seed (S...) guards.
- * Secret seeds must NEVER be accepted as identity seeds or payout destinations.
+ * Stellar/Pi Ed25519 public key (G...), secret seed (S...), Soroban contract (C...),
+ * CAP-27 muxed account (M...), and CAP-84 muxed contract (W...) guards.
+ * Secret seeds and cryptographic StrKeys must NEVER be accepted as machine nodeIds.
  */
 const STELLAR_PUBLIC_KEY_PATTERN = /^G[A-Z2-7]{55}$/;
 const STELLAR_SECRET_SEED_PATTERN = /^S[A-Z2-7]{55}$/;
+const STELLAR_CONTRACT_ID_PATTERN = /^C[A-Z2-7]{55}$/;
+const STELLAR_MUXED_ACCOUNT_PATTERN = /^M[A-Z2-7]{68}$/;
+const STELLAR_MUXED_CONTRACT_PATTERN = /^W[A-Z2-7]{68}$/;
 
 const UNASSIGNED_OR_PLACEHOLDER_PATTERNS = [
   /^UNASSIGNED(?:[-_\s:].*)?$/i,
@@ -109,29 +113,100 @@ export interface HostNodeEnvIdentity {
   hostName: string | null;
 }
 
+export type SoloHostNodeTier =
+  | "COMMAND_CENTER"
+  | "SOLOHOST"
+  | "VALIDATOR"
+  | "POS_TERMINAL";
+
+export type SoloHostOperatorStanding =
+  | "ACTIVE"
+  | "SUSPENDED"
+  | "FROZEN"
+  | "QUARANTINED"
+  | "REVOKED";
+
+export type SoloHostNodeBindingStatus =
+  | "UNBOUND"
+  | "PENDING_VERIFICATION"
+  | "BOUND_ACTIVE"
+  | "SUSPENDED"
+  | "REVOKED";
+
+export interface CentralNodeRegistryOperator {
+  userId?: string | null;
+  piUid?: string | null;
+  username?: string | null;
+  walletAddress?: string | null;
+  standing?: SoloHostOperatorStanding | string | null;
+  isVerified?: boolean | null;
+  isFrozen?: boolean | null;
+  isUnderRemoteRescue?: boolean | null;
+  quarantineStatus?: string | null;
+  payoutEligible?: boolean | null;
+  payoutEligibilityReason?: string | null;
+}
+
+export interface CentralNodeRegistryBinding {
+  nodeId: string;
+  soloHostId?: string | null;
+  nodeLabel?: string | null;
+  nodeTier?: SoloHostNodeTier | string | null;
+  nodeStatus?: string | null;
+  bindingStatus?: SoloHostNodeBindingStatus | string | null;
+  bindingVerified?: boolean | null;
+  nodeFrozen?: boolean | null;
+  nodeUnderRemoteRescue?: boolean | null;
+  nodeQuarantineStatus?: string | null;
+  runtime?: string | null;
+  lastHeartbeat?: Date | string | null;
+  lastActivityTimestamp?: Date | string | null;
+  uptimeShield?: number | null;
+  trustScore?: number | null;
+  activePeers?: number | null;
+  operator: CentralNodeRegistryOperator | null;
+}
+
 export interface BoundOperatorContext {
   uid?: string | null;
   username?: string | null;
   walletAddress?: string | null;
   userId?: string | null;
+  /** True only when resolved from a server-verified session or central binding */
+  verified?: boolean;
+  sourceKind?: "VERIFIED_SESSION" | "CENTRAL_NODE_REGISTRY" | "PIONEER_NODE";
+  status?: string | null;
+  standing?: string | null;
+  isFrozen?: boolean | null;
+  isUnderRemoteRescue?: boolean | null;
+  quarantineStatus?: string | null;
+  payoutEligible?: boolean | null;
 }
+
+export type OperatorResolutionSource =
+  | "CENTRAL_NODE_REGISTRY"
+  | "VERIFIED_SESSION"
+  | "SOLOHOST_OPERATOR"
+  | "PIONEER_USERNAME"
+  | "NODE_OPERATOR"
+  | "SOLOHOST_USER_LABEL"
+  | "BOUND_PIONEER_USERNAME"
+  | "SOLOHOST_USER_ID"
+  | "FOUNDER_PI_UID"
+  | "SOLOHOST_OPERATOR_UID"
+  | "BOUND_PIONEER_UID"
+  | "SOLOHOST_OPERATOR_WALLET"
+  | "UNASSIGNED";
 
 export interface ResolvedOperatorIdentity {
   operator: string;
   operatorResolved: boolean;
   userId: string | null;
-  source:
-    | "SOLOHOST_OPERATOR"
-    | "PIONEER_USERNAME"
-    | "NODE_OPERATOR"
-    | "SOLOHOST_USER_LABEL"
-    | "BOUND_PIONEER_USERNAME"
-    | "SOLOHOST_USER_ID"
-    | "FOUNDER_PI_UID"
-    | "SOLOHOST_OPERATOR_UID"
-    | "BOUND_PIONEER_UID"
-    | "SOLOHOST_OPERATOR_WALLET"
-    | "UNASSIGNED";
+  source: OperatorResolutionSource;
+  paymentEligible: boolean;
+  paymentEligibilityReason: string | null;
+  nodeTier: string | null;
+  bindingVerified: boolean;
 }
 
 function cleanString(raw?: string | null): string | null {
@@ -158,6 +233,33 @@ export function isValidStellarPublicKey(raw?: string | null): boolean {
   const value = cleanString(raw);
   if (!value) return false;
   return STELLAR_PUBLIC_KEY_PATTERN.test(value);
+}
+
+export function isValidStellarContractId(raw?: string | null): boolean {
+  const value = cleanString(raw);
+  if (!value) return false;
+  return STELLAR_CONTRACT_ID_PATTERN.test(value);
+}
+
+export function isValidMuxedAccountAddress(raw?: string | null): boolean {
+  const value = cleanString(raw);
+  if (!value) return false;
+  return STELLAR_MUXED_ACCOUNT_PATTERN.test(value);
+}
+
+export function isValidMuxedContractAddress(raw?: string | null): boolean {
+  const value = cleanString(raw);
+  if (!value) return false;
+  return STELLAR_MUXED_CONTRACT_PATTERN.test(value);
+}
+
+export function isValidSorobanAddressFormat(raw?: string | null): boolean {
+  return (
+    isValidStellarPublicKey(raw) ||
+    isValidStellarContractId(raw) ||
+    isValidMuxedAccountAddress(raw) ||
+    isValidMuxedContractAddress(raw)
+  );
 }
 
 /**
@@ -200,7 +302,15 @@ export function isValidSoloHostNodeId(raw?: string | null): boolean {
   if (!value) return false;
   if (isUnassignedOrPlaceholder(value)) return false;
   if (value.toUpperCase().startsWith(SOLOHOST_USER_ID_PREFIX)) return false;
-  if (isStellarSecretSeed(value)) return false;
+  if (
+    isStellarSecretSeed(value) ||
+    isValidStellarPublicKey(value) ||
+    isValidStellarContractId(value) ||
+    isValidMuxedAccountAddress(value) ||
+    isValidMuxedContractAddress(value)
+  ) {
+    return false;
+  }
   return SOLOHOST_SH_ID_PATTERN.test(value) || SOLOHOST_NODE_ID_PATTERN.test(value);
 }
 
@@ -389,18 +499,229 @@ export function resolveHostNodeIdentityFromEnv(opts?: {
   };
 }
 
+function normalizeUpper(raw?: string | null): string {
+  return typeof raw === "string" ? raw.trim().toUpperCase() : "";
+}
+
+function isCleanOperatorLabel(raw?: string | null): raw is string {
+  const value = cleanString(raw);
+  if (!value) return false;
+  if (isUnassignedOrPlaceholder(value)) return false;
+  if (isStellarSecretSeed(value)) return false;
+  if (looksLikeHostNodeIdentifier(value)) return false;
+  return true;
+}
+
 /**
- * Cleanly resolves non-secret operator label & canonical userId from available
- * operator/user env vars or bound identity fields without falling back to UNASSIGNED
- * when a valid operator/user is configured.
+ * Strictly gates paymentEligible on:
+ * 1) A server-verified CENTRAL_NODE_REGISTRY binding (bindingVerified + BOUND_ACTIVE)
+ * 2) Verified operator with canonical BZR-USR-* userId and payoutEligible=true
+ * 3) Active, non-frozen, non-quarantined, non-remote-rescue standing on BOTH operator and node
+ * 4) No conflict with an authenticated session (if a verified session is present)
+ */
+export function evaluateCentralBindingPaymentEligibility(
+  centralBinding?: CentralNodeRegistryBinding | null,
+  verifiedSession?: BoundOperatorContext | null
+): { paymentEligible: boolean; reason: string | null } {
+  if (!centralBinding || !centralBinding.operator) {
+    return { paymentEligible: false, reason: "NO_VERIFIED_CENTRAL_BINDING" };
+  }
+
+  const op = centralBinding.operator;
+  const canonicalUserId = deriveSoloHostUserId({
+    explicitUserId: op.userId,
+    piUid: op.piUid,
+    walletPublicKey: op.walletAddress,
+  });
+
+  if (!canonicalUserId || !isValidSoloHostUserId(canonicalUserId)) {
+    return { paymentEligible: false, reason: "MISSING_CANONICAL_USER_ID" };
+  }
+
+  const bindingStatus = normalizeUpper(centralBinding.bindingStatus);
+  if (!centralBinding.bindingVerified || bindingStatus !== "BOUND_ACTIVE") {
+    return { paymentEligible: false, reason: "NODE_BINDING_NOT_VERIFIED" };
+  }
+
+  if (centralBinding.nodeUnderRemoteRescue) {
+    return { paymentEligible: false, reason: "NODE_UNDER_REMOTE_RESCUE" };
+  }
+
+  const nodeStatus = normalizeUpper(centralBinding.nodeStatus);
+  const nodeQuarantine = normalizeUpper(centralBinding.nodeQuarantineStatus || "NONE");
+  if (
+    centralBinding.nodeFrozen ||
+    nodeStatus === "FROZEN" ||
+    nodeStatus === "QUARANTINED" ||
+    nodeStatus === "SUSPENDED" ||
+    nodeQuarantine === "QUARANTINED" ||
+    nodeQuarantine === "REVOKED"
+  ) {
+    return { paymentEligible: false, reason: "NODE_FROZEN_OR_SANCTIONED" };
+  }
+
+  if (nodeStatus !== "ACTIVE") {
+    return { paymentEligible: false, reason: "NODE_NOT_ACTIVE" };
+  }
+
+  if (!op.isVerified) {
+    return { paymentEligible: false, reason: "OPERATOR_NOT_VERIFIED" };
+  }
+
+  if (op.isUnderRemoteRescue) {
+    return { paymentEligible: false, reason: "OPERATOR_UNDER_REMOTE_RESCUE" };
+  }
+
+  const opStanding = normalizeUpper(op.standing);
+  const opQuarantine = normalizeUpper(op.quarantineStatus || "NONE");
+  if (
+    op.isFrozen ||
+    opStanding === "FROZEN" ||
+    opStanding === "QUARANTINED" ||
+    opStanding === "SUSPENDED" ||
+    opStanding === "REVOKED" ||
+    opQuarantine === "QUARANTINED" ||
+    opQuarantine === "REVOKED"
+  ) {
+    return { paymentEligible: false, reason: "OPERATOR_FROZEN_OR_SANCTIONED" };
+  }
+
+  if (opStanding !== "ACTIVE") {
+    return { paymentEligible: false, reason: "OPERATOR_NOT_ACTIVE" };
+  }
+
+  if (!op.payoutEligible) {
+    return {
+      paymentEligible: false,
+      reason:
+        cleanString(op.payoutEligibilityReason) ||
+        "OPERATOR_PAYOUT_FLAG_DISABLED",
+    };
+  }
+
+  // If a verified session is present, verify it does not belong to a different operator
+  if (verifiedSession && (verifiedSession.verified || verifiedSession.sourceKind === "VERIFIED_SESSION")) {
+    const sessionUid = cleanString(verifiedSession.uid);
+    const sessionUserId = deriveSoloHostUserId({
+      explicitUserId: verifiedSession.userId,
+      piUid: sessionUid,
+      walletPublicKey: verifiedSession.walletAddress,
+    });
+    const boundPiUid = cleanString(op.piUid);
+
+    if (
+      (sessionUid && boundPiUid && sessionUid !== boundPiUid) ||
+      (sessionUserId && sessionUserId !== canonicalUserId)
+    ) {
+      return { paymentEligible: false, reason: "SESSION_OPERATOR_MISMATCH" };
+    }
+
+    if (verifiedSession.isUnderRemoteRescue) {
+      return { paymentEligible: false, reason: "SESSION_UNDER_REMOTE_RESCUE" };
+    }
+    if (verifiedSession.isFrozen) {
+      return { paymentEligible: false, reason: "SESSION_FROZEN_OR_SANCTIONED" };
+    }
+  }
+
+  return { paymentEligible: true, reason: null };
+}
+
+/**
+ * Cleanly resolves non-secret operator label, canonical userId, resolution source,
+ * and strictly gated paymentEligible flag with precedence:
+ * 1. CENTRAL_NODE_REGISTRY (authoritative central SoloHostNode -> SoloHostOperator binding)
+ * 2. VERIFIED_SESSION (authenticated HttpOnly mesh_session context)
+ * 3. Local env / legacy PioneerNode fallback (SOLOHOST_OPERATOR / SOLOHOST_OPERATOR_UID / etc.)
+ * 4. UNASSIGNED default
  */
 export function resolveOperatorIdentity(opts?: {
   env?: NodeJS.ProcessEnv;
+  centralBinding?: CentralNodeRegistryBinding | null;
+  verifiedSession?: BoundOperatorContext | null;
   boundPioneer?: BoundOperatorContext | null;
 }): ResolvedOperatorIdentity {
   const env = opts?.env ?? process.env;
+  const central = opts?.centralBinding ?? null;
   const bound = opts?.boundPioneer ?? null;
+  const verifiedSession =
+    opts?.verifiedSession ??
+    (bound && (bound.verified || bound.sourceKind === "VERIFIED_SESSION")
+      ? bound
+      : null);
 
+  const resolvedNodeTier = cleanString(central?.nodeTier);
+  const centralBindingVerified = Boolean(
+    central?.bindingVerified &&
+      normalizeUpper(central?.bindingStatus) === "BOUND_ACTIVE"
+  );
+
+  // 1. CENTRAL_NODE_REGISTRY: authoritative node-to-operator binding
+  if (central?.operator) {
+    const op = central.operator;
+    const canonicalUserId = deriveSoloHostUserId({
+      explicitUserId: op.userId,
+      piUid: op.piUid,
+      walletPublicKey: op.walletAddress,
+      operatorSeed: isCleanOperatorLabel(op.username) ? op.username : null,
+    });
+    const operatorLabel = isCleanOperatorLabel(op.username)
+      ? op.username.trim()
+      : canonicalUserId;
+
+    if (operatorLabel) {
+      const eligibility = evaluateCentralBindingPaymentEligibility(
+        central,
+        verifiedSession
+      );
+      return {
+        operator: operatorLabel,
+        operatorResolved: true,
+        userId: canonicalUserId,
+        source: "CENTRAL_NODE_REGISTRY",
+        paymentEligible: eligibility.paymentEligible,
+        paymentEligibilityReason: eligibility.reason,
+        nodeTier: resolvedNodeTier,
+        bindingVerified: centralBindingVerified,
+      };
+    }
+  }
+
+  // 2. VERIFIED_SESSION: authenticated user context (not payout-eligible without verified central binding)
+  if (verifiedSession) {
+    const sessionUid = cleanString(verifiedSession.uid);
+    const sessionLabel = isCleanOperatorLabel(verifiedSession.username)
+      ? verifiedSession.username.trim()
+      : null;
+    const sessionUserId = deriveSoloHostUserId({
+      explicitUserId: verifiedSession.userId,
+      piUid: sessionUid,
+      walletPublicKey: verifiedSession.walletAddress,
+      operatorSeed: sessionLabel,
+    });
+    const sessionOperator = sessionLabel || sessionUserId;
+
+    if (sessionOperator) {
+      const sessionReason = verifiedSession.isUnderRemoteRescue
+        ? "OPERATOR_UNDER_REMOTE_RESCUE"
+        : verifiedSession.isFrozen
+        ? "OPERATOR_FROZEN_OR_SANCTIONED"
+        : "NO_VERIFIED_CENTRAL_BINDING";
+
+      return {
+        operator: sessionOperator,
+        operatorResolved: true,
+        userId: sessionUserId,
+        source: "VERIFIED_SESSION",
+        paymentEligible: false,
+        paymentEligibilityReason: sessionReason,
+        nodeTier: resolvedNodeTier,
+        bindingVerified: false,
+      };
+    }
+  }
+
+  // 3. Local env / legacy PioneerNode fallback (never payout-eligible on its own)
   const explicitUserIdRaw =
     cleanString(env.SOLOHOST_USER_ID) || cleanString(bound?.userId);
   const validatedExplicitUserId =
@@ -439,11 +760,7 @@ export function resolveOperatorIdentity(opts?: {
   ];
 
   const validLabel = labelCandidates.find(
-    (entry) =>
-      entry.value !== null &&
-      !isUnassignedOrPlaceholder(entry.value) &&
-      !isStellarSecretSeed(entry.value) &&
-      !looksLikeHostNodeIdentifier(entry.value)
+    (entry) => entry.value !== null && isCleanOperatorLabel(entry.value)
   );
 
   const canonicalUserId = deriveSoloHostUserId({
@@ -459,6 +776,10 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: canonicalUserId,
       source: validLabel.source,
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
@@ -468,6 +789,10 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: validatedExplicitUserId,
       source: "SOLOHOST_USER_ID",
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
@@ -477,6 +802,10 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: canonicalUserId,
       source: "BOUND_PIONEER_UID",
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
@@ -486,6 +815,10 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: canonicalUserId,
       source: "SOLOHOST_OPERATOR_UID",
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
@@ -495,6 +828,10 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: canonicalUserId,
       source: "FOUNDER_PI_UID",
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
@@ -504,14 +841,23 @@ export function resolveOperatorIdentity(opts?: {
       operatorResolved: true,
       userId: canonicalUserId,
       source: "SOLOHOST_OPERATOR_WALLET",
+      paymentEligible: false,
+      paymentEligibilityReason: "NO_VERIFIED_CENTRAL_BINDING",
+      nodeTier: resolvedNodeTier,
+      bindingVerified: false,
     };
   }
 
+  // 4. UNASSIGNED default
   return {
     operator: "UNASSIGNED",
     operatorResolved: false,
     userId: null,
     source: "UNASSIGNED",
+    paymentEligible: false,
+    paymentEligibilityReason: "OPERATOR_UNASSIGNED",
+    nodeTier: resolvedNodeTier,
+    bindingVerified: false,
   };
 }
 
@@ -790,16 +1136,22 @@ export function validateSoloHostIdentity(params: {
 
 /**
  * Convenience helper for server routes (/api/health, /api/runtime-config, auth routes):
- * resolves host node identity + operator identity from env and optional bound Pioneer
- * and returns a non-secret validation summary.
+ * resolves host node identity + operator identity from central node registry, verified session,
+ * local env fallback, and optional legacy bound Pioneer, returning a non-secret validation summary.
  */
 export function resolveAndValidateSoloHostRuntimeIdentity(opts?: {
   hostName?: string | null;
   env?: NodeJS.ProcessEnv;
+  centralBinding?: CentralNodeRegistryBinding | null;
+  verifiedSession?: BoundOperatorContext | null;
   boundPioneer?: BoundOperatorContext | null;
 }): SoloHostIdentityValidation & {
   isSoloHost: boolean;
-  operatorSource: ResolvedOperatorIdentity["source"];
+  operatorSource: OperatorResolutionSource;
+  paymentEligible: boolean;
+  paymentEligibilityReason: string | null;
+  nodeTier: string | null;
+  bindingVerified: boolean;
 } {
   const env = opts?.env ?? process.env;
   const hostEnv = resolveHostNodeIdentityFromEnv({
@@ -808,16 +1160,24 @@ export function resolveAndValidateSoloHostRuntimeIdentity(opts?: {
   });
   const opIdentity = resolveOperatorIdentity({
     env,
+    centralBinding: opts?.centralBinding,
+    verifiedSession: opts?.verifiedSession,
     boundPioneer: opts?.boundPioneer,
   });
 
-  // Also flag explicit malformed SOLOHOST_USER_ID in env if set
+  // Prefer central registry userId when resolved from CENTRAL_NODE_REGISTRY; otherwise fall back to env SOLOHOST_USER_ID
   const rawExplicitUserId = cleanString(env.SOLOHOST_USER_ID);
+  const effectiveRawUserId =
+    opIdentity.source === "CENTRAL_NODE_REGISTRY" ||
+    opIdentity.source === "VERIFIED_SESSION"
+      ? opIdentity.userId
+      : rawExplicitUserId || opIdentity.userId;
+
   const validation = validateSoloHostIdentity({
-    rawSoloHostId: hostEnv.rawSoloHostId,
-    rawNodeId: hostEnv.rawNodeId,
-    rawNodeLabel: hostEnv.rawNodeLabel,
-    rawUserId: rawExplicitUserId || opIdentity.userId,
+    rawSoloHostId: hostEnv.rawSoloHostId || opts?.centralBinding?.soloHostId,
+    rawNodeId: hostEnv.rawNodeId || opts?.centralBinding?.nodeId,
+    rawNodeLabel: hostEnv.rawNodeLabel || opts?.centralBinding?.nodeLabel,
+    rawUserId: effectiveRawUserId,
     rawOperator: opIdentity.operatorResolved ? opIdentity.operator : null,
     isSoloHost: hostEnv.isSoloHost,
     expectedNodeId: hostEnv.expectedNodeId,
@@ -829,5 +1189,9 @@ export function resolveAndValidateSoloHostRuntimeIdentity(opts?: {
     ...validation,
     isSoloHost: hostEnv.isSoloHost,
     operatorSource: opIdentity.source,
+    paymentEligible: opIdentity.paymentEligible,
+    paymentEligibilityReason: opIdentity.paymentEligibilityReason,
+    nodeTier: opIdentity.nodeTier,
+    bindingVerified: opIdentity.bindingVerified,
   };
 }

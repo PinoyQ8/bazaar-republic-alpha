@@ -13,6 +13,7 @@ import {
   deriveSoloHostUserId,
   separateSoloHostIdentities,
 } from "@/lib/solohost-identity";
+import { enrollSoloHostOperatorAndNode } from "@/lib/solohost-registry";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import { commitPosOrderPaidTx, isValidObjectId } from "@/lib/pos/order-helpers";
 
@@ -347,6 +348,41 @@ export async function POST(req: NextRequest) {
 
     const authoritativeStanding = standingRes.standing;
 
+    // 3B. Automated central SoloHost operator & node enrollment (enforces operator/node sanctions before writes)
+    const meshEnv = getMeshServerEnv({
+      hostOrOrigin: req.headers.get("x-forwarded-host") || req.headers.get("host"),
+      requireApiKey: false,
+    });
+    const enrollmentRes = await enrollSoloHostOperatorAndNode({
+      verifiedUid: authoritativeStanding.uid,
+      verifiedUsername: authoritativeStanding.username,
+      walletAddress: authoritativeStanding.walletAddress,
+      targetNodeId: challenge.nodeId ?? null,
+      isSandbox: meshEnv.sandbox,
+      now,
+    });
+
+    if (!enrollmentRes.ok) {
+      if (enrollmentRes.status === 403) {
+        await db.qrAuthChallenge
+          .updateMany({
+            where: { id: challenge.id, status: "PENDING" },
+            data: {
+              status: "REJECTED",
+              verifiedUid: authoritativeStanding.uid,
+              verifiedUsername: authoritativeStanding.username,
+              errorMessage: enrollmentRes.error,
+            },
+          })
+          .catch(() => null);
+      }
+
+      return NextResponse.json(
+        { success: false, error: enrollmentRes.error },
+        { status: enrollmentRes.status }
+      );
+    }
+
     // 4. For ESCROW_ACTION, execute the canonical escrow mutation before transitioning PENDING -> APPROVED
     let escrowTxHash: string | null = null;
     if (challenge.purpose === "ESCROW_ACTION") {
@@ -452,6 +488,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const resolvedUserId =
+      enrollmentRes.operator?.userId ?? authoritativeStanding.userId;
+    const resolvedSoloHostId =
+      enrollmentRes.binding?.soloHostId ??
+      challenge.nodeId ??
+      authoritativeStanding.soloHostId ??
+      null;
+    const resolvedNodeId =
+      enrollmentRes.binding?.nodeId ??
+      challenge.nodeId ??
+      authoritativeStanding.nodeId ??
+      null;
+
     return NextResponse.json(
       {
         success: true,
@@ -459,13 +508,31 @@ export async function POST(req: NextRequest) {
         challengeId: challenge.challengeId,
         shortCode: challenge.shortCode,
         status: "APPROVED",
-        userId: authoritativeStanding.userId,
-        soloHostId: challenge.nodeId ?? authoritativeStanding.soloHostId ?? null,
-        nodeId: challenge.nodeId ?? authoritativeStanding.nodeId ?? null,
+        userId: resolvedUserId,
+        soloHostId: resolvedSoloHostId,
+        nodeId: resolvedNodeId,
+        nodeTier: enrollmentRes.binding?.nodeTier ?? null,
+        bindingVerified: Boolean(enrollmentRes.binding?.bindingVerified),
+        paymentEligible: enrollmentRes.paymentEligible,
+        paymentEligibilityReason: enrollmentRes.paymentEligibilityReason,
+        enrollment: {
+          operatorUpserted: enrollmentRes.operatorUpserted,
+          nodeBound: enrollmentRes.nodeBound,
+          nodeBindingSkippedReason: enrollmentRes.nodeBindingSkippedReason,
+          nodeTier: enrollmentRes.binding?.nodeTier ?? null,
+          bindingStatus: enrollmentRes.binding?.bindingStatus ?? null,
+          bindingVerified: Boolean(enrollmentRes.binding?.bindingVerified),
+          isSandbox: meshEnv.sandbox,
+        },
         escrowId: challenge.escrowId ?? null,
         action: challenge.escrowAction ?? null,
         txHash: escrowTxHash ?? challenge.txHash ?? null,
-        pioneer: authoritativeStanding,
+        pioneer: {
+          ...authoritativeStanding,
+          userId: resolvedUserId,
+          soloHostId: resolvedSoloHostId,
+          nodeId: resolvedNodeId,
+        },
       },
       { status: 200 }
     );
