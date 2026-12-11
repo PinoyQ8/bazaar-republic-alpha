@@ -377,7 +377,7 @@ export default function Module02Governance() {
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <Link
             href="/academy"
-            className="min-h-[44px] px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="min-h-11 px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>Academy</span>
@@ -430,7 +430,7 @@ export default function Module02Governance() {
               onClick={() => void loadProgressAndBalances()}
               disabled={isLoadingState}
               aria-label="Refresh balances"
-              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300 text-xs font-mono inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+              className="min-h-11 min-w-11 px-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-300 text-xs font-mono inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 shrink-0 ${
@@ -526,7 +526,7 @@ export default function Module02Governance() {
               type="button"
               onClick={() => void handleConvert1PiTo1000Mbzr()}
               disabled={isMinting || isRedeeming || isSyncing}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
             >
               {isMinting ? (
                 <>
@@ -548,7 +548,7 @@ export default function Module02Governance() {
             <button
               type="button"
               onClick={() => setShowPiWalletOption((prev) => !prev)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-[11px] font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 transition-colors cursor-pointer"
+              className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-[11px] font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 transition-colors cursor-pointer"
             >
               {showPiWalletOption
                 ? "Hide Pi Browser Wallet Checkout"
@@ -599,7 +599,7 @@ export default function Module02Governance() {
               disabled={
                 !hasEnoughMbzrToRedeem || isRedeeming || isMinting || isSyncing
               }
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
             >
               {isRedeeming ? (
                 <>
@@ -656,7 +656,7 @@ export default function Module02Governance() {
             className="rounded-2xl border border-emerald-800/70 bg-emerald-950/40 p-3 text-xs text-emerald-200 flex items-start gap-2"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{statusMessage}</span>
+            <span className="min-w-0 wrap-break-word">{statusMessage}</span>
           </div>
         )}
 
@@ -666,7 +666,7 @@ export default function Module02Governance() {
             className="rounded-2xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 flex items-start gap-2"
           >
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{errorMessage}</span>
+            <span className="min-w-0 wrap-break-word">{errorMessage}</span>
           </div>
         )}
 
@@ -676,7 +676,7 @@ export default function Module02Governance() {
             <button
               type="button"
               onClick={() => router.push("/academy/module-03")}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Completed — Continue to Step 3</span>
@@ -687,7 +687,7 @@ export default function Module02Governance() {
               type="button"
               onClick={() => void recordModule02Completion()}
               disabled={isSyncing || !roundTripComplete}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -708,14 +708,14 @@ export default function Module02Governance() {
           <div className="grid grid-cols-2 gap-2">
             <Link
               href="/mesh/swap"
-              className="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              className="min-h-11 px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
             >
               <Repeat className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
               <span>mBZR Swap Desk</span>
             </Link>
             <Link
               href="/governance"
-              className="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              className="min-h-11 px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
             >
               <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
               <span>Community Votes</span>

@@ -141,7 +141,7 @@ export default function AcademyPhase1Page() {
       <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <Link
           href="/academy"
-          className="min-h-[44px] px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono shrink-0 whitespace-nowrap"
+          className="min-h-11 px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono shrink-0 whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
           <span>Academy</span>
@@ -156,7 +156,7 @@ export default function AcademyPhase1Page() {
       {errorMsg && (
         <div className="bg-rose-950/50 border border-rose-800/70 p-3 rounded-2xl flex items-start gap-2 text-xs text-rose-200">
           <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-          <div className="min-w-0 break-words">
+          <div className="min-w-0 wrap-break-word">
             <span className="font-semibold block">Could not continue</span>
             {errorMsg}
           </div>
@@ -209,7 +209,7 @@ export default function AcademyPhase1Page() {
             type="button"
             onClick={fetchQuestions}
             disabled={loading}
-            className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+            className="w-full min-h-11 py-3 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
           >
             {loading ? (
               <>
@@ -257,7 +257,7 @@ export default function AcademyPhase1Page() {
           </div>
 
           <div className="bg-slate-950 border border-slate-800 p-3.5 rounded-xl">
-            <h2 className="text-sm font-semibold text-slate-50 leading-snug break-words">
+            <h2 className="text-sm font-semibold text-slate-50 leading-snug wrap-break-word">
               {currentQ.text}
             </h2>
           </div>
@@ -270,7 +270,7 @@ export default function AcademyPhase1Page() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleSelectOption(currentQ.id, opt.id)}
-                  className={`w-full min-h-[48px] text-left p-3 rounded-xl border text-xs transition-colors duration-150 flex items-start gap-2.5 cursor-pointer ${
+                  className={`w-full min-h-12 text-left p-3 rounded-xl border text-xs transition-colors duration-150 flex items-start gap-2.5 cursor-pointer ${
                     isSelected
                       ? 'bg-cyan-950/50 border-cyan-600 text-cyan-100 font-semibold'
                       : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
@@ -285,7 +285,7 @@ export default function AcademyPhase1Page() {
                   >
                     {isSelected ? '✓' : ''}
                   </span>
-                  <span className="leading-snug break-words min-w-0">{opt.text}</span>
+                  <span className="leading-snug wrap-break-word min-w-0">{opt.text}</span>
                 </button>
               );
             })}
@@ -296,7 +296,7 @@ export default function AcademyPhase1Page() {
               <button
                 type="button"
                 onClick={() => setCurrentIdx((prev) => prev - 1)}
-                className="min-h-[44px] py-2.5 px-4 bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs font-semibold rounded-xl text-slate-200 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="min-h-11 py-2.5 px-4 bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs font-semibold rounded-xl text-slate-200 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 Back
               </button>
@@ -307,7 +307,7 @@ export default function AcademyPhase1Page() {
                 type="button"
                 onClick={() => setCurrentIdx((prev) => prev + 1)}
                 disabled={!isCurrentAnswered}
-                className="flex-1 min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold rounded-xl text-slate-950 flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="flex-1 min-h-11 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold rounded-xl text-slate-950 flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <span>Next Question</span>
                 <ChevronRight className="w-4 h-4 shrink-0" />
@@ -317,7 +317,7 @@ export default function AcademyPhase1Page() {
                 type="button"
                 onClick={handleSubmitAssessment}
                 disabled={!allAnswered}
-                className="flex-1 min-h-[44px] py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold rounded-xl text-slate-950 flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="flex-1 min-h-11 py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold rounded-xl text-slate-950 flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
                 <span>Submit Answers</span>
@@ -384,7 +384,7 @@ export default function AcademyPhase1Page() {
 
               <Link
                 href="/academy"
-                className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 py-3 px-4 bg-emerald-500 hover:bg-emerald-400 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 Back to Academy
               </Link>
@@ -411,7 +411,7 @@ export default function AcademyPhase1Page() {
                 type="button"
                 onClick={fetchQuestions}
                 disabled={loading}
-                className="w-full min-h-[44px] py-3 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-11 py-3 px-4 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 font-semibold rounded-xl text-slate-950 text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw
                   className={`w-4 h-4 shrink-0 ${

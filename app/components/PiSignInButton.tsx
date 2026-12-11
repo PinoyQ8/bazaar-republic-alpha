@@ -18,7 +18,7 @@ export default function PiSignInButton() {
         type="button"
         onClick={authenticate}
         disabled={loading}
-        className="w-full min-h-[44px] py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full min-h-11 py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-semibold uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
       >
         {loading ? (
           <>

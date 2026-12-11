@@ -61,7 +61,7 @@ export function FrozenRecoveryCallout({
       <Link
         href="/recovery"
         onClick={onNavigate}
-        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-amber-700/80 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+        className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/80 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
       >
         <span>Lift Vault Stasis / Open Recovery</span>
         <ArrowRight className="h-4 w-4 shrink-0" />

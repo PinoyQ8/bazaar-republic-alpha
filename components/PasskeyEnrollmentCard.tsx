@@ -249,7 +249,7 @@ export default function PasskeyEnrollmentCard() {
           type="button"
           onClick={handleEnrollPasskey}
           disabled={isEnrolling || !envStatus.supported}
-          className="w-full min-h-[44px] rounded-xl border border-emerald-700/80 bg-emerald-950/60 hover:bg-emerald-900/60 disabled:opacity-45 px-3 py-2.5 text-xs font-semibold text-emerald-200 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+          className="w-full min-h-11 rounded-xl border border-emerald-700/80 bg-emerald-950/60 hover:bg-emerald-900/60 disabled:opacity-45 px-3 py-2.5 text-xs font-semibold text-emerald-200 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
         >
           {isEnrolling ? (
             <>
@@ -271,7 +271,7 @@ export default function PasskeyEnrollmentCard() {
             type="button"
             onClick={handlePiSignInFallback}
             disabled={isSigningInWithPi}
-            className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-50 px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
+            className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 disabled:opacity-50 px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
           >
             {isSigningInWithPi ? (
               <>

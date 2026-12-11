@@ -1,4 +1,4 @@
-﻿// Location: components/MeshMobileNav.tsx
+// Location: components/MeshMobileNav.tsx
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -77,7 +77,7 @@ export default function MeshMobileNav() {
               type="button"
               onClick={closeDrawer}
               aria-label="Close navigation menu"
-              className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+              className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -123,7 +123,7 @@ export default function MeshMobileNav() {
             href="/dashboard"
             onClick={closeDrawer}
             aria-current={isActive('/dashboard') && !isDrawerOpen ? 'page' : undefined}
-            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
               isActive('/dashboard') && !isDrawerOpen
                 ? 'bg-slate-900 text-amber-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -137,7 +137,7 @@ export default function MeshMobileNav() {
             href="/academy"
             onClick={closeDrawer}
             aria-current={isActive('/academy') && !isDrawerOpen ? 'page' : undefined}
-            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
               isActive('/academy') && !isDrawerOpen
                 ? 'bg-slate-900 text-emerald-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -151,7 +151,7 @@ export default function MeshMobileNav() {
             href="/mesh/escrow"
             onClick={closeDrawer}
             aria-current={isActive('/mesh/escrow') && !isDrawerOpen ? 'page' : undefined}
-            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
               isActive('/mesh/escrow') && !isDrawerOpen
                 ? 'bg-slate-900 text-cyan-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -166,7 +166,7 @@ export default function MeshMobileNav() {
             onClick={toggleDrawer}
             aria-expanded={isDrawerOpen}
             aria-controls="mesh-command-drawer"
-            className={`min-h-[44px] min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer ${
               isDrawerOpen
                 ? 'bg-slate-900 text-slate-100'
                 : 'text-slate-400 hover:text-slate-200'

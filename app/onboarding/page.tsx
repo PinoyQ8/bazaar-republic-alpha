@@ -202,7 +202,7 @@ export default function OnboardingPage() {
             type="button"
             onClick={handlePiAuth}
             disabled={isAuthenticating}
-            className="w-full min-h-[44px] py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-11 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {isAuthenticating ? (
               <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
@@ -222,7 +222,7 @@ export default function OnboardingPage() {
             localStorage.clear();
             window.location.reload();
           }}
-          className="min-h-[44px] text-[10px] text-slate-400 hover:text-slate-200 uppercase tracking-widest flex items-center justify-center gap-1 mt-1 transition-colors cursor-pointer"
+          className="min-h-11 text-[10px] text-slate-400 hover:text-slate-200 uppercase tracking-widest flex items-center justify-center gap-1 mt-1 transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" /> Flush Local Node RAM
         </button>

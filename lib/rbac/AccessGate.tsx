@@ -104,7 +104,7 @@ export default function AccessGate({
               ? '/founder'
               : `/academy/module-${requiredModule}`
           }
-          className="mt-1 w-full min-h-[44px] py-2.5 px-3 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-700/70 rounded-xl text-center text-xs font-semibold text-amber-200 uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+          className="mt-1 w-full min-h-11 py-2.5 px-3 bg-amber-950/60 hover:bg-amber-900/60 border border-amber-700/70 rounded-xl text-center text-xs font-semibold text-amber-200 uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
         >
           <Terminal className="w-3.5 h-3.5 shrink-0" />
           <span>

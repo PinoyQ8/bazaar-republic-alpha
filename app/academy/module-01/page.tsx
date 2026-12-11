@@ -130,7 +130,7 @@ export default function Module01Page() {
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <Link
             href="/academy"
-            className="min-h-[44px] px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="min-h-11 px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>Academy</span>
@@ -235,14 +235,14 @@ export default function Module01Page() {
         {statusMsg && (
           <div className="rounded-2xl border border-emerald-800/70 bg-emerald-950/40 p-3 text-xs text-emerald-200 flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{statusMsg}</span>
+            <span className="min-w-0 wrap-break-word">{statusMsg}</span>
           </div>
         )}
 
         {errorMsg && (
           <div className="rounded-2xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{errorMsg}</span>
+            <span className="min-w-0 wrap-break-word">{errorMsg}</span>
           </div>
         )}
 
@@ -252,7 +252,7 @@ export default function Module01Page() {
             <button
               type="button"
               onClick={() => router.push('/academy/module-02')}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Completed — Continue to Step 2</span>
@@ -263,7 +263,7 @@ export default function Module01Page() {
               type="button"
               onClick={() => void recordStep1Completion()}
               disabled={isSyncing}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -281,7 +281,7 @@ export default function Module01Page() {
 
           <Link
             href="/academy/phase-1"
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
             <span>Practice Tool · Quick Quiz</span>

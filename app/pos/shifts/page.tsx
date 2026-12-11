@@ -190,7 +190,7 @@ export default function PosShiftsPage() {
                 required
                 value={terminalId}
                 onChange={(e) => setTerminalId(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
               />
             </label>
 
@@ -204,7 +204,7 @@ export default function PosShiftsPage() {
                 min="0"
                 value={openingCashInput}
                 onChange={(e) => setOpeningCashInput(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100 focus:border-emerald-500 focus:outline-none"
               />
             </label>
           </div>
@@ -296,7 +296,7 @@ export default function PosShiftsPage() {
                   value={countedCashInput}
                   onChange={(e) => setCountedCashInput(e.target.value)}
                   placeholder={(shift.expectedCashMinor / 100).toFixed(2)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100 focus:border-amber-500 focus:outline-none"
+                  className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100 focus:border-amber-500 focus:outline-none"
                 />
               </label>
 

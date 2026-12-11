@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Filter, RefreshCw } from "lucide-react";
@@ -268,7 +268,7 @@ export default function GovernanceWorkspaceClient({
             type="button"
             onClick={() => void refreshProposals()}
             disabled={isRefreshing}
-            className="shrink-0 whitespace-nowrap min-h-[44px] px-3 py-2 rounded-lg border border-slate-800 bg-slate-950 font-mono text-xs text-cyan-300 hover:border-slate-700 hover:text-cyan-200 inline-flex items-center gap-1.5 font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 tabular-nums"
+            className="shrink-0 whitespace-nowrap min-h-11 px-3 py-2 rounded-lg border border-slate-800 bg-slate-950 font-mono text-xs text-cyan-300 hover:border-slate-700 hover:text-cyan-200 inline-flex items-center gap-1.5 font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 tabular-nums"
           >
             <RefreshCw
               size={12}
@@ -295,7 +295,7 @@ export default function GovernanceWorkspaceClient({
                 type="button"
                 onClick={() => setChamberFilter(ch)}
                 aria-pressed={chamberFilter === ch}
-                className={`shrink-0 whitespace-nowrap min-h-[44px] px-3 py-2 rounded-lg font-mono text-[11px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap min-h-11 px-3 py-2 rounded-lg font-mono text-[11px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
                   chamberFilter === ch
                     ? "bg-cyan-950/70 text-cyan-200 border-cyan-700/80"
                     : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"
@@ -318,7 +318,7 @@ export default function GovernanceWorkspaceClient({
                 type="button"
                 onClick={() => setStatusFilter(st)}
                 aria-pressed={statusFilter === st}
-                className={`shrink-0 whitespace-nowrap min-h-[44px] px-3 py-2 rounded-lg font-mono text-[11px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap min-h-11 px-3 py-2 rounded-lg font-mono text-[11px] font-semibold uppercase border transition-colors duration-150 cursor-pointer ${
                   statusFilter === st
                     ? "bg-emerald-950/70 text-emerald-200 border-emerald-700/80"
                     : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"

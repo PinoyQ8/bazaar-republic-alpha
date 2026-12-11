@@ -725,7 +725,7 @@ export default function MeshSwapPage() {
               isPoolPaused ||
               (swapDirection === 'PI_TO_MBZR' && !isCollateralHealthy)
             }
-            className={`w-full min-h-[44px] py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 ${
+            className={`w-full min-h-11 py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 ${
               isSwapping
                 ? 'bg-cyan-950 border border-cyan-800 text-cyan-400 cursor-wait'
                 : !activeUid ||

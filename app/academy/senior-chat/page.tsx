@@ -20,7 +20,7 @@ export default function SeniorChatNode() {
           <Link
             href="/academy"
             aria-label="Back to Academy"
-            className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
+            className="min-h-11 min-w-11 shrink-0 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -49,7 +49,7 @@ export default function SeniorChatNode() {
           </p>
           <Link
             href="/academy"
-            className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
+            className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
           >
             Go to Pioneer Academy
           </Link>
@@ -66,14 +66,14 @@ export default function SeniorChatNode() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Link
               href="/academy/elders-chat"
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
+              className="min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span>Open Live Elders Chat</span>
             </Link>
             <Link
               href="/governance"
-              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center"
+              className="min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center"
             >
               <span>Open Web3 DAO Hub</span>
             </Link>

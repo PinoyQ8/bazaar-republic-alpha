@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 import { safePiAuthenticate } from '@/app/utils/safePi';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
@@ -624,7 +624,7 @@ function ScanBridgeContent() {
             <button
               type="button"
               onClick={() => refreshMode()}
-              className="w-full min-h-[44px] rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
             >
               Check Internet Connection
             </button>
@@ -688,7 +688,7 @@ function ScanBridgeContent() {
                 <button
                   type="button"
                   onClick={startScanner}
-                  className="shrink-0 whitespace-nowrap min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-[11px] font-semibold text-slate-100 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-[11px] font-semibold text-slate-100 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
                 >
                   Open Camera
                 </button>
@@ -696,7 +696,7 @@ function ScanBridgeContent() {
                 <button
                   type="button"
                   onClick={stopScanner}
-                  className="shrink-0 whitespace-nowrap min-h-[44px] rounded-xl border border-rose-800/70 bg-rose-950/60 px-3 py-2 font-mono text-[11px] font-semibold text-rose-200 hover:bg-rose-900/60 transition-colors duration-150 cursor-pointer"
+                  className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-rose-800/70 bg-rose-950/60 px-3 py-2 font-mono text-[11px] font-semibold text-rose-200 hover:bg-rose-900/60 transition-colors duration-150 cursor-pointer"
                 >
                   Stop Camera
                 </button>
@@ -874,7 +874,7 @@ function ScanBridgeContent() {
             <button
               type="button"
               onClick={handleResetChallenge}
-              className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 font-mono text-xs font-semibold text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 font-mono text-xs font-semibold text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
             >
               Scan or Enter Another Challenge
             </button>

@@ -381,7 +381,7 @@ export function SoloHostQrModal({
             type="button"
             onClick={onClose}
             aria-label="Close QR dialog"
-            className="shrink-0 whitespace-nowrap min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-100 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-11 min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-100 transition-colors duration-150 cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -412,7 +412,7 @@ export function SoloHostQrModal({
                 refreshMode();
                 void createChallenge();
               }}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
+              className="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
             >
               <RefreshCw size={13} className="shrink-0" />
               <span>Check Internet &amp; Retry</span>
@@ -520,7 +520,7 @@ export function SoloHostQrModal({
             <button
               type="button"
               onClick={createChallenge}
-              className="shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
+              className="shrink-0 whitespace-nowrap min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-amber-400 transition-colors duration-150 cursor-pointer"
             >
               <RefreshCw size={13} className="shrink-0" />
               <span>Regenerate QR</span>

@@ -68,7 +68,7 @@ export default async function GovernanceDashboardPage(props: PageProps) {
             </div>
             <Link
               href="/governance"
-              className="min-h-[44px] inline-flex items-center bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl transition-colors"
+              className="min-h-11 inline-flex items-center bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl transition-colors"
             >
               + Open DAO Voting Hub
             </Link>
@@ -161,7 +161,7 @@ export default async function GovernanceDashboardPage(props: PageProps) {
 
                     <Link
                       href="/governance"
-                      className="min-h-[44px] text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5 transition-colors shrink-0"
+                      className="min-h-11 text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5 transition-colors shrink-0"
                     >
                       <span>Vote in Hub</span>
                       <ArrowRight className="w-3.5 h-3.5" />

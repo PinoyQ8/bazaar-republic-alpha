@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -132,7 +132,7 @@ export default function SignInCallbackPage() {
           <button
             type="button"
             onClick={() => router.replace("/")}
-            className="w-full min-h-[44px] py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase rounded-xl transition-colors cursor-pointer"
+            className="w-full min-h-11 py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase rounded-xl transition-colors cursor-pointer"
           >
             Return Home
           </button>

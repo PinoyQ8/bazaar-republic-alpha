@@ -166,7 +166,7 @@ export default function Module04NodeRewardsPage() {
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <Link
             href="/academy"
-            className="min-h-[44px] px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="min-h-11 px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>Academy</span>
@@ -302,14 +302,14 @@ export default function Module04NodeRewardsPage() {
         {statusMessage && (
           <div className="rounded-2xl border border-emerald-800/70 bg-emerald-950/40 p-3 text-xs text-emerald-200 flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{statusMessage}</span>
+            <span className="min-w-0 wrap-break-word">{statusMessage}</span>
           </div>
         )}
 
         {errorMessage && (
           <div className="rounded-2xl border border-rose-800/70 bg-rose-950/40 p-3 text-xs text-rose-200 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{errorMessage}</span>
+            <span className="min-w-0 wrap-break-word">{errorMessage}</span>
           </div>
         )}
 
@@ -318,7 +318,7 @@ export default function Module04NodeRewardsPage() {
           {isCompleted ? (
             <Link
               href="/dashboard"
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Completed — Open Dashboard</span>
@@ -327,7 +327,7 @@ export default function Module04NodeRewardsPage() {
           ) : !hasStep3 && !isLoadingProgress ? (
             <Link
               href="/academy/module-03"
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+              className="w-full min-h-11 px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
             >
               <span>Complete Step 3 First</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -337,7 +337,7 @@ export default function Module04NodeRewardsPage() {
               type="button"
               onClick={handleCompleteStep4}
               disabled={isSyncing || isLoadingProgress}
-              className="w-full min-h-[44px] px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+              className="w-full min-h-11 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
             >
               {isSyncing ? (
                 <>
@@ -355,7 +355,7 @@ export default function Module04NodeRewardsPage() {
 
           <Link
             href="/mesh/node"
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
             <span>Practice Tool · Node Monitor</span>

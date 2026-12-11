@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -250,7 +250,7 @@ export default function ElderDisputeModal({
             type="button"
             onClick={onClose}
             aria-label="Close dispute modal"
-            className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -387,14 +387,14 @@ export default function ElderDisputeModal({
               <Link
                 href="/founder"
                 onClick={onClose}
-                className="min-h-[44px] px-3 py-2.5 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-center transition-colors"
+                className="min-h-11 px-3 py-2.5 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-center transition-colors"
               >
                 Founder Console
               </Link>
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-100 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-11 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-100 font-mono text-xs font-semibold transition-colors cursor-pointer"
               >
                 Close Oversight
               </button>
@@ -408,7 +408,7 @@ export default function ElderDisputeModal({
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('CONSUMER')}
                 aria-pressed={selectedDecision === 'CONSUMER'}
-                className={`min-h-[44px] min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-11 min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'CONSUMER'
                     ? 'bg-rose-950/70 border-rose-500 text-rose-200'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
@@ -430,7 +430,7 @@ export default function ElderDisputeModal({
                 disabled={isSigning}
                 onClick={() => setSelectedDecision('MERCHANT')}
                 aria-pressed={selectedDecision === 'MERCHANT'}
-                className={`min-h-[44px] min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-11 min-w-0 p-3 rounded-xl border text-left transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selectedDecision === 'MERCHANT'
                     ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
@@ -499,7 +499,7 @@ export default function ElderDisputeModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-[44px] mt-1 py-2.5 px-4 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-100 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap"
+              className="w-full min-h-11 mt-1 py-2.5 px-4 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-100 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap"
             >
               Return to Escrow Hub
             </button>

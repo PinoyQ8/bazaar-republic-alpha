@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import AuditLedger from "../app/components/AuditLedger";
@@ -165,7 +165,7 @@ export default function HeirRegistryConsole({
         <input
           type="text"
           placeholder="Heir Label (e.g. Family Reserve)"
-          className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl text-xs focus:border-cyan-500 outline-none"
+          className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl text-xs focus:border-cyan-500 outline-none"
           value={labelInput}
           onChange={(e) => setLabelInput(e.target.value)}
         />
@@ -173,7 +173,7 @@ export default function HeirRegistryConsole({
           type="text"
           placeholder="Pi / Stellar Public Wallet Address (G...)"
           autoComplete="off"
-          className="w-full min-w-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs focus:border-cyan-500 outline-none"
+          className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs focus:border-cyan-500 outline-none"
           value={addressInput}
           onChange={(e) => setAddressInput(e.target.value)}
         />
@@ -183,7 +183,7 @@ export default function HeirRegistryConsole({
             placeholder="Share %"
             max="100"
             min="1"
-            className="w-24 shrink-0 min-h-[44px] bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs tabular-nums focus:border-cyan-500 outline-none"
+            className="w-24 shrink-0 min-h-11 bg-slate-950 border border-slate-800 text-slate-100 placeholder:text-slate-500 px-3 py-2 rounded-xl font-mono text-xs tabular-nums focus:border-cyan-500 outline-none"
             value={percentInput}
             onChange={(e) =>
               setPercentInput(e.target.value === "" ? "" : Number(e.target.value))
@@ -192,7 +192,7 @@ export default function HeirRegistryConsole({
           <button
             type="button"
             onClick={addHeir}
-            className="flex-1 min-w-0 min-h-[44px] bg-slate-950 hover:border-cyan-600 border border-slate-700 text-cyan-300 font-semibold rounded-xl text-xs px-3 py-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 min-h-11 bg-slate-950 hover:border-cyan-600 border border-slate-700 text-cyan-300 font-semibold rounded-xl text-xs px-3 py-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             Add Heir
           </button>
@@ -224,9 +224,9 @@ export default function HeirRegistryConsole({
                 type="button"
                 onClick={() => removeHeir(index)}
                 aria-label={`Remove ${heir.label || `heir ${index + 1}`}`}
-                className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-800/70 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 font-mono font-semibold text-xs shrink-0 cursor-pointer"
+                className="min-h-11 min-w-[44px] rounded-xl border border-rose-800/70 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 font-mono font-semibold text-xs shrink-0 cursor-pointer"
               >
-                ✕
+                ?
               </button>
             </div>
           ))}
@@ -248,7 +248,7 @@ export default function HeirRegistryConsole({
           type="button"
           onClick={executeRegistrySeal}
           disabled={isProcessing || totalAllocation !== 100}
-          className={`w-full min-h-[44px] px-4 py-2.5 font-semibold text-xs rounded-xl transition-colors ${
+          className={`w-full min-h-11 px-4 py-2.5 font-semibold text-xs rounded-xl transition-colors ${
             totalAllocation === 100
               ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer"
               : "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"

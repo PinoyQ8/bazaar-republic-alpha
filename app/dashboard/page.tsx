@@ -181,7 +181,7 @@ export default function DashboardPage({
                 ? `Trigger Validator Heartbeat Pulse (${nodeDisplayId})`
                 : nodePulsePerm.reason
             }
-            className="shrink-0 whitespace-nowrap min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-11 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             {nodePulsePerm.allowed ? (
               <RefreshCw
@@ -225,7 +225,7 @@ export default function DashboardPage({
                   type="button"
                   onClick={() => setSelectedTier(lvl)}
                   aria-pressed={active}
-                  className={`min-h-[44px] rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
+                  className={`min-h-11 rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
                     active
                       ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
                       : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -407,14 +407,14 @@ export default function DashboardPage({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Link
               href="/founder"
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+              className="min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
               <span className="truncate">Founder Console</span>
               <ArrowRight size={14} className="shrink-0" />
             </Link>
             <Link
               href="/mesh/escrow"
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+              className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
               <span className="truncate">Dispute Oversight</span>
               <ArrowRight size={14} className="shrink-0" />
@@ -423,7 +423,7 @@ export default function DashboardPage({
               <button
                 type="button"
                 onClick={() => setSelectedTier(5)}
-                className="sm:col-span-2 min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="sm:col-span-2 min-h-11 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer"
               >
                 Restore Preview to T5 / Founder
               </button>
@@ -432,7 +432,7 @@ export default function DashboardPage({
         ) : elderSectionPerm.allowed ? (
           <Link
             href="/mesh/escrow"
-            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+            className="w-full min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
             <span>Open 5-Elder Dispute Portal</span>
             <ArrowRight size={14} className="shrink-0" />
@@ -440,7 +440,7 @@ export default function DashboardPage({
         ) : (
           <Link
             href="/academy"
-            className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+            className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
             <span>Progress Toward Tier 5 in Academy</span>
             <ArrowRight size={14} className="shrink-0 text-slate-400" />
@@ -452,7 +452,7 @@ export default function DashboardPage({
       <nav aria-label="Sector Links" className="grid grid-cols-2 gap-2.5">
         <Link
           href={`/governance?tier=${effectiveTier}`}
-          className="min-h-[44px] min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-700/70 flex items-center justify-between gap-2 transition-colors duration-150"
+          className="min-h-11 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-700/70 flex items-center justify-between gap-2 transition-colors duration-150"
         >
           <span className="flex items-center gap-1.5 min-w-0 text-xs text-cyan-300 font-semibold">
             <Shield size={14} className="shrink-0" />
@@ -471,7 +471,7 @@ export default function DashboardPage({
           onClick={(e) => {
             if (!validatorSectionPerm.allowed) e.preventDefault();
           }}
-          className={`min-h-[44px] min-w-0 px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors duration-150 ${
+          className={`min-h-11 min-w-0 px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors duration-150 ${
             validatorSectionPerm.allowed
               ? "bg-slate-900 border-slate-800 hover:border-emerald-700/70 text-emerald-300"
               : "bg-slate-950 border-slate-800/80 text-slate-500 cursor-not-allowed"

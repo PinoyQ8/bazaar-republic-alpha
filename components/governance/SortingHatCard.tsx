@@ -83,7 +83,7 @@ export function SortingHatCard({ result, onStartActivity }: SortingHatCardProps)
         <button
           type="button"
           onClick={onStartActivity}
-          className="mt-3 w-full min-h-[44px] rounded-xl bg-amber-500 px-3 py-2.5 text-xs font-semibold text-slate-950 transition-colors duration-150 hover:bg-amber-400 shrink-0 whitespace-nowrap cursor-pointer"
+          className="mt-3 w-full min-h-11 rounded-xl bg-amber-500 px-3 py-2.5 text-xs font-semibold text-slate-950 transition-colors duration-150 hover:bg-amber-400 shrink-0 whitespace-nowrap cursor-pointer"
         >
           Start Step 1
         </button>

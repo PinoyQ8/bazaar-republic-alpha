@@ -173,7 +173,7 @@ export default function GenesisTesterResetCard({
           </div>
           <Link
             href="/recovery"
-            className="w-full min-h-[44px] inline-flex items-center justify-center rounded-xl border border-rose-800/70 bg-slate-950 hover:border-rose-600 px-3 py-2 font-mono text-xs font-semibold text-rose-200 transition-colors"
+            className="w-full min-h-11 inline-flex items-center justify-center rounded-xl border border-rose-800/70 bg-slate-950 hover:border-rose-600 px-3 py-2 font-mono text-xs font-semibold text-rose-200 transition-colors"
           >
             Open Account Recovery
           </Link>
@@ -204,7 +204,7 @@ export default function GenesisTesterResetCard({
                   type="button"
                   onClick={() => setResetScope("ACADEMY_ONLY")}
                   aria-pressed={resetScope === "ACADEMY_ONLY"}
-                  className={`min-h-[44px] p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  className={`min-h-11 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                     resetScope === "ACADEMY_ONLY"
                       ? "border-cyan-600 bg-cyan-950/50 text-cyan-100"
                       : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
@@ -222,7 +222,7 @@ export default function GenesisTesterResetCard({
                   type="button"
                   onClick={() => setResetScope("TESTER_PROFILE")}
                   aria-pressed={resetScope === "TESTER_PROFILE"}
-                  className={`min-h-[44px] p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  className={`min-h-11 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                     resetScope === "TESTER_PROFILE"
                       ? "border-amber-600 bg-amber-950/50 text-amber-100"
                       : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
@@ -245,7 +245,7 @@ export default function GenesisTesterResetCard({
                   setConfirmationInput("");
                   setStep("CONFIRM");
                 }}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-amber-700/80 bg-amber-950/50 hover:bg-amber-900/50 text-amber-200 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/80 bg-amber-950/50 hover:bg-amber-900/50 text-amber-200 font-mono text-xs font-semibold transition-colors cursor-pointer"
               >
                 Continue to Step 2 Confirmation
               </button>
@@ -295,7 +295,7 @@ export default function GenesisTesterResetCard({
                   placeholder={CONFIRMATION_PHRASE}
                   disabled={busy}
                   autoComplete="off"
-                  className="w-full min-h-[44px] rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                  className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
@@ -307,7 +307,7 @@ export default function GenesisTesterResetCard({
                     setErrorMsg(null);
                     setStep("CONFIGURE");
                   }}
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-300 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Back
                 </button>
@@ -315,7 +315,7 @@ export default function GenesisTesterResetCard({
                   type="button"
                   disabled={!canSubmit}
                   onClick={() => void handleExecuteReset()}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  className="min-h-11 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   {busy ? "Resetting..." : "Execute Testnet Reset"}
                 </button>
@@ -333,7 +333,7 @@ export default function GenesisTesterResetCard({
               <button
                 type="button"
                 onClick={() => setStep("CONFIGURE")}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold transition-colors cursor-pointer"
               >
                 Done
               </button>

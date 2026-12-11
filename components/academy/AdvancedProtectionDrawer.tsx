@@ -119,14 +119,14 @@ export default function AdvancedProtectionDrawer({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Link
                     href="/academy/vault"
-                    className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-cyan-300 flex items-center justify-between gap-2 transition-colors"
+                    className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-cyan-300 flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>Inspect Vault &amp; Shield</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                   </Link>
                   <Link
                     href="/academy/security"
-                    className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-emerald-300 flex items-center justify-between gap-2 transition-colors"
+                    className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-emerald-300 flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>Safety Checklist Drill</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -217,7 +217,7 @@ export default function AdvancedProtectionDrawer({
                   <AssetFreezeLock />
                   <Link
                     href="/recovery"
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-cyan-300 flex items-center justify-between gap-2 transition-colors"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-cyan-300 flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>Open Non-Custodial Recovery Page</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -248,7 +248,7 @@ export default function AdvancedProtectionDrawer({
               <div className="border-t border-slate-800 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Link
                   href="/academy/dao-architecture"
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <BookOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -258,7 +258,7 @@ export default function AdvancedProtectionDrawer({
                 </Link>
                 <Link
                   href="/academy/elders-chat"
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -268,21 +268,21 @@ export default function AdvancedProtectionDrawer({
                 </Link>
                 <Link
                   href="/academy/protocol-forge"
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
                 >
                   <span className="truncate">Protocol Rule Sandbox</span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 </Link>
                 <Link
                   href="/academy/remote-tunnel"
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2"
                 >
                   <span className="truncate">SoloHost Steward Manual</span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 </Link>
                 <Link
                   href="/academy/senior-chat"
-                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2 sm:col-span-2"
+                  className="min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs text-slate-200 flex items-center justify-between gap-2 sm:col-span-2"
                 >
                   <span className="truncate">Steward &amp; Elder Coordination Channel</span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
