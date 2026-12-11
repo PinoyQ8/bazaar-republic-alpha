@@ -1,7 +1,7 @@
 // 🛡️ BAZAAR REPUBLIC // SOVEREIGN MESH TRANSACTION RELAYER
 "use client";
 
-import { StrKey } from "@stellar/stellar-sdk";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 
 export type VaultMutationMethod = "release" | "refund";
 
@@ -23,13 +23,9 @@ export async function executeVaultMutation(
       throw new Error("Missing escrow identifier for vault mutation.");
     }
 
-    if (
-      !normalizedAddress ||
-      (!StrKey.isValidEd25519PublicKey(normalizedAddress) &&
-        !StrKey.isValidContract(normalizedAddress))
-    ) {
+    if (!normalizedAddress || !isValidSorobanAddress(normalizedAddress)) {
       throw new Error(
-        "Invalid consumer wallet address. Expected a valid G... or C... Soroban address."
+        "Invalid consumer wallet address. Expected a valid G..., M..., C..., or W... Soroban address."
       );
     }
 

@@ -267,6 +267,220 @@ model PioneerNode {
   @@index([runtime, status])
 }
 
+// =============================================================
+// CENTRALIZED PI-NODE-STYLE SOLOHOST IDENTITY REGISTRY
+// Decouples operator/user identity & payout standing from machine/node identity
+// =============================================================
+
+enum SoloHostNodeTier {
+  COMMAND_CENTER
+  SOLOHOST
+  VALIDATOR
+  POS_TERMINAL
+}
+
+enum SoloHostOperatorStanding {
+  ACTIVE
+  SUSPENDED
+  FROZEN
+  QUARANTINED
+  REVOKED
+}
+
+enum SoloHostNodeBindingStatus {
+  UNBOUND
+  PENDING_VERIFICATION
+  BOUND_ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+model SoloHostOperator {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  // Canonical deterministic SoloHost User ID (BZR-USR-...)
+  userId        String  @unique
+  // Verified Pi Network identity
+  piUid         String  @unique
+  username      String?
+  // Optional verified Stellar/Pi public key (G...), null-safe (no @unique)
+  walletAddress String?
+
+  // Authoritative standing, freeze/rescue, and payout eligibility controls
+  standing                SoloHostOperatorStanding @default(ACTIVE)
+  isVerified              Boolean                  @default(false)
+  isFrozen                Boolean                  @default(false)
+  freezeReason            String?
+  isUnderRemoteRescue     Boolean                  @default(false)
+  quarantineStatus        String                   @default("NONE") // NONE | QUARANTINED | REVOKED
+  payoutEligible          Boolean                  @default(false)
+  payoutEligibilityReason String?
+
+  // Explicit sandbox vs. live isolation
+  isSandbox  Boolean   @default(true)
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  // One verified operator may operate multiple SoloHost machines
+  nodes        SoloHostNode[]
+  epochPayouts SoloHostEpochPayoutLedger[]
+
+  @@index([username])
+  @@index([walletAddress])
+  @@index([standing, isFrozen, payoutEligible])
+  @@map("solo_host_operators")
+}
+
+model SoloHostNode {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  // Canonical machine/node identity (strictly decoupled from BZR-USR-* userId)
+  nodeId     String  @unique
+  soloHostId String?
+  nodeLabel  String?
+  deviceId   String?
+  hostName   String?
+  runtime    String  @default("SOLOHOST")
+
+  // Fleet tier (COMMAND_CENTER vs SOLOHOST, etc.), runtime status, and binding state
+  nodeTier      SoloHostNodeTier          @default(SOLOHOST)
+  status        NodeStatus                @default(SYNCING)
+  bindingStatus SoloHostNodeBindingStatus @default(UNBOUND)
+
+  // Verified operator binding (optional until machine is bound to an operator)
+  operatorId        String?           @db.ObjectId
+  operatorUserId    String?
+  operator          SoloHostOperator? @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  bindingVerified   Boolean           @default(false)
+  bindingVerifiedAt DateTime?
+  isPrimaryNode     Boolean           @default(false)
+
+  // Machine-level sanction/rescue state (independent of operator standing)
+  isFrozen            Boolean @default(false)
+  isUnderRemoteRescue Boolean @default(false)
+  quarantineStatus    String  @default("NONE") // NONE | QUARANTINED | REVOKED
+
+  // Heartbeat & telemetry metadata
+  lastHeartbeat         DateTime?
+  lastActivityTimestamp DateTime?
+  uptimeShield          Float     @default(100.0)
+  trustScore            Float     @default(100.0)
+  cpuUsage              String?   @default("15.0%")
+  ramUsage              String?   @default("3.8GB")
+  activePeers           Int       @default(0)
+  protocol              String    @default("28")
+
+  // Explicit sandbox vs. live isolation
+  isSandbox Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([soloHostId])
+  @@index([operatorId])
+  @@index([operatorUserId])
+  @@index([nodeTier, status])
+  @@index([bindingStatus, bindingVerified])
+  @@map("solo_host_nodes")
+}
+
+// =============================================================
+// CENTRALIZED BZR-USR-* EPOCH PAYOUT & BATCH LEDGER ENGINE
+// Stroop-safe (1 Pi = 1,000 mBZR; 10^7 stroops/Pi; 10^4 stroops/mBZR)
+// Enforces (epochId, userId) & batchId idempotency + isSandbox isolation
+// =============================================================
+
+enum SoloHostEpochBatchStatus {
+  COMMITTED
+  SETTLED
+  PARTIAL
+  SKIPPED
+}
+
+enum SoloHostEpochLedgerStatus {
+  CREDITED
+  ALREADY_SETTLED
+}
+
+model SoloHostEpochPayoutBatch {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  epochId String
+  batchId String @unique
+
+  // Explicit sandbox vs. live isolation
+  isSandbox Boolean                  @default(true)
+  status    SoloHostEpochBatchStatus @default(COMMITTED)
+
+  // Exact integer stroop & mBZR subunit strings (1 Pi = 10^7 stroops = 1,000 mBZR; 1 mBZR = 10^4 stroops = 10^7 subunits)
+  poolPiStroops               String @default("0")
+  poolMbzrSubunits            String @default("0")
+  totalDistributedPiStroops   String @default("0")
+  totalDistributedMbzrSubunits String @default("0")
+  remainderPiStroops          String @default("0")
+  remainderMbzrSubunits       String @default("0")
+
+  // Batch summary counts
+  eligibleCount       Int @default(0)
+  creditedCount       Int @default(0)
+  alreadySettledCount Int @default(0)
+  ineligibleCount     Int @default(0)
+
+  notes       String?
+  initiatedBy String?
+  committedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entries SoloHostEpochPayoutLedger[]
+
+  @@index([epochId, isSandbox])
+  @@index([isSandbox, committedAt])
+  @@map("solo_host_epoch_payout_batches")
+}
+
+model SoloHostEpochPayoutLedger {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  // Composite idempotency key (`${epochId}::${userId}`) prevents double-crediting per epoch/user
+  idempotencyKey String @unique
+  epochId        String
+  batchId        String
+  batchRefId     String @db.ObjectId
+
+  // Canonical BZR-USR-* recipient identity linked to SoloHostOperator
+  userId        String
+  operatorId    String? @db.ObjectId
+  operatorLabel String?
+
+  // Verified bound active SoloHostNode set contributing to epoch weight
+  primaryNodeId      String?
+  nodeIds            String[]
+  nodeCount          Int      @default(0)
+  effectiveWeightBps String   @default("0")
+  shareBps           Int      @default(0)
+  uptimeShieldAvg    Float    @default(100.0)
+
+  // Stroop-safe reward amounts (BigInt integer strings + 7-decimal formatted strings)
+  amountPiStroops      String @default("0")
+  amountMbzrSubunits   String @default("0")
+  amountPiFormatted    String @default("0.0000000")
+  amountMbzrFormatted  String @default("0.0000000")
+
+  status     SoloHostEpochLedgerStatus @default(CREDITED)
+  isSandbox  Boolean                   @default(true)
+  creditedAt DateTime                  @default(now())
+  createdAt  DateTime                  @default(now())
+
+  batch    SoloHostEpochPayoutBatch @relation(fields: [batchRefId], references: [id], onDelete: Cascade)
+  operator SoloHostOperator?        @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+
+  @@unique([epochId, userId])
+  @@index([epochId, batchId])
+  @@index([userId, createdAt])
+  @@index([isSandbox, createdAt])
+  @@map("solo_host_epoch_payout_ledger")
+}
+
 model SecurityCircleEdge {
   id            String   @id @default(auto()) @map("_id") @db.ObjectId
   trusterUid    String

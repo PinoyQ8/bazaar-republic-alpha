@@ -10,6 +10,7 @@ import {
 } from "@/lib/soroban-config";
 import { prisma } from "@/lib/prisma";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
+import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -25,12 +26,7 @@ const ALLOWED_ACTIONS = new Set([
 ]);
 
 function isValidAddress(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const trimmed = value.trim();
-  return (
-    StrKey.isValidEd25519PublicKey(trimmed) ||
-    StrKey.isValidContract(trimmed)
-  );
+  return isValidSorobanAddress(value);
 }
 
 function resolveServerSigner(): Keypair | null {
@@ -685,14 +681,14 @@ export async function POST(req: NextRequest) {
           const onChainExpiresAt = liveVault.expires_at
             ? BigInt(liveVault.expires_at)
             : 0n;
-          const nowUnix = BigInt(Math.floor(Date.now() / 1000));
-          if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+          const timelock = isTimelockActive(onChainExpiresAt);
+          if (timelock.active) {
             return NextResponse.json(
               {
                 success: false,
-                error: `TIMELOCK_ACTIVE: On-chain escrow timelock expires at ${new Date(
-                  Number(onChainExpiresAt) * 1000
-                ).toISOString()}.`,
+                error: `TIMELOCK_ACTIVE: On-chain escrow timelock expires at ${
+                  timelock.expiresAtIso || onChainExpiresAt.toString()
+                }.`,
               },
               { status: 409 }
             );

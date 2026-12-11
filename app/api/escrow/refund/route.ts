@@ -15,6 +15,7 @@ import {
   isBuyerOrSteward,
   recordEscrowAuditLog,
 } from "@/lib/escrow/escrowAuth";
+import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 
@@ -174,14 +175,14 @@ export async function POST(req: NextRequest) {
       const onChainExpiresAt = liveVault.expires_at
         ? BigInt(liveVault.expires_at)
         : 0n;
-      const nowUnix = BigInt(Math.floor(Date.now() / 1000));
-      if (onChainExpiresAt > 0n && nowUnix < onChainExpiresAt) {
+      const timelock = isTimelockActive(onChainExpiresAt);
+      if (timelock.active) {
         return NextResponse.json(
           {
             success: false,
-            error: `TIMELOCK_ACTIVE: On-chain timelock expires at ${new Date(
-              Number(onChainExpiresAt) * 1000
-            ).toISOString()}.`,
+            error: `TIMELOCK_ACTIVE: On-chain timelock expires at ${
+              timelock.expiresAtIso || onChainExpiresAt.toString()
+            }.`,
           },
           { status: 409 }
         );
@@ -199,18 +200,18 @@ export async function POST(req: NextRequest) {
       const signer = Keypair.fromSecret(rawSecret);
       const onChainConsumer = String(liveVault.consumer || "").trim();
       const initiatorAddress =
-        rawInitiator && StrKey.isValidEd25519PublicKey(rawInitiator)
+        rawInitiator && isValidSorobanAddress(rawInitiator)
           ? rawInitiator
           : caller.walletAddress &&
-            StrKey.isValidEd25519PublicKey(caller.walletAddress)
+            isValidSorobanAddress(caller.walletAddress)
           ? caller.walletAddress
-          : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+          : onChainConsumer && isValidSorobanAddress(onChainConsumer)
           ? onChainConsumer
           : signer.publicKey();
 
       if (
         onChainConsumer &&
-        StrKey.isValidEd25519PublicKey(onChainConsumer) &&
+        isValidSorobanAddress(onChainConsumer) &&
         initiatorAddress !== onChainConsumer &&
         initiatorAddress !== signer.publicKey() &&
         !caller.isSteward

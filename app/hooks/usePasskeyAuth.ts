@@ -1,29 +1,55 @@
 // Location: app/hooks/usePasskeyAuth.ts
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  getWebAuthnEnvironmentStatus,
+  type WebAuthnEnvironmentStatus,
+} from '@/app/utils/webauthSupport';
 
-function bufferToBase64(buf: ArrayBuffer | null | undefined): string {
+function bufferToBase64Url(buf: ArrayBuffer | null | undefined): string {
   if (!buf) return '';
   const bytes = new Uint8Array(buf);
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function usePasskeyAuth() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [envStatus, setEnvStatus] = useState<WebAuthnEnvironmentStatus>(() => ({
+    supported: false,
+    isEmbeddedFrame: false,
+    isSecureContext: false,
+    origin: '',
+    hostname: '',
+    code: 'SSR',
+  }));
+
+  useEffect(() => {
+    setEnvStatus(getWebAuthnEnvironmentStatus());
+  }, []);
 
   const registerPasskey = async (pioneerUid: string) => {
     setLoading(true);
     setError(null);
 
     try {
-      if (typeof window === 'undefined' || !window.PublicKeyCredential) {
-        throw new Error('WebAuthn is not supported on this device/browser environment.');
+      const cleanUid = String(pioneerUid || '').trim();
+      if (!cleanUid) {
+        throw new Error('Authenticate with Pi Browser first before registering a passkey.');
+      }
+
+      const status = getWebAuthnEnvironmentStatus();
+      setEnvStatus(status);
+      if (!status.supported) {
+        throw new Error(
+          status.reason ||
+            'WebAuthn passkeys are unavailable in this context. Open an HTTPS origin or localhost.'
+        );
       }
 
       const challenge = new Uint8Array(32);
@@ -36,20 +62,21 @@ export function usePasskeyAuth() {
           id: window.location.hostname,
         },
         user: {
-          id: Uint8Array.from(pioneerUid, (c) => c.charCodeAt(0)),
-          name: pioneerUid,
-          displayName: `Pioneer Node (${pioneerUid})`,
+          id: new TextEncoder().encode(cleanUid),
+          name: cleanUid,
+          displayName: `Pioneer Node (${cleanUid.slice(0, 8)})`,
         },
         pubKeyCredParams: [
           { alg: -7, type: 'public-key' },   // ES256 (Samsung Knox / WebAuthn)
           { alg: -257, type: 'public-key' }, // RS256 fallback
         ],
         authenticatorSelection: {
+          authenticatorAttachment: 'platform',
           userVerification: 'preferred',
           residentKey: 'preferred',
         },
         timeout: 60000,
-        attestation: 'direct',
+        attestation: 'none',
       };
 
       const credential = (await navigator.credentials.create({
@@ -57,43 +84,52 @@ export function usePasskeyAuth() {
       })) as PublicKeyCredential | null;
 
       if (!credential) {
-        throw new Error('Passkey creation was aborted by the user.');
+        throw new Error('Passkey creation was cancelled by the user.');
       }
 
-      const rawId = bufferToBase64(credential.rawId);
+      const credentialId = credential.id || bufferToBase64Url(credential.rawId);
       const response = credential.response as AuthenticatorAttestationResponse;
-      const pubKeyBase64 = bufferToBase64(
-        typeof response.getPublicKey === 'function' ? response.getPublicKey() : null
-      );
+      const rawPubKey =
+        typeof response.getPublicKey === 'function'
+          ? response.getPublicKey()
+          : null;
+      const pubKeyBase64Url = rawPubKey
+        ? bufferToBase64Url(rawPubKey)
+        : bufferToBase64Url(response.attestationObject);
 
       const res = await fetch('/api/auth/passkey/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-pioneer-uid': cleanUid,
+        },
         body: JSON.stringify({
-          pioneerUid,
-          credentialId: rawId,
-          publicKey: pubKeyBase64,
-          transports: typeof response.getTransports === 'function'
-            ? response.getTransports()
-            : ['internal'],
+          pioneerUid: cleanUid,
+          credentialId,
+          publicKey: pubKeyBase64Url,
+          transports:
+            typeof response.getTransports === 'function'
+              ? response.getTransports()
+              : ['internal'],
         }),
       });
 
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to sync passkey with node registry');
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to sync passkey with node registry.');
       }
 
-      return data.credentialId || rawId;
-    } catch (err: any) {
-      const msg = err?.message || 'Passkey enrollment failed';
+      return data.credentialId || credentialId;
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Passkey enrollment failed.';
       setError(msg);
-      console.error('[PASSKEY_REGISTER_ERROR]:', err);
+      console.error('[PASSKEY_REGISTER_ERROR]:', msg);
       return null;
     } finally {
       setLoading(false);
     }
   };
 
-  return { registerPasskey, loading, error };
+  return { registerPasskey, loading, error, envStatus };
 }

@@ -16,9 +16,34 @@ import {
   resolveOperatorIdentity,
   separateSoloHostIdentities,
   validateSoloHostIdentity,
+  type BoundOperatorContext,
+  type CentralNodeRegistryBinding,
 } from "@/lib/solohost-identity";
+import {
+  findCentralSoloHostBindingByNodeId,
+  findCentralSoloHostBindingByOperatorUid,
+  listCentralSoloHostFleet,
+  syncCentralSoloHostNodeHeartbeat,
+} from "@/lib/solohost-registry";
 
 export const dynamic = "force-dynamic";
+
+function isCentralNodeSanctioned(
+  binding: CentralNodeRegistryBinding | null
+): boolean {
+  if (!binding) return false;
+  const status = String(binding.nodeStatus || "").toUpperCase();
+  const quarantine = String(binding.nodeQuarantineStatus || "NONE").toUpperCase();
+  return (
+    Boolean(binding.nodeFrozen) ||
+    Boolean(binding.nodeUnderRemoteRescue) ||
+    status === "FROZEN" ||
+    status === "QUARANTINED" ||
+    status === "SUSPENDED" ||
+    quarantine === "QUARANTINED" ||
+    quarantine === "REVOKED"
+  );
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -39,7 +64,7 @@ export async function POST(req: NextRequest) {
       typeof body.runtime === "string" && body.runtime.trim()
         ? body.runtime.trim().toUpperCase()
         : "SOLOHOST";
-    const protocolVersion = body.protocolVersion || "28";
+    const protocolVersion = body.protocolVersion || "30";
     const reportedUptime =
       typeof body.uptimeShield === "number" ? body.uptimeShield : 100.0;
     const cpuUsage = body.cpuUsage || "15.0%";
@@ -47,6 +72,7 @@ export async function POST(req: NextRequest) {
     const activePeers =
       body.activePeers !== undefined ? Number(body.activePeers) : 8;
 
+    // 1. Resolve verified HttpOnly mesh_session if present
     const sessionUid = readMeshSessionCookie(req);
     const sessionStanding = sessionUid
       ? await getAuthoritativePioneerByUid(sessionUid)
@@ -68,46 +94,49 @@ export async function POST(req: NextRequest) {
       sessionStanding && sessionStanding.ok ? sessionStanding.standing : null;
     const identityAuthenticated = Boolean(authenticatedStanding);
 
+    const verifiedSession: BoundOperatorContext | null = authenticatedStanding
+      ? {
+          uid: authenticatedStanding.uid,
+          username: authenticatedStanding.username,
+          walletAddress: authenticatedStanding.walletAddress,
+          userId: authenticatedStanding.userId,
+          verified: true,
+          sourceKind: "VERIFIED_SESSION",
+          status: authenticatedStanding.status,
+          isFrozen: authenticatedStanding.isFrozen,
+          isUnderRemoteRescue: Boolean(
+            sessionStanding?.ok ? sessionStanding.pioneer?.isUnderRemoteRescue : false
+          ),
+          quarantineStatus: sessionStanding?.ok
+            ? (sessionStanding.pioneer?.quarantineStatus ?? "NONE")
+            : "NONE",
+        }
+      : null;
+
+    // 2. Validate host identity separately from operator identity
     const hostEnv = resolveHostNodeIdentityFromEnv({ hostName: os.hostname() });
     const isSoloHostRuntime = runtime === "SOLOHOST" || hostEnv.isSoloHost;
-    const effectiveRawHostLabel =
-      rawNodeLabel || hostEnv.rawNodeLabel || undefined;
-
-    const envOrBoundOperator = resolveOperatorIdentity({
-      boundPioneer: authenticatedStanding
-        ? {
-            uid: authenticatedStanding.uid,
-            username: authenticatedStanding.username,
-            userId: authenticatedStanding.userId,
-          }
-        : null,
-    });
-
-    const hostValidation = validateSoloHostIdentity({
-      rawSoloHostId: rawSoloHostId || hostEnv.rawSoloHostId,
-      rawNodeId: rawNodeId || hostEnv.rawNodeId,
-      rawNodeLabel: effectiveRawHostLabel,
-      rawUserId: authenticatedStanding?.userId || null,
-      rawOperator: envOrBoundOperator.operatorResolved
-        ? envOrBoundOperator.operator
-        : null,
-      isSoloHost: isSoloHostRuntime,
-      expectedNodeId: hostEnv.expectedNodeId,
-      hostName: hostEnv.hostName,
-      runtimeLabel: hostEnv.runtimeLabel,
-    });
 
     if (
       (rawSoloHostId || rawNodeId) &&
       !isValidSoloHostNodeId(rawSoloHostId || rawNodeId)
     ) {
+      const invalidCheck = validateSoloHostIdentity({
+        rawSoloHostId: rawSoloHostId || hostEnv.rawSoloHostId,
+        rawNodeId: rawNodeId || hostEnv.rawNodeId,
+        rawNodeLabel: rawNodeLabel || hostEnv.rawNodeLabel,
+        isSoloHost: isSoloHostRuntime,
+        expectedNodeId: hostEnv.expectedNodeId,
+        hostName: hostEnv.hostName,
+        runtimeLabel: hostEnv.runtimeLabel,
+      });
       return NextResponse.json(
         {
           success: false,
           error: "INVALID_SOLOHOST_NODE_ID",
           identityValid: false,
-          identityErrors: hostValidation.identityErrors,
-          identityWarnings: hostValidation.identityWarnings,
+          identityErrors: invalidCheck.identityErrors,
+          identityWarnings: invalidCheck.identityWarnings,
         },
         { status: 400 }
       );
@@ -115,9 +144,7 @@ export async function POST(req: NextRequest) {
 
     const separated = separateSoloHostIdentities({
       piUid: authenticatedStanding?.uid || null,
-      operatorLabel: envOrBoundOperator.operatorResolved
-        ? envOrBoundOperator.operator
-        : null,
+      operatorLabel: authenticatedStanding?.username || null,
       soloHostId: rawSoloHostId || null,
       nodeId: rawNodeId || null,
       nodeLabel: rawNodeLabel || null,
@@ -125,8 +152,59 @@ export async function POST(req: NextRequest) {
     });
 
     const validatedSoloHostId = separated.soloHostId;
-    const validatedNodeLabel =
-      separated.nodeLabel || validatedSoloHostId || undefined;
+
+    // 3. Query centralized Pi-Node-style SoloHostNode -> SoloHostOperator registry by nodeId
+    let centralBinding: CentralNodeRegistryBinding | null = validatedSoloHostId
+      ? await findCentralSoloHostBindingByNodeId(validatedSoloHostId)
+      : null;
+
+    if (!centralBinding && !validatedSoloHostId && authenticatedStanding?.uid) {
+      centralBinding = await findCentralSoloHostBindingByOperatorUid(
+        authenticatedStanding.uid
+      );
+    }
+
+    if (isCentralNodeSanctioned(centralBinding)) {
+      return NextResponse.json(
+        {
+          success: false,
+          status: centralBinding?.nodeStatus ?? "QUARANTINED",
+          quarantineStatus: centralBinding?.nodeQuarantineStatus ?? "QUARANTINED",
+          message:
+            "ACCESS_DENIED: Registered SoloHost node is frozen, quarantined, or under remote rescue.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const effectiveNodeLabel =
+      separated.nodeLabel ||
+      centralBinding?.nodeLabel ||
+      validatedSoloHostId ||
+      undefined;
+
+    const preResolveOp = resolveOperatorIdentity({
+      centralBinding,
+      verifiedSession,
+    });
+
+    const hostValidation = validateSoloHostIdentity({
+      rawSoloHostId:
+        rawSoloHostId || hostEnv.rawSoloHostId || centralBinding?.soloHostId,
+      rawNodeId: rawNodeId || hostEnv.rawNodeId || centralBinding?.nodeId,
+      rawNodeLabel:
+        rawNodeLabel || hostEnv.rawNodeLabel || centralBinding?.nodeLabel,
+      rawUserId:
+        preResolveOp.source === "CENTRAL_NODE_REGISTRY" ||
+        preResolveOp.source === "VERIFIED_SESSION"
+          ? preResolveOp.userId
+          : authenticatedStanding?.userId || null,
+      rawOperator: preResolveOp.operatorResolved ? preResolveOp.operator : null,
+      isSoloHost: isSoloHostRuntime,
+      expectedNodeId: hostEnv.expectedNodeId,
+      hostName: hostEnv.hostName,
+      runtimeLabel: hostEnv.runtimeLabel,
+    });
 
     const rawClientUid =
       (typeof body.uid === "string" && body.uid.trim()) ||
@@ -156,13 +234,37 @@ export async function POST(req: NextRequest) {
 
     const db = prisma as any;
     const now = new Date();
-    let node: any = null;
 
+    // 4. Sync telemetry metadata to central SoloHostNode (never mutates bindings or payout flags)
+    if (centralBinding?.nodeId) {
+      const syncedCentral = await syncCentralSoloHostNodeHeartbeat({
+        nodeId: centralBinding.nodeId,
+        runtime,
+        uptimeShield: reportedUptime,
+        cpuUsage,
+        ramUsage,
+        activePeers,
+        protocol: protocolVersion,
+        now,
+      });
+      if (syncedCentral) {
+        centralBinding = syncedCentral;
+      }
+    }
+
+    // 5. Backwards-compatible PioneerNode telemetry sync
+    let node: any = null;
     if (authenticatedStanding) {
       node = await db.pioneerNode.findUnique({
         where: { uid: authenticatedStanding.uid },
       });
-    } else if (validatedSoloHostId) {
+    } else if (centralBinding?.operator?.piUid) {
+      node = await db.pioneerNode.findUnique({
+        where: { uid: centralBinding.operator.piUid },
+      });
+    }
+
+    if (!node && validatedSoloHostId) {
       node = await db.pioneerNode.findFirst({
         where: {
           nodeId: validatedSoloHostId,
@@ -180,7 +282,7 @@ export async function POST(req: NextRequest) {
           where: { uid: telemetryLookupUid },
         });
       }
-    } else if (telemetryLookupUid) {
+    } else if (!node && telemetryLookupUid) {
       node = await db.pioneerNode.findUnique({
         where: { uid: telemetryLookupUid },
       });
@@ -200,13 +302,19 @@ export async function POST(req: NextRequest) {
     if (!node) {
       const recordUid = authenticatedStanding
         ? authenticatedStanding.uid
-        : telemetryLookupUid || `host:${validatedSoloHostId}`;
+        : centralBinding?.operator?.piUid ||
+          telemetryLookupUid ||
+          `host:${validatedSoloHostId}`;
       const recordUsername = authenticatedStanding
         ? authenticatedStanding.username
-        : telemetryLookupUid ||
-          (envOrBoundOperator.operatorResolved &&
-          !envOrBoundOperator.operator.startsWith("BZR-USR-")
-            ? envOrBoundOperator.operator
+        : (centralBinding?.operator?.username &&
+            !isUnassignedOrPlaceholder(centralBinding.operator.username)
+            ? centralBinding.operator.username
+            : null) ||
+          telemetryLookupUid ||
+          (preResolveOp.operatorResolved &&
+          !preResolveOp.operator.startsWith("BZR-USR-")
+            ? preResolveOp.operator
             : `Host-${validatedSoloHostId}`);
       const attachHost = await canAttachNodeId();
 
@@ -217,7 +325,7 @@ export async function POST(req: NextRequest) {
           ...(attachHost && validatedSoloHostId
             ? { nodeId: validatedSoloHostId }
             : {}),
-          ...(validatedNodeLabel ? { nodeLabel: validatedNodeLabel } : {}),
+          ...(effectiveNodeLabel ? { nodeLabel: effectiveNodeLabel } : {}),
           runtime,
           status: "ACTIVE",
           tier: "CITIZEN",
@@ -233,6 +341,8 @@ export async function POST(req: NextRequest) {
       });
 
       const resolvedOp = resolveOperatorIdentity({
+        centralBinding,
+        verifiedSession,
         boundPioneer:
           typeof node.uid === "string" && !node.uid.startsWith("host:")
             ? {
@@ -241,17 +351,27 @@ export async function POST(req: NextRequest) {
                   node.username && !node.username.startsWith("Host-")
                     ? node.username
                     : null,
+                verified: false,
+                sourceKind: "PIONEER_NODE",
               }
             : null,
       });
 
+      const responseUserId =
+        resolvedOp.source === "CENTRAL_NODE_REGISTRY" ||
+        resolvedOp.source === "VERIFIED_SESSION"
+          ? resolvedOp.userId
+          : authenticatedStanding?.userId ?? null;
+
       return NextResponse.json({
         success: true,
         uid: node.uid,
-        userId: authenticatedStanding?.userId ?? null,
+        userId: responseUserId,
         soloHostId: node.nodeId ?? validatedSoloHostId ?? null,
         nodeId: node.nodeId ?? validatedSoloHostId ?? null,
-        nodeLabel: node.nodeLabel ?? validatedNodeLabel ?? null,
+        nodeLabel: node.nodeLabel ?? effectiveNodeLabel ?? null,
+        nodeTier: resolvedOp.nodeTier,
+        bindingVerified: resolvedOp.bindingVerified,
         operator: resolvedOp.operator,
         operatorSource: resolvedOp.source,
         runtime: node.runtime ?? runtime,
@@ -262,7 +382,8 @@ export async function POST(req: NextRequest) {
         protocolVersion,
         isFirstHeartbeat: true,
         identityAuthenticated,
-        paymentEligible: false,
+        paymentEligible: resolvedOp.paymentEligible,
+        paymentEligibilityReason: resolvedOp.paymentEligibilityReason,
         identityValid: hostValidation.identityValid,
         identityErrors: hostValidation.identityErrors,
         identityWarnings: [
@@ -315,8 +436,8 @@ export async function POST(req: NextRequest) {
       where: { id: node.id },
       data: {
         ...(attachHost ? { nodeId: validatedSoloHostId } : {}),
-        ...(identityAuthenticated && validatedNodeLabel
-          ? { nodeLabel: validatedNodeLabel }
+        ...(identityAuthenticated && effectiveNodeLabel
+          ? { nodeLabel: effectiveNodeLabel }
           : {}),
         runtime,
         lastActivityTimestamp: now,
@@ -331,13 +452,17 @@ export async function POST(req: NextRequest) {
     });
 
     const resolvedNodeId =
-      updatedNode.nodeId && isValidSoloHostNodeId(updatedNode.nodeId)
+      centralBinding?.soloHostId ||
+      centralBinding?.nodeId ||
+      (updatedNode.nodeId && isValidSoloHostNodeId(updatedNode.nodeId)
         ? updatedNode.nodeId
-        : validatedSoloHostId;
+        : validatedSoloHostId);
 
     const isHostOnlyRecord =
       typeof updatedNode.uid === "string" && updatedNode.uid.startsWith("host:");
     const resolvedOp = resolveOperatorIdentity({
+      centralBinding,
+      verifiedSession,
       boundPioneer: !isHostOnlyRecord
         ? {
             uid: updatedNode.uid,
@@ -348,17 +473,31 @@ export async function POST(req: NextRequest) {
                 ? updatedNode.username
                 : null,
             userId: authenticatedStanding?.userId ?? null,
+            verified: false,
+            sourceKind: "PIONEER_NODE",
           }
         : null,
     });
 
+    const responseUserId =
+      resolvedOp.source === "CENTRAL_NODE_REGISTRY" ||
+      resolvedOp.source === "VERIFIED_SESSION"
+        ? resolvedOp.userId
+        : authenticatedStanding?.userId ?? null;
+
     return NextResponse.json({
       success: true,
       uid: updatedNode.uid,
-      userId: authenticatedStanding?.userId ?? null,
+      userId: responseUserId,
       soloHostId: resolvedNodeId ?? null,
       nodeId: resolvedNodeId ?? null,
-      nodeLabel: updatedNode.nodeLabel ?? validatedNodeLabel ?? null,
+      nodeLabel:
+        centralBinding?.nodeLabel ??
+        updatedNode.nodeLabel ??
+        effectiveNodeLabel ??
+        null,
+      nodeTier: resolvedOp.nodeTier,
+      bindingVerified: resolvedOp.bindingVerified,
       operator: resolvedOp.operator,
       operatorSource: resolvedOp.source,
       runtime: updatedNode.runtime ?? runtime,
@@ -370,7 +509,8 @@ export async function POST(req: NextRequest) {
       activePeers: updatedNode.activePeers,
       protocolVersion,
       identityAuthenticated,
-      paymentEligible: false,
+      paymentEligible: resolvedOp.paymentEligible,
+      paymentEligibilityReason: resolvedOp.paymentEligibilityReason,
       identityValid: hostValidation.identityValid,
       identityErrors: hostValidation.identityErrors,
       identityWarnings: [
@@ -394,47 +534,130 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+    const fleetFlag = searchParams.get("fleet")?.trim().toLowerCase();
+    if (fleetFlag === "1" || fleetFlag === "true") {
+      const snapshot = await listCentralSoloHostFleet();
+      return NextResponse.json(
+        {
+          success: true,
+          timestamp: snapshot.timestamp,
+          onlineWindowSeconds: snapshot.onlineWindowSeconds,
+          ...snapshot.summary,
+          summary: snapshot.summary,
+          fleet: snapshot.fleet,
+        },
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "no-store, max-age=0",
+          },
+        }
+      );
+    }
+
     const uid = searchParams.get("uid")?.trim();
     const soloHostIdParam =
       searchParams.get("soloHostId")?.trim() ||
       searchParams.get("nodeId")?.trim();
     const walletAddress = searchParams.get("walletAddress")?.trim();
 
+    // 1. Check verified HttpOnly mesh_session if present
+    const sessionUid = readMeshSessionCookie(req);
+    const sessionStanding = sessionUid
+      ? await getAuthoritativePioneerByUid(sessionUid).catch(() => null)
+      : null;
+    const verifiedSession: BoundOperatorContext | null =
+      sessionStanding && sessionStanding.ok
+        ? {
+            uid: sessionStanding.standing.uid,
+            username: sessionStanding.standing.username,
+            walletAddress: sessionStanding.standing.walletAddress,
+            userId: sessionStanding.standing.userId,
+            verified: true,
+            sourceKind: "VERIFIED_SESSION",
+            status: sessionStanding.standing.status,
+            isFrozen: sessionStanding.standing.isFrozen,
+            isUnderRemoteRescue: Boolean(
+              sessionStanding.pioneer?.isUnderRemoteRescue
+            ),
+            quarantineStatus: sessionStanding.pioneer?.quarantineStatus ?? "NONE",
+          }
+        : null;
+
+    // 2. Query centralized SoloHostNode -> SoloHostOperator registry by nodeId (or verified session when nodeId is omitted)
+    const hostEnv = resolveHostNodeIdentityFromEnv({ hostName: os.hostname() });
+    const targetNodeId =
+      soloHostIdParam || hostEnv.rawSoloHostId || hostEnv.rawNodeId || "";
+
+    let centralBinding: CentralNodeRegistryBinding | null = targetNodeId
+      ? await findCentralSoloHostBindingByNodeId(targetNodeId)
+      : null;
+
+    if (!centralBinding && !soloHostIdParam && (uid || verifiedSession?.uid)) {
+      const candidateOperatorUid = uid || verifiedSession?.uid || "";
+      const byOperator = await findCentralSoloHostBindingByOperatorUid(
+        candidateOperatorUid,
+        targetNodeId || null
+      );
+      if (
+        byOperator &&
+        (!targetNodeId ||
+          byOperator.nodeId === targetNodeId ||
+          byOperator.soloHostId === targetNodeId)
+      ) {
+        centralBinding = byOperator;
+      }
+    }
+
+    // 3. Query PioneerNode telemetry record (preserving backwards compatibility)
     const conditions: Array<Record<string, unknown>> = [];
     if (uid) conditions.push({ uid });
     if (soloHostIdParam) conditions.push({ nodeId: soloHostIdParam });
     if (walletAddress) conditions.push({ walletAddress });
+    if (conditions.length === 0 && centralBinding?.operator?.piUid) {
+      conditions.push({ uid: centralBinding.operator.piUid });
+    }
+    if (conditions.length === 0 && centralBinding?.nodeId) {
+      conditions.push({ nodeId: centralBinding.nodeId });
+    }
 
     const db = prisma as any;
     let node: any = null;
 
-    if (conditions.length > 0) {
-      node = await db.pioneerNode.findFirst({
-        where: {
-          OR: conditions,
-          NOT: { uid: { startsWith: "host:" } },
-        },
-        orderBy: { lastHeartbeat: "desc" },
-      });
-      if (!node) {
+    if (db?.pioneerNode?.findFirst) {
+      if (conditions.length > 0) {
         node = await db.pioneerNode.findFirst({
-          where: { OR: conditions },
+          where: {
+            OR: conditions,
+            NOT: { uid: { startsWith: "host:" } },
+          },
           orderBy: { lastHeartbeat: "desc" },
         });
-      }
-    } else {
-      node = await db.pioneerNode.findFirst({
-        where: { NOT: { uid: { startsWith: "host:" } } },
-        orderBy: { lastHeartbeat: "desc" },
-      });
-      if (!node) {
+        if (!node) {
+          node = await db.pioneerNode.findFirst({
+            where: { OR: conditions },
+            orderBy: { lastHeartbeat: "desc" },
+          });
+        }
+      } else {
         node = await db.pioneerNode.findFirst({
+          where: { NOT: { uid: { startsWith: "host:" } } },
           orderBy: { lastHeartbeat: "desc" },
         });
+        if (!node) {
+          node = await db.pioneerNode.findFirst({
+            orderBy: { lastHeartbeat: "desc" },
+          });
+        }
       }
     }
 
-    if (!node) {
+    // If PioneerNode was matched with a nodeId and we didn't have a centralBinding yet, look it up by node.nodeId
+    if (!centralBinding && node?.nodeId && isValidSoloHostNodeId(node.nodeId)) {
+      centralBinding = await findCentralSoloHostBindingByNodeId(node.nodeId);
+    }
+
+    if (!node && !centralBinding) {
       return NextResponse.json(
         { success: false, message: "No active heartbeat records found." },
         { status: 404 }
@@ -442,8 +665,10 @@ export async function GET(req: NextRequest) {
     }
 
     const isHostOnlyRecord =
-      typeof node.uid === "string" && node.uid.startsWith("host:");
+      !node ||
+      (typeof node.uid === "string" && node.uid.startsWith("host:"));
     const cleanUsername =
+      node &&
       !isHostOnlyRecord &&
       typeof node.username === "string" &&
       !node.username.startsWith("Host-") &&
@@ -452,45 +677,76 @@ export async function GET(req: NextRequest) {
         : null;
 
     const separated = separateSoloHostIdentities({
-      piUid: isHostOnlyRecord ? null : node.uid,
-      operatorLabel: cleanUsername,
-      nodeId: node.nodeId,
-      nodeLabel: node.nodeLabel,
+      piUid:
+        centralBinding?.operator?.piUid ||
+        (isHostOnlyRecord ? null : node?.uid),
+      operatorLabel: centralBinding?.operator?.username || cleanUsername,
+      soloHostId: centralBinding?.soloHostId || null,
+      nodeId: centralBinding?.nodeId || node?.nodeId || targetNodeId || null,
+      nodeLabel: centralBinding?.nodeLabel || node?.nodeLabel || null,
       fallbackEnvHost: true,
     });
 
     const resolvedOp = resolveOperatorIdentity({
-      boundPioneer: !isHostOnlyRecord
-        ? {
-            uid: node.uid,
-            username: cleanUsername,
-            walletAddress: node.walletAddress ?? null,
-          }
-        : null,
+      centralBinding,
+      verifiedSession,
+      boundPioneer:
+        node && !isHostOnlyRecord
+          ? {
+              uid: node.uid,
+              username: cleanUsername,
+              walletAddress: node.walletAddress ?? null,
+              verified: false,
+              sourceKind: "PIONEER_NODE",
+            }
+          : null,
     });
 
-    const derivedUserId = isHostOnlyRecord
-      ? null
-      : deriveSoloHostUserId({ piUid: node.uid });
+    const derivedUserId =
+      resolvedOp.source === "CENTRAL_NODE_REGISTRY" ||
+      resolvedOp.source === "VERIFIED_SESSION"
+        ? resolvedOp.userId
+        : !isHostOnlyRecord && node?.uid
+        ? deriveSoloHostUserId({ piUid: node.uid })
+        : resolvedOp.userId;
 
     return NextResponse.json({
       success: true,
-      uid: node.uid,
+      uid:
+        centralBinding?.operator?.piUid ??
+        node?.uid ??
+        (centralBinding?.nodeId ? `host:${centralBinding.nodeId}` : null),
       userId: derivedUserId,
       soloHostId: separated.soloHostId,
       nodeId: separated.nodeId,
-      nodeLabel: separated.nodeLabel ?? node.nodeLabel ?? null,
+      nodeLabel:
+        centralBinding?.nodeLabel ??
+        separated.nodeLabel ??
+        node?.nodeLabel ??
+        null,
+      nodeTier: resolvedOp.nodeTier,
+      bindingVerified: resolvedOp.bindingVerified,
       operator: resolvedOp.operator,
       operatorSource: resolvedOp.source,
-      runtime: node.runtime ?? null,
-      status: node.status,
-      lastHeartbeat: node.lastHeartbeat,
-      lastActivityTimestamp: node.lastActivityTimestamp,
-      uptimeShield: node.uptimeShield,
-      trustScore: node.trustScore,
-      isUnderRemoteRescue: node.isUnderRemoteRescue,
-      activePeers: node.activePeers,
-      paymentEligible: false,
+      runtime: centralBinding?.runtime ?? node?.runtime ?? null,
+      status: centralBinding?.nodeStatus ?? node?.status ?? "ACTIVE",
+      lastHeartbeat:
+        centralBinding?.lastHeartbeat ?? node?.lastHeartbeat ?? null,
+      lastActivityTimestamp:
+        centralBinding?.lastActivityTimestamp ??
+        node?.lastActivityTimestamp ??
+        null,
+      uptimeShield:
+        centralBinding?.uptimeShield ?? node?.uptimeShield ?? 100.0,
+      trustScore: centralBinding?.trustScore ?? node?.trustScore ?? 100.0,
+      isUnderRemoteRescue: Boolean(
+        centralBinding?.nodeUnderRemoteRescue ||
+          centralBinding?.operator?.isUnderRemoteRescue ||
+          node?.isUnderRemoteRescue
+      ),
+      activePeers: centralBinding?.activePeers ?? node?.activePeers ?? 0,
+      paymentEligible: resolvedOp.paymentEligible,
+      paymentEligibilityReason: resolvedOp.paymentEligibilityReason,
     });
   } catch (error: unknown) {
     const message =
