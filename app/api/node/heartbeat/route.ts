@@ -13,19 +13,13 @@ import {
   isValidSoloHostNodeId,
   looksLikeHostNodeIdentifier,
   resolveHostNodeIdentityFromEnv,
+  resolveOperatorIdentity,
   separateSoloHostIdentities,
   validateSoloHostIdentity,
 } from "@/lib/solohost-identity";
 
 export const dynamic = "force-dynamic";
 
-/**
- * POST: INGEST PIONEER & SOLOHOST NODE HEARTBEATS & TELEMETRY
- *
- * Keeps authenticated userId (`BZR-USR-...`) strictly separated from host runtime
- * `soloHostId` / `nodeId`, and never auto-trusts unauthenticated client payloads
- * for payment/payout eligibility or wallet overrides.
- */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -53,7 +47,6 @@ export async function POST(req: NextRequest) {
     const activePeers =
       body.activePeers !== undefined ? Number(body.activePeers) : 8;
 
-    // 1. Resolve server-verified session identity (never auto-trust unauthenticated client userId/wallet)
     const sessionUid = readMeshSessionCookie(req);
     const sessionStanding = sessionUid
       ? await getAuthoritativePioneerByUid(sessionUid)
@@ -75,25 +68,35 @@ export async function POST(req: NextRequest) {
       sessionStanding && sessionStanding.ok ? sessionStanding.standing : null;
     const identityAuthenticated = Boolean(authenticatedStanding);
 
-    // 2. Validate host runtime identity separately from user identity
     const hostEnv = resolveHostNodeIdentityFromEnv({ hostName: os.hostname() });
     const isSoloHostRuntime = runtime === "SOLOHOST" || hostEnv.isSoloHost;
     const effectiveRawHostLabel =
       rawNodeLabel || hostEnv.rawNodeLabel || undefined;
+
+    const envOrBoundOperator = resolveOperatorIdentity({
+      boundPioneer: authenticatedStanding
+        ? {
+            uid: authenticatedStanding.uid,
+            username: authenticatedStanding.username,
+            userId: authenticatedStanding.userId,
+          }
+        : null,
+    });
 
     const hostValidation = validateSoloHostIdentity({
       rawSoloHostId: rawSoloHostId || hostEnv.rawSoloHostId,
       rawNodeId: rawNodeId || hostEnv.rawNodeId,
       rawNodeLabel: effectiveRawHostLabel,
       rawUserId: authenticatedStanding?.userId || null,
-      rawOperator: authenticatedStanding?.username || null,
+      rawOperator: envOrBoundOperator.operatorResolved
+        ? envOrBoundOperator.operator
+        : null,
       isSoloHost: isSoloHostRuntime,
       expectedNodeId: hostEnv.expectedNodeId,
       hostName: hostEnv.hostName,
       runtimeLabel: hostEnv.runtimeLabel,
     });
 
-    // Reject explicitly malformed / UNASSIGNED / BZR-USR-* values sent in nodeId/soloHostId
     if (
       (rawSoloHostId || rawNodeId) &&
       !isValidSoloHostNodeId(rawSoloHostId || rawNodeId)
@@ -111,9 +114,10 @@ export async function POST(req: NextRequest) {
     }
 
     const separated = separateSoloHostIdentities({
-      // Only trust authenticated session for canonical userId; never trust client userId/wallet for payout identity
       piUid: authenticatedStanding?.uid || null,
-      operatorLabel: authenticatedStanding?.username || null,
+      operatorLabel: envOrBoundOperator.operatorResolved
+        ? envOrBoundOperator.operator
+        : null,
       soloHostId: rawSoloHostId || null,
       nodeId: rawNodeId || null,
       nodeLabel: rawNodeLabel || null,
@@ -124,7 +128,6 @@ export async function POST(req: NextRequest) {
     const validatedNodeLabel =
       separated.nodeLabel || validatedSoloHostId || undefined;
 
-    // For unauthenticated telemetry lookup only (never treated as authenticated userId or payout eligible)
     const rawClientUid =
       (typeof body.uid === "string" && body.uid.trim()) ||
       (typeof body.pioneerId === "string" && body.pioneerId.trim()) ||
@@ -156,14 +159,22 @@ export async function POST(req: NextRequest) {
     let node: any = null;
 
     if (authenticatedStanding) {
-      // Authenticated heartbeat binds strictly to the verified Pioneer record
       node = await db.pioneerNode.findUnique({
         where: { uid: authenticatedStanding.uid },
       });
     } else if (validatedSoloHostId) {
       node = await db.pioneerNode.findFirst({
-        where: { nodeId: validatedSoloHostId },
+        where: {
+          nodeId: validatedSoloHostId,
+          NOT: { uid: { startsWith: "host:" } },
+        },
+        orderBy: { lastHeartbeat: "desc" },
       });
+      if (!node) {
+        node = await db.pioneerNode.findFirst({
+          where: { nodeId: validatedSoloHostId },
+        });
+      }
       if (!node && telemetryLookupUid) {
         node = await db.pioneerNode.findUnique({
           where: { uid: telemetryLookupUid },
@@ -175,7 +186,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Helper: check whether nodeId can be attached without colliding with another record
     const canAttachNodeId = async (targetRecordId?: string): Promise<boolean> => {
       if (!validatedSoloHostId) return false;
       const existingHolder = await db.pioneerNode
@@ -187,14 +197,17 @@ export async function POST(req: NextRequest) {
       return !existingHolder || existingHolder.id === targetRecordId;
     };
 
-    // 3. Cold-Onboarding Telemetry Record (never sets walletAddress or payout eligibility from unauthenticated input)
     if (!node) {
       const recordUid = authenticatedStanding
         ? authenticatedStanding.uid
         : telemetryLookupUid || `host:${validatedSoloHostId}`;
       const recordUsername = authenticatedStanding
         ? authenticatedStanding.username
-        : telemetryLookupUid || `Host-${validatedSoloHostId}`;
+        : telemetryLookupUid ||
+          (envOrBoundOperator.operatorResolved &&
+          !envOrBoundOperator.operator.startsWith("BZR-USR-")
+            ? envOrBoundOperator.operator
+            : `Host-${validatedSoloHostId}`);
       const attachHost = await canAttachNodeId();
 
       node = await db.pioneerNode.create({
@@ -219,6 +232,19 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const resolvedOp = resolveOperatorIdentity({
+        boundPioneer:
+          typeof node.uid === "string" && !node.uid.startsWith("host:")
+            ? {
+                uid: node.uid,
+                username:
+                  node.username && !node.username.startsWith("Host-")
+                    ? node.username
+                    : null,
+              }
+            : null,
+      });
+
       return NextResponse.json({
         success: true,
         uid: node.uid,
@@ -226,6 +252,8 @@ export async function POST(req: NextRequest) {
         soloHostId: node.nodeId ?? validatedSoloHostId ?? null,
         nodeId: node.nodeId ?? validatedSoloHostId ?? null,
         nodeLabel: node.nodeLabel ?? validatedNodeLabel ?? null,
+        operator: resolvedOp.operator,
+        operatorSource: resolvedOp.source,
         runtime: node.runtime ?? runtime,
         status: node.status,
         trustScore: node.trustScore,
@@ -244,7 +272,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. RFC-002 Quarantine & Remote Rescue Security Guard
     const isQuarantined =
       node.isFrozen ||
       node.status === "FROZEN" ||
@@ -270,7 +297,6 @@ export async function POST(req: NextRequest) {
         ? body.uptimeShield
         : (node.uptimeShield ?? 100.0);
 
-    // 5. Alert Telegram if uptime breaches the 90.0% rolling SLA floor
     if (currentUptime < 90.0) {
       notifySlaShield(
         validatedSoloHostId || node.uid,
@@ -280,7 +306,6 @@ export async function POST(req: NextRequest) {
       ).catch(() => {});
     }
 
-    // 6. Sync Telemetry Timestamps & Hardware Metrics without clobbering user/host identity or walletAddress
     const attachHost =
       identityAuthenticated &&
       validatedSoloHostId &&
@@ -310,6 +335,23 @@ export async function POST(req: NextRequest) {
         ? updatedNode.nodeId
         : validatedSoloHostId;
 
+    const isHostOnlyRecord =
+      typeof updatedNode.uid === "string" && updatedNode.uid.startsWith("host:");
+    const resolvedOp = resolveOperatorIdentity({
+      boundPioneer: !isHostOnlyRecord
+        ? {
+            uid: updatedNode.uid,
+            username:
+              updatedNode.username &&
+              !updatedNode.username.startsWith("Host-") &&
+              !isUnassignedOrPlaceholder(updatedNode.username)
+                ? updatedNode.username
+                : null,
+            userId: authenticatedStanding?.userId ?? null,
+          }
+        : null,
+    });
+
     return NextResponse.json({
       success: true,
       uid: updatedNode.uid,
@@ -317,6 +359,8 @@ export async function POST(req: NextRequest) {
       soloHostId: resolvedNodeId ?? null,
       nodeId: resolvedNodeId ?? null,
       nodeLabel: updatedNode.nodeLabel ?? validatedNodeLabel ?? null,
+      operator: resolvedOp.operator,
+      operatorSource: resolvedOp.source,
       runtime: updatedNode.runtime ?? runtime,
       status: updatedNode.status,
       trustScore: updatedNode.trustScore ?? 100.0,
@@ -347,9 +391,6 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/**
- * GET: QUERY HEARTBEAT STATUS FOR CLIENT VIEWPORTS
- */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -365,10 +406,33 @@ export async function GET(req: NextRequest) {
     if (walletAddress) conditions.push({ walletAddress });
 
     const db = prisma as any;
-    const node =
-      conditions.length > 0
-        ? await db.pioneerNode.findFirst({ where: { OR: conditions } })
-        : await db.pioneerNode.findFirst({ orderBy: { lastHeartbeat: "desc" } });
+    let node: any = null;
+
+    if (conditions.length > 0) {
+      node = await db.pioneerNode.findFirst({
+        where: {
+          OR: conditions,
+          NOT: { uid: { startsWith: "host:" } },
+        },
+        orderBy: { lastHeartbeat: "desc" },
+      });
+      if (!node) {
+        node = await db.pioneerNode.findFirst({
+          where: { OR: conditions },
+          orderBy: { lastHeartbeat: "desc" },
+        });
+      }
+    } else {
+      node = await db.pioneerNode.findFirst({
+        where: { NOT: { uid: { startsWith: "host:" } } },
+        orderBy: { lastHeartbeat: "desc" },
+      });
+      if (!node) {
+        node = await db.pioneerNode.findFirst({
+          orderBy: { lastHeartbeat: "desc" },
+        });
+      }
+    }
 
     if (!node) {
       return NextResponse.json(
@@ -379,12 +443,32 @@ export async function GET(req: NextRequest) {
 
     const isHostOnlyRecord =
       typeof node.uid === "string" && node.uid.startsWith("host:");
+    const cleanUsername =
+      !isHostOnlyRecord &&
+      typeof node.username === "string" &&
+      !node.username.startsWith("Host-") &&
+      !isUnassignedOrPlaceholder(node.username)
+        ? node.username
+        : null;
+
     const separated = separateSoloHostIdentities({
       piUid: isHostOnlyRecord ? null : node.uid,
+      operatorLabel: cleanUsername,
       nodeId: node.nodeId,
       nodeLabel: node.nodeLabel,
       fallbackEnvHost: true,
     });
+
+    const resolvedOp = resolveOperatorIdentity({
+      boundPioneer: !isHostOnlyRecord
+        ? {
+            uid: node.uid,
+            username: cleanUsername,
+            walletAddress: node.walletAddress ?? null,
+          }
+        : null,
+    });
+
     const derivedUserId = isHostOnlyRecord
       ? null
       : deriveSoloHostUserId({ piUid: node.uid });
@@ -396,6 +480,8 @@ export async function GET(req: NextRequest) {
       soloHostId: separated.soloHostId,
       nodeId: separated.nodeId,
       nodeLabel: separated.nodeLabel ?? node.nodeLabel ?? null,
+      operator: resolvedOp.operator,
+      operatorSource: resolvedOp.source,
       runtime: node.runtime ?? null,
       status: node.status,
       lastHeartbeat: node.lastHeartbeat,
