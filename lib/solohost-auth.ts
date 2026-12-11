@@ -2,6 +2,7 @@
 import type { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isVerifiedFounderUid } from '@/lib/founder-auth';
+import { separateSoloHostIdentities } from '@/lib/solohost-identity';
 import {
   isUnreachableHost,
   isPrivateLanHostname,
@@ -43,7 +44,11 @@ export interface PiVerifiedIdentity {
 
 export interface AuthoritativePioneerStanding {
   uid: string;
+  userId: string | null;
   username: string;
+  soloHostId: string | null;
+  nodeId: string | null;
+  nodeLabel: string | null;
   tier: string;
   assignedChamber: string;
   status: string;
@@ -272,6 +277,8 @@ export function computeAuthoritativeStanding(
   node: {
     uid: string;
     username?: string | null;
+    nodeId?: string | null;
+    nodeLabel?: string | null;
     tier?: string | null;
     assignedChamber?: string | null;
     status?: string | null;
@@ -282,6 +289,14 @@ export function computeAuthoritativeStanding(
   fallbackUsername?: string
 ): AuthoritativePioneerStanding {
   const uid = String(node.uid || '').trim();
+  const separated = separateSoloHostIdentities({
+    piUid: uid,
+    walletPublicKey: node.walletAddress,
+    operatorLabel: node.username || fallbackUsername,
+    nodeId: node.nodeId,
+    nodeLabel: node.nodeLabel,
+    fallbackEnvHost: true,
+  });
   const founderEnvConfigured = Boolean(
     process.env.FOUNDER_PI_UID?.trim() ||
       process.env.GENESIS_SECURITY_CIRCLE_UIDS?.trim()
@@ -315,7 +330,11 @@ export function computeAuthoritativeStanding(
 
   return {
     uid,
+    userId: separated.userId,
     username: String(node.username || fallbackUsername || uid).trim(),
+    soloHostId: separated.soloHostId,
+    nodeId: separated.nodeId,
+    nodeLabel: separated.nodeLabel,
     tier: effectiveTier,
     assignedChamber: effectiveChamber,
     status: node.isFrozen
@@ -461,7 +480,6 @@ export async function syncAndEnforcePioneerStanding(params: {
         data: {
           uid: verifiedUid,
           username: resolvedUsername,
-          nodeId: `Node-${verifiedUid}`,
           ...safeWalletField,
           tier: isEnvFounder ? 'BAZAAR_FOUNDER' : 'CITIZEN',
           assignedChamber: isEnvFounder ? 'FOUNDER' : 'CITIZEN',

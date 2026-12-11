@@ -9,6 +9,10 @@ import {
   getAuthoritativePioneerByUid,
   setMeshSessionCookie,
 } from '@/lib/solohost-auth';
+import {
+  deriveSoloHostUserId,
+  separateSoloHostIdentities,
+} from '@/lib/solohost-identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,10 +50,12 @@ export async function POST(req: NextRequest) {
         ? body.purpose.trim().toUpperCase()
         : 'LOGIN';
     const purpose = ALLOWED_PURPOSES.has(rawPurpose) ? rawPurpose : 'LOGIN';
-    const nodeId =
-      typeof body?.nodeId === 'string' && body.nodeId.trim()
-        ? body.nodeId.trim()
-        : process.env.NODE_ID?.trim() || null;
+    const separatedHost = separateSoloHostIdentities({
+      soloHostId: typeof body?.soloHostId === 'string' ? body.soloHostId : null,
+      nodeId: typeof body?.nodeId === 'string' ? body.nodeId : null,
+      fallbackEnvHost: true,
+    });
+    const nodeId = separatedHost.soloHostId;
 
     let escrowId: string | null = null;
     let escrowAction: string | null = null;
@@ -175,6 +181,7 @@ export async function POST(req: NextRequest) {
         shortCode: record.shortCode,
         purpose: record.purpose,
         status: record.status,
+        soloHostId: record.nodeId ?? null,
         nodeId: record.nodeId ?? null,
         expiresAt: record.expiresAt.toISOString(),
         mode: originMeta.mode,
@@ -334,7 +341,9 @@ export async function GET(req: NextRequest) {
             challengeId: challenge.challengeId,
             shortCode: challenge.shortCode,
             purpose: challenge.purpose,
-            nodeId: challenge.nodeId ?? null,
+            userId: standingRes.standing.userId,
+            soloHostId: challenge.nodeId ?? standingRes.standing.soloHostId ?? null,
+            nodeId: challenge.nodeId ?? standingRes.standing.nodeId ?? null,
             consumedAt: consumedAt.toISOString(),
             pioneer: standingRes.standing,
           },
@@ -366,6 +375,13 @@ export async function GET(req: NextRequest) {
             challengeId: challenge.challengeId,
             shortCode: challenge.shortCode,
             purpose: challenge.purpose,
+            userId: standingRes.ok
+              ? standingRes.standing.userId
+              : deriveSoloHostUserId({ piUid: challenge.verifiedUid }),
+            soloHostId:
+              challenge.nodeId ??
+              (standingRes.ok ? standingRes.standing.soloHostId : null) ??
+              null,
             nodeId: challenge.nodeId ?? null,
             consumedAt: consumedAt.toISOString(),
             escrow: {
@@ -402,6 +418,11 @@ export async function GET(req: NextRequest) {
             challengeId: challenge.challengeId,
             shortCode: challenge.shortCode,
             purpose: challenge.purpose,
+            userId: challenge.verifiedUid
+              ? deriveSoloHostUserId({ piUid: challenge.verifiedUid })
+              : null,
+            soloHostId: challenge.nodeId ?? null,
+            nodeId: challenge.nodeId ?? null,
             consumedAt: consumedAt.toISOString(),
             payment: {
               amountPi: challenge.paymentAmountPi,
@@ -431,6 +452,10 @@ export async function GET(req: NextRequest) {
         shortCode: challenge.shortCode,
         purpose: challenge.purpose,
         status: challenge.status,
+        userId: challenge.verifiedUid
+          ? deriveSoloHostUserId({ piUid: challenge.verifiedUid })
+          : null,
+        soloHostId: challenge.nodeId ?? null,
         nodeId: challenge.nodeId ?? null,
         errorMessage: challenge.errorMessage ?? null,
         expiresAt: challenge.expiresAt,

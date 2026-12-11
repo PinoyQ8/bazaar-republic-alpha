@@ -17,7 +17,13 @@ export async function GET(req: NextRequest) {
   const sessionUid = readMeshSessionCookie(req);
   if (!sessionUid) {
     return NextResponse.json(
-      { authenticated: false, pioneer: null },
+      {
+        authenticated: false,
+        userId: null,
+        soloHostId: null,
+        nodeId: null,
+        pioneer: null,
+      },
       { status: 200 }
     );
   }
@@ -28,6 +34,9 @@ export async function GET(req: NextRequest) {
       {
         authenticated: false,
         error: standingRes.error,
+        userId: null,
+        soloHostId: null,
+        nodeId: null,
         pioneer: null,
       },
       { status: 200 }
@@ -43,6 +52,10 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       authenticated: true,
+      userId: standingRes.standing.userId,
+      soloHostId: standingRes.standing.soloHostId,
+      nodeId: standingRes.standing.nodeId,
+      nodeLabel: standingRes.standing.nodeLabel,
       pioneer: standingRes.standing,
     },
     { status: 200 }

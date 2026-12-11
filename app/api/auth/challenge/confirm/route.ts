@@ -9,6 +9,10 @@ import {
   verifyPiBearerIdentity,
   syncAndEnforcePioneerStanding,
 } from "@/lib/solohost-auth";
+import {
+  deriveSoloHostUserId,
+  separateSoloHostIdentities,
+} from "@/lib/solohost-identity";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import { commitPosOrderPaidTx, isValidObjectId } from "@/lib/pos/order-helpers";
 
@@ -249,6 +253,14 @@ export async function POST(req: NextRequest) {
         console.error("[CHALLENGE_CONFIRM_POS_ORDER_SYNC_ERROR]:", posErr);
       }
 
+      const payerUserId = payerUid
+        ? deriveSoloHostUserId({ piUid: payerUid })
+        : null;
+      const separatedHost = separateSoloHostIdentities({
+        nodeId: challenge.nodeId,
+        fallbackEnvHost: true,
+      });
+
       return NextResponse.json(
         {
           success: true,
@@ -256,7 +268,10 @@ export async function POST(req: NextRequest) {
           challengeId: challenge.challengeId,
           shortCode: challenge.shortCode,
           status: "APPROVED",
-          pioneer: payerUid ? { uid: payerUid } : null,
+          userId: payerUserId,
+          soloHostId: separatedHost.soloHostId,
+          nodeId: challenge.nodeId ?? separatedHost.nodeId ?? null,
+          pioneer: payerUid ? { uid: payerUid, userId: payerUserId } : null,
           payment: {
             orderId: challenge.paymentOrderId ?? null,
             escrowId: challenge.escrowId ?? null,
@@ -444,6 +459,9 @@ export async function POST(req: NextRequest) {
         challengeId: challenge.challengeId,
         shortCode: challenge.shortCode,
         status: "APPROVED",
+        userId: authoritativeStanding.userId,
+        soloHostId: challenge.nodeId ?? authoritativeStanding.soloHostId ?? null,
+        nodeId: challenge.nodeId ?? authoritativeStanding.nodeId ?? null,
         escrowId: challenge.escrowId ?? null,
         action: challenge.escrowAction ?? null,
         txHash: escrowTxHash ?? challenge.txHash ?? null,

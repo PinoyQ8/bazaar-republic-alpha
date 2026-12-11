@@ -398,10 +398,13 @@ export async function POST(req: NextRequest) {
       ?.create?.({
         data: {
           action: "PASSKEY_VERIFIED",
-          nodeId: standing.uid,
+          nodeId: standing.soloHostId || standing.uid,
           payload: JSON.stringify({
             credentialId: updatedCredential.credentialId,
             counter: updatedCredential.counter,
+            uid: standing.uid,
+            userId: standing.userId,
+            soloHostId: standing.soloHostId,
             tier: standing.tier,
             isFounder: standing.isFounder,
           }),
@@ -415,6 +418,10 @@ export async function POST(req: NextRequest) {
         credentialId: updatedCredential.credentialId,
         counter: updatedCredential.counter,
         uid: standing.uid,
+        userId: standing.userId,
+        soloHostId: standing.soloHostId,
+        nodeId: standing.nodeId,
+        nodeLabel: standing.nodeLabel,
         username: standing.username,
         tier: standing.tier,
         assignedChamber: standing.assignedChamber,

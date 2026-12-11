@@ -1,6 +1,8 @@
 // Location: app/api/auth/passkey/register/route.ts
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { readMeshSessionCookie } from "@/lib/solohost-auth";
+import { separateSoloHostIdentities } from "@/lib/solohost-identity";
 
 interface RegisterPasskeyRequestBody {
   pioneerUid?: string;
@@ -69,9 +71,10 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json().catch(() => ({}))) as RegisterPasskeyRequestBody;
 
+    const sessionUid = readMeshSessionCookie(req);
     const headerUid =
       req.headers.get("x-pioneer-uid") || req.headers.get("x-actor-uid") || "";
-    const pioneerUid = String(body.pioneerUid || headerUid || "").trim();
+    const pioneerUid = String(sessionUid || body.pioneerUid || headerUid || "").trim();
     const credentialId = String(body.credentialId || "").trim();
     const publicKey = String(body.publicKey || "").trim();
     const transports =
@@ -147,12 +150,22 @@ export async function POST(req: Request) {
       },
     });
 
+    const separated = separateSoloHostIdentities({
+      piUid: pioneer.uid,
+      nodeId: pioneer.nodeId,
+      nodeLabel: pioneer.nodeLabel,
+      fallbackEnvHost: true,
+    });
+
     await db.auditLog
       ?.create?.({
         data: {
           action: "PASSKEY_REGISTERED",
-          nodeId: pioneer.uid,
+          nodeId: separated.soloHostId || pioneer.uid,
           payload: JSON.stringify({
+            pioneerUid: pioneer.uid,
+            userId: separated.userId,
+            soloHostId: separated.soloHostId,
             credentialId: savedCredential.credentialId,
             transports: savedCredential.transports,
           }),
@@ -165,6 +178,9 @@ export async function POST(req: Request) {
         success: true,
         credentialId: savedCredential.credentialId,
         pioneerUid: savedCredential.pioneerUid,
+        userId: separated.userId,
+        soloHostId: separated.soloHostId,
+        nodeId: separated.nodeId,
       },
       { status: 201 }
     );
