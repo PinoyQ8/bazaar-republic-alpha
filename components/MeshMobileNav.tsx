@@ -70,16 +70,16 @@ export default function MeshMobileNav() {
               id="mesh-command-title"
               className="font-mono text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate"
             >
-              <Shield size={14} className="shrink-0" />
+              <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span className="truncate">MESH COMMAND</span>
             </h2>
             <button
               type="button"
               onClick={closeDrawer}
               aria-label="Close navigation menu"
-              className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+              className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
             >
-              <X size={18} />
+              <X className="w-5 h-5 shrink-0" strokeWidth={1.75} />
             </button>
           </div>
 
@@ -92,7 +92,7 @@ export default function MeshMobileNav() {
                   href={item.href}
                   onClick={closeDrawer}
                   aria-current={active ? 'page' : undefined}
-                  className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors duration-150 ${
+                  className={`min-h-12 px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors duration-150 ${
                     active
                       ? 'bg-slate-900 border-slate-700 text-slate-50'
                       : 'bg-slate-900/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700'
@@ -102,11 +102,11 @@ export default function MeshMobileNav() {
                     <div className={`text-sm font-medium truncate ${active ? item.accent : 'text-slate-100'}`}>
                       {item.label}
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-xs text-slate-400 truncate">
                       {item.description}
                     </div>
                   </div>
-                  <ArrowRight size={15} className="shrink-0 text-slate-500" />
+                  <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
                 </Link>
               );
             })}
@@ -129,8 +129,8 @@ export default function MeshMobileNav() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Home size={19} className="shrink-0" />
-            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Vault</span>
+            <Home className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Vault</span>
           </Link>
 
           <Link
@@ -143,8 +143,8 @@ export default function MeshMobileNav() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <GraduationCap size={19} className="shrink-0" />
-            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Academy</span>
+            <GraduationCap className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Academy</span>
           </Link>
 
           <Link
@@ -157,8 +157,8 @@ export default function MeshMobileNav() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Activity size={19} className="shrink-0" />
-            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Escrow</span>
+            <Activity className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Escrow</span>
           </Link>
 
           <button
@@ -172,8 +172,8 @@ export default function MeshMobileNav() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Menu size={19} className="shrink-0" />
-            <span className="font-mono text-[10px] uppercase tracking-wider truncate">Menu</span>
+            <Menu className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Menu</span>
           </button>
         </div>
       </nav>

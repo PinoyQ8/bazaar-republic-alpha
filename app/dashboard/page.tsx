@@ -156,14 +156,14 @@ export default function DashboardPage({
                 : "bg-emerald-400"
             }`}
           />
-          <h1 className="font-mono font-semibold text-xs tracking-wider uppercase text-slate-100 truncate">
+          <h1 className="font-mono font-semibold text-xs sm:text-sm tracking-wider uppercase text-slate-100 truncate">
             BAZAAR REPUBLIC // L2
           </h1>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-xs font-semibold ${tierMeta.badgeClass}`}
           >
             {tierMeta.shortLabel}
           </span>
@@ -181,17 +181,17 @@ export default function DashboardPage({
                 ? `Trigger Validator Heartbeat Pulse (${nodeDisplayId})`
                 : nodePulsePerm.reason
             }
-            className="shrink-0 whitespace-nowrap min-h-11 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 font-mono text-[11px] text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-11 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 font-mono text-xs text-cyan-300 hover:border-slate-700 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           >
             {nodePulsePerm.allowed ? (
               <RefreshCw
-                size={12}
-                className={`shrink-0 ${
+                className={`w-4 h-4 shrink-0 ${
                   heartbeat.isPulsing ? "animate-spin motion-reduce:animate-none" : ""
                 }`}
+                strokeWidth={2}
               />
             ) : (
-              <Lock size={11} className="shrink-0 text-amber-400" />
+              <Lock className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={2} />
             )}
             <span className="max-w-[104px] sm:max-w-[140px] truncate">
               {nodeDisplayId}
@@ -206,12 +206,12 @@ export default function DashboardPage({
           aria-label="RBAC Tier Preview"
           className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 min-w-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-200">
-              <Sliders size={13} className="shrink-0 text-cyan-400" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0 font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
+              <Sliders className="w-4 h-4 shrink-0 text-cyan-400" strokeWidth={1.75} />
               <span className="truncate">RBAC Tier Preview</span>
             </span>
-            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+            <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400">
               5-Tier Access Gate
             </span>
           </div>
@@ -225,7 +225,7 @@ export default function DashboardPage({
                   type="button"
                   onClick={() => setSelectedTier(lvl)}
                   aria-pressed={active}
-                  className={`min-h-11 rounded-lg border font-mono text-xs font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap ${
+                  className={`min-h-11 rounded-lg border font-mono text-xs font-semibold tabular-nums cursor-pointer transition-colors duration-150 shrink-0 whitespace-nowrap ${
                     active
                       ? "border-cyan-600/80 bg-cyan-950/70 text-cyan-200"
                       : "border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200"
@@ -251,17 +251,17 @@ export default function DashboardPage({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs text-slate-200 font-semibold uppercase tracking-wider font-mono flex items-center gap-1.5 min-w-0">
-            <Server size={14} className="shrink-0 text-amber-400" />
+            <Server className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={1.75} />
             <span className="truncate">Validator Telemetry</span>
           </h2>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {!validatorSectionPerm.allowed && (
-              <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-amber-300 font-semibold px-2 py-0.5 rounded-md bg-amber-950/60 border border-amber-800/70 inline-flex items-center gap-1">
-                <Lock size={10} className="shrink-0" /> T4 Controls
+              <span className="shrink-0 whitespace-nowrap font-mono text-xs text-amber-300 font-semibold px-2 py-0.5 rounded-md bg-amber-950/60 border border-amber-800/70 inline-flex items-center gap-1">
+                <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> T4 Controls
               </span>
             )}
             <span
-              className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+              className={`shrink-0 whitespace-nowrap font-mono text-xs font-semibold px-2 py-0.5 rounded-md border ${
                 isNodeFrozen
                   ? "text-rose-300 bg-rose-950/60 border-rose-800/70"
                   : "text-emerald-300 bg-emerald-950/60 border-emerald-800/70"
@@ -275,13 +275,13 @@ export default function DashboardPage({
         </div>
 
         {/* Dedicated 92.0% Shield Indicator Banner */}
-        <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block truncate">
+            <span className="font-mono text-xs uppercase tracking-wider text-slate-400 block truncate tabular-nums">
               92.0% Shield Indicator
             </span>
             <span
-              className={`font-mono text-xs font-semibold block truncate mt-0.5 ${
+              className={`font-mono text-sm font-semibold block truncate mt-0.5 tabular-nums ${
                 shieldHealthy ? "text-emerald-300" : "text-amber-300"
               }`}
             >
@@ -289,7 +289,7 @@ export default function DashboardPage({
             </span>
           </div>
           <span
-            className={`shrink-0 whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-1 rounded-md border ${
+            className={`shrink-0 whitespace-nowrap font-mono text-xs font-semibold tabular-nums px-2 py-1 rounded-md border ${
               shieldHealthy
                 ? "text-emerald-300 bg-emerald-950/60 border-emerald-800/70"
                 : "text-amber-300 bg-amber-950/60 border-amber-800/70"
@@ -299,9 +299,9 @@ export default function DashboardPage({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
-            <span className="font-mono text-slate-400 block text-[10px] uppercase tracking-wider truncate">
+            <span className="font-mono text-slate-400 block text-xs uppercase tracking-wider truncate">
               Uptime Shield
             </span>
             <span
@@ -311,13 +311,13 @@ export default function DashboardPage({
             >
               {effectiveShield.toFixed(1)}%
             </span>
-            <span className="text-[10px] text-slate-500 block mt-0.5 truncate">
+            <span className="text-xs text-slate-500 block mt-0.5 truncate tabular-nums">
               90.0% SLA Floor · 60s Ping
             </span>
           </div>
 
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
-            <span className="font-mono text-slate-400 block text-[10px] uppercase tracking-wider truncate">
+            <span className="font-mono text-slate-400 block text-xs uppercase tracking-wider truncate">
               DB Latency
             </span>
             <span className="font-mono tabular-nums text-base font-semibold text-cyan-300 block mt-1">
@@ -325,7 +325,7 @@ export default function DashboardPage({
                 ? `${healthData.meshLedger.dbLatencyMs}ms`
                 : "<200ms"}
             </span>
-            <span className="text-[10px] text-slate-500 block mt-0.5 truncate">
+            <span className="text-xs text-slate-500 block mt-0.5 truncate">
               {healthData?.meshLedger?.dbStatus || "MongoDB bzr-db"}
             </span>
           </div>
@@ -362,22 +362,22 @@ export default function DashboardPage({
             : "border-slate-800 bg-slate-900 text-slate-400"
         }`}
       >
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
             {isFounder || elderSectionPerm.allowed ? (
-              <Crown size={16} className="shrink-0 text-amber-400" />
+              <Crown className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" strokeWidth={1.75} />
             ) : (
-              <Lock size={15} className="shrink-0 text-slate-500" />
+              <Lock className="w-4 h-4 shrink-0 text-slate-500 mt-0.5" strokeWidth={1.75} />
             )}
             <div className="min-w-0">
-              <span className="font-semibold block text-xs text-slate-100 truncate">
+              <span className="font-semibold block text-sm text-slate-100 truncate">
                 {isFounder
                   ? "Founder Oversight (Chamber 1)"
                   : elderSectionPerm.allowed
                   ? "Genesis / Elder Protocol Clearance Active"
                   : "Genesis / Elder Controls Locked"}
               </span>
-              <span className="text-[11px] text-slate-300 block leading-snug mt-0.5">
+              <span className="text-xs text-slate-300 block leading-relaxed mt-0.5">
                 {isFounder
                   ? effectiveTier < 5
                     ? `Previewing T${effectiveTier}. Chamber 1 has read-only dispute oversight (segregated from 5-Elder VRF jury voting).`
@@ -389,7 +389,7 @@ export default function DashboardPage({
             </div>
           </div>
           <span
-            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-xs font-semibold ${
               isFounder || elderSectionPerm.allowed
                 ? "border-amber-700/80 bg-amber-950/70 text-amber-300"
                 : "border-slate-700 bg-slate-950 text-slate-400"
@@ -410,20 +410,20 @@ export default function DashboardPage({
               className="min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
               <span className="truncate">Founder Console</span>
-              <ArrowRight size={14} className="shrink-0" />
+              <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             </Link>
             <Link
               href="/mesh/escrow"
               className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
               <span className="truncate">Dispute Oversight</span>
-              <ArrowRight size={14} className="shrink-0" />
+              <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             </Link>
             {effectiveTier < 5 && (
               <button
                 type="button"
                 onClick={() => setSelectedTier(5)}
-                className="sm:col-span-2 min-h-11 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="sm:col-span-2 min-h-11 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold shrink-0 whitespace-nowrap transition-colors cursor-pointer"
               >
                 Restore Preview to T5 / Founder
               </button>
@@ -434,31 +434,31 @@ export default function DashboardPage({
             href="/mesh/escrow"
             className="w-full min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
-            <span>Open 5-Elder Dispute Portal</span>
-            <ArrowRight size={14} className="shrink-0" />
+            <span className="truncate">Open 5-Elder Dispute Portal</span>
+            <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           </Link>
         ) : (
           <Link
             href="/academy"
             className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
-            <span>Progress Toward Tier 5 in Academy</span>
-            <ArrowRight size={14} className="shrink-0 text-slate-400" />
+            <span className="truncate">Progress Toward Tier 5 in Academy</span>
+            <ArrowRight className="w-4 h-4 shrink-0 text-slate-400" strokeWidth={1.75} />
           </Link>
         )}
       </section>
 
       {/* Quick Sector Navigation */}
-      <nav aria-label="Sector Links" className="grid grid-cols-2 gap-2.5">
+      <nav aria-label="Sector Links" className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
         <Link
           href={`/governance?tier=${effectiveTier}`}
           className="min-h-11 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-700/70 flex items-center justify-between gap-2 transition-colors duration-150"
         >
-          <span className="flex items-center gap-1.5 min-w-0 text-xs text-cyan-300 font-semibold">
-            <Shield size={14} className="shrink-0" />
+          <span className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm text-cyan-300 font-semibold">
+            <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span className="truncate">Governance</span>
           </span>
-          <ArrowRight size={14} className="shrink-0 text-slate-500" />
+          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
         </Link>
 
         <Link
@@ -477,13 +477,13 @@ export default function DashboardPage({
               : "bg-slate-950 border-slate-800/80 text-slate-500 cursor-not-allowed"
           }`}
         >
-          <span className="text-xs font-semibold flex items-center gap-1.5 min-w-0">
+          <span className="text-xs sm:text-sm font-semibold flex items-center gap-1.5 min-w-0">
             {!validatorSectionPerm.allowed && (
-              <Lock size={12} className="shrink-0 text-amber-400" />
+              <Lock className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={1.75} />
             )}
             <span className="truncate">DePIN Node</span>
           </span>
-          <ArrowRight size={14} className="shrink-0 text-slate-500" />
+          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
         </Link>
       </nav>
     </div>
