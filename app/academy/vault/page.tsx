@@ -25,8 +25,22 @@ interface VaultSummary {
   hasRecoveryVault: boolean;
 }
 
+const PLACEHOLDER_TOKENS = new Set([
+  "null",
+  "undefined",
+  "cached_session_token",
+  "neo_sync_token",
+  "local_dev_token",
+]);
+
+function sanitizeBearerToken(raw?: string | null): string {
+  const cleaned = typeof raw === "string" ? raw.trim() : "";
+  if (!cleaned || PLACEHOLDER_TOKENS.has(cleaned.toLowerCase())) return "";
+  return cleaned;
+}
+
 export default function VaultSector() {
-  const { pioneer } = useAuth();
+  const { pioneer, accessToken } = useAuth();
   const [vault, setVault] = useState<VaultSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +57,22 @@ export default function VaultSector() {
     setLoading(true);
     setError(null);
     try {
+      const token =
+        sanitizeBearerToken(accessToken) ||
+        sanitizeBearerToken(pioneer?.accessToken) ||
+        sanitizeBearerToken(
+          typeof window !== "undefined"
+            ? window.localStorage.getItem("pi_access_token")
+            : null
+        );
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const res = await fetch(
         `/api/academy/vault?uid=${encodeURIComponent(identifier)}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers }
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.vault) {
@@ -57,7 +84,7 @@ export default function VaultSector() {
     } finally {
       setLoading(false);
     }
-  }, [identifier]);
+  }, [accessToken, identifier, pioneer?.accessToken]);
 
   useEffect(() => {
     void loadVault();

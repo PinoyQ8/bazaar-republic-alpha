@@ -48,13 +48,23 @@ export default function HeirSuccessionPanel({
 
     (async () => {
       try {
+        const token = (
+          accessToken ||
+          pioneer?.accessToken ||
+          (typeof window !== "undefined"
+            ? window.localStorage.getItem("pi_access_token") || ""
+            : "")
+        ).trim();
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+
         const [successionRes, heirsRes] = await Promise.all([
           fetch(`/api/founder/succession?uid=${encodeURIComponent(uid)}`, {
             cache: "no-store",
+            headers,
           }),
           fetch(
             `/api/register-heir?citizen_uid=${encodeURIComponent(uid)}`,
-            { cache: "no-store" }
+            { cache: "no-store", headers }
           ),
         ]);
 
@@ -84,7 +94,7 @@ export default function HeirSuccessionPanel({
     return () => {
       active = false;
     };
-  }, [pioneer?.uid, founderAddress]);
+  }, [accessToken, founderAddress, pioneer?.accessToken, pioneer?.uid]);
 
   const runAction = async (
     action: "PING" | "TRIGGER_GRACE" | "RETIRE_FOUNDER"
@@ -110,7 +120,7 @@ export default function HeirSuccessionPanel({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data?.error || "Succession request failed.");
+        throw new Error(data?.error || data?.message || "Succession request failed.");
       }
       setState(data.state as SuccessionState);
       if (data.lastCheckIn) {

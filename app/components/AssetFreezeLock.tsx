@@ -100,7 +100,7 @@ export default function AssetFreezeLock() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) {
-        throw new Error(data?.message || "Could not engage emergency lock.");
+        throw new Error(data?.error || data?.message || "Could not engage emergency lock.");
       }
       setIsLocked(true);
       setProgress(100);

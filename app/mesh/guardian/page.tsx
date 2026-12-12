@@ -152,10 +152,16 @@ export default function GuardianMeshPage() {
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch('/api/mesh/guardian', { cache: 'no-store', headers });
-      const json = await res.json();
-      if (json.success) {
-        setTelemetry(json.data);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        setError(
+          json?.error ||
+            json?.message ||
+            `Guardian telemetry failed (HTTP ${res.status}).`
+        );
+        return;
       }
+      setTelemetry(json.data);
     } catch (err) {
       console.error('Failed to poll telemetry:', err);
     }
