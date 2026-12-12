@@ -1,13 +1,9 @@
 ﻿// Location: app/api/founder/account-role/route.ts
 import { NextResponse } from "next/server";
+import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-interface PiMeResponse {
-  uid?: string;
-  username?: string;
-}
 
 const VALID_TIERS = new Set([
   "OBSERVER",
@@ -60,76 +56,39 @@ function defaultChamberForTier(tier: string): string {
   }
 }
 
-async function verifyCallerToken(accessToken: string): Promise<{
-  ok: boolean;
-  uid?: string;
-  username?: string;
-  status?: number;
-}> {
-  try {
-    const res = await fetch("https://api.minepi.com/v2/me", {
-      method: "GET",
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (!res.ok) {
-      return { ok: false, status: 401 };
-    }
-
-    const data = (await res.json().catch(() => null)) as PiMeResponse | null;
-    const uid = typeof data?.uid === "string" ? data.uid.trim() : "";
-    const username = typeof data?.username === "string" ? data.username.trim() : "";
-
-    if (!uid || !username) {
-      return { ok: false, status: 502 };
-    }
-
-    return { ok: true, uid, username };
-  } catch {
-    return { ok: false, status: 503 };
-  }
-}
-
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-
-    const authHeader = req.headers.get("authorization") || "";
-    const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const accessToken =
-      typeof body?.accessToken === "string" && body.accessToken.trim()
-        ? body.accessToken.trim()
-        : bearerToken;
 
     const allowDevOverride =
       process.env.NODE_ENV !== "production" &&
       process.env.ALLOW_DEV_ROLE_OVERRIDE === "true" &&
       body?.devOverride === true;
 
+    const auth = await validateToken({
+      authorizationHeader: req.headers.get("authorization"),
+      token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      kind: "PI_OAUTH_BEARER",
+      checkNodeStanding: true,
+    });
+
     let callerUid = "";
     let callerIsFounder = false;
 
-    if (accessToken) {
-      const verified = await verifyCallerToken(accessToken);
-      if (!verified.ok || !verified.uid) {
-        return NextResponse.json(
-          { success: false, error: "INVALID_PI_ACCESS_TOKEN" },
-          {
-            status:
-              verified.status === 502 || verified.status === 503
-                ? verified.status
-                : 401,
-          }
-        );
-      }
-      callerUid = verified.uid;
+    if (auth.ok && auth.uid) {
+      callerUid = auth.uid;
       callerIsFounder = isServerFounderUid(callerUid);
-    } else if (!allowDevOverride) {
+    } else if (!(allowDevOverride && auth.code === "MISSING_TOKEN")) {
+      const code = auth.code ?? "INVALID_TOKEN";
+      const error =
+        code === "MISSING_TOKEN" || code === "MALFORMED_TOKEN"
+          ? "MISSING_PI_ACCESS_TOKEN"
+          : code === "NODE_SANCTIONED"
+          ? "NODE_SANCTIONED"
+          : "INVALID_PI_ACCESS_TOKEN";
       return NextResponse.json(
-        { success: false, error: "MISSING_PI_ACCESS_TOKEN" },
-        { status: 401 }
+        { success: false, code, error },
+        { status: auth.ok ? 401 : auth.httpStatus }
       );
     }
 

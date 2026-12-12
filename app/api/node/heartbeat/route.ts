@@ -2,10 +2,12 @@
 import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { validateToken } from "@/lib/auth/token-validation";
 import { notifySlaShield } from "@/lib/telegram_notifier";
 import {
   getAuthoritativePioneerByUid,
   readMeshSessionCookie,
+  type AuthoritativePioneerStanding,
 } from "@/lib/solohost-auth";
 import {
   deriveSoloHostUserId,
@@ -72,26 +74,121 @@ export async function POST(req: NextRequest) {
     const activePeers =
       body.activePeers !== undefined ? Number(body.activePeers) : 8;
 
-    // 1. Resolve verified HttpOnly mesh_session if present
-    const sessionUid = readMeshSessionCookie(req);
-    const sessionStanding = sessionUid
-      ? await getAuthoritativePioneerByUid(sessionUid)
-      : null;
+    // 1. Verify explicit bearer/session token when supplied (or when auth/operator binding is required);
+    // otherwise fall back to verified HttpOnly mesh_session cookie if present.
+    const authorizationHeader = req.headers.get("authorization");
+    const bodyToken =
+      typeof body?.accessToken === "string"
+        ? body.accessToken
+        : typeof body?.token === "string"
+        ? body.token
+        : null;
+    const requireVerifiedAuth = body?.requireVerifiedAuth === true;
+    const requireOperatorBinding = body?.requireOperatorBinding === true;
+    const hasTokenInput =
+      Boolean(authorizationHeader && authorizationHeader.trim().length > 0) ||
+      Boolean(bodyToken && bodyToken.trim().length > 0);
 
-    if (sessionStanding && !sessionStanding.ok && sessionStanding.status === 403) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: sessionStanding.error,
-          message:
-            "ACCESS_DENIED: Authenticated Pioneer node is sanctioned or quarantined.",
-        },
-        { status: 403 }
+    let authenticatedStanding: AuthoritativePioneerStanding | null = null;
+    let verifiedPioneerRecord: any = null;
+
+    if (hasTokenInput || requireVerifiedAuth || requireOperatorBinding) {
+      const auth = await validateToken({
+        authorizationHeader,
+        token: bodyToken,
+        kind:
+          body?.tokenKind === "SESSION_TOKEN"
+            ? "SESSION_TOKEN"
+            : "PI_OAUTH_BEARER",
+        checkNodeStanding: true,
+        requireOperatorNodeId:
+          typeof body?.requireOperatorBinding === "boolean" &&
+          body.requireOperatorBinding
+            ? rawNodeId || rawSoloHostId || null
+            : null,
+      });
+
+      if (!auth.ok || !auth.uid) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: auth.code ?? "INVALID_TOKEN",
+            error: auth.message,
+          },
+          { status: auth.ok ? 401 : auth.httpStatus }
+        );
+      }
+
+      const tokenStanding = await getAuthoritativePioneerByUid(
+        auth.uid,
+        auth.username
       );
+      if (!tokenStanding.ok && tokenStanding.status === 403) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "NODE_SANCTIONED",
+            error: tokenStanding.error,
+            message:
+              "ACCESS_DENIED: Authenticated Pioneer node is sanctioned or quarantined.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (tokenStanding.ok) {
+        verifiedPioneerRecord = tokenStanding.pioneer;
+        authenticatedStanding = {
+          ...tokenStanding.standing,
+          uid: auth.uid,
+          username: auth.username || tokenStanding.standing.username,
+          userId:
+            auth.operatorUserId ||
+            tokenStanding.standing.userId ||
+            deriveSoloHostUserId({ piUid: auth.uid }),
+        };
+      } else {
+        authenticatedStanding = {
+          uid: auth.uid,
+          userId:
+            auth.operatorUserId || deriveSoloHostUserId({ piUid: auth.uid }),
+          username: auth.username || auth.uid,
+          soloHostId: auth.operatorNodeId || null,
+          nodeId: auth.operatorNodeId || null,
+          nodeLabel: null,
+          tier: auth.tier || "CITIZEN",
+          assignedChamber: auth.role || "CITIZEN",
+          status: auth.nodeStatus || "ACTIVE",
+          isFrozen: Boolean(auth.isFrozen),
+          trustScore: 100,
+          walletAddress: null,
+          isFounder: Boolean(auth.roles?.includes("FOUNDER")),
+        };
+      }
+    } else {
+      const sessionUid = readMeshSessionCookie(req);
+      const sessionStanding = sessionUid
+        ? await getAuthoritativePioneerByUid(sessionUid)
+        : null;
+
+      if (sessionStanding && !sessionStanding.ok && sessionStanding.status === 403) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: sessionStanding.error,
+            message:
+              "ACCESS_DENIED: Authenticated Pioneer node is sanctioned or quarantined.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (sessionStanding && sessionStanding.ok) {
+        authenticatedStanding = sessionStanding.standing;
+        verifiedPioneerRecord = sessionStanding.pioneer;
+      }
     }
 
-    const authenticatedStanding =
-      sessionStanding && sessionStanding.ok ? sessionStanding.standing : null;
     const identityAuthenticated = Boolean(authenticatedStanding);
 
     const verifiedSession: BoundOperatorContext | null = authenticatedStanding
@@ -104,12 +201,8 @@ export async function POST(req: NextRequest) {
           sourceKind: "VERIFIED_SESSION",
           status: authenticatedStanding.status,
           isFrozen: authenticatedStanding.isFrozen,
-          isUnderRemoteRescue: Boolean(
-            sessionStanding?.ok ? sessionStanding.pioneer?.isUnderRemoteRescue : false
-          ),
-          quarantineStatus: sessionStanding?.ok
-            ? (sessionStanding.pioneer?.quarantineStatus ?? "NONE")
-            : "NONE",
+          isUnderRemoteRescue: Boolean(verifiedPioneerRecord?.isUnderRemoteRescue),
+          quarantineStatus: verifiedPioneerRecord?.quarantineStatus ?? "NONE",
         }
       : null;
 

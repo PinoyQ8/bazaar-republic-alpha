@@ -1,5 +1,6 @@
 // Location: app/api/founder/succession/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -12,15 +13,6 @@ type SuccessionState =
   | "FOUNDER_ACTIVE"
   | "SUCCESSION_GRACE"
   | "DESCENDANTS_ACTIVE";
-
-interface PiMeResponse {
-  uid?: string;
-  username?: string;
-}
-
-type VerifiedCaller =
-  | { ok: true; uid: string; username?: string; via: "PI_V2_ME" | "DEV_LOCAL" }
-  | { ok: false; status: number; error: string };
 
 function getConfiguredFounderUid(): string {
   return (process.env.FOUNDER_PI_UID || "").trim();
@@ -38,53 +30,6 @@ function isFounderAnchor(
   const tier = String(record?.tier || "").toUpperCase();
   const chamber = String(record?.assignedChamber || "").toUpperCase();
   return tier === "BAZAAR_FOUNDER" || chamber === "FOUNDER";
-}
-
-async function verifyPiBearerToken(accessToken: string): Promise<VerifiedCaller> {
-  try {
-    const res = await fetch("https://api.minepi.com/v2/me", {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: 401,
-        error: "INVALID_PI_ACCESS_TOKEN",
-      };
-    }
-
-    const payload = (await res.json().catch(() => null)) as PiMeResponse | null;
-    const verifiedUid = typeof payload?.uid === "string" ? payload.uid.trim() : "";
-    const username =
-      typeof payload?.username === "string" ? payload.username.trim() : undefined;
-
-    if (!verifiedUid) {
-      return {
-        ok: false,
-        status: 502,
-        error: "MALFORMED_PI_ME_RESPONSE",
-      };
-    }
-
-    return {
-      ok: true,
-      uid: verifiedUid,
-      username,
-      via: "PI_V2_ME",
-    };
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      error: "PI_IDENTITY_SERVICE_UNAVAILABLE",
-    };
-  }
 }
 
 async function writeSuccessionAudit(
@@ -214,15 +159,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
 
-    const authHeader = (req.headers.get("authorization") || "").trim();
-    const headerToken = authHeader.toLowerCase().startsWith("bearer ")
-      ? authHeader.slice(7).trim()
-      : "";
-    const accessToken =
-      typeof body?.accessToken === "string" && body.accessToken.trim()
-        ? body.accessToken.trim()
-        : headerToken;
-
     const allowNonProdOffline =
       process.env.NODE_ENV !== "production" &&
       (req.headers.get("x-solohost-offline") === "1" ||
@@ -232,17 +168,17 @@ export async function POST(req: NextRequest) {
       body?.uid || body?.targetUid || getConfiguredFounderUid() || ""
     ).trim();
 
+    const auth = await validateToken({
+      authorizationHeader: req.headers.get("authorization"),
+      token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      kind: "PI_OAUTH_BEARER",
+      checkNodeStanding: true,
+    });
+
     let callerUid = "";
-    if (accessToken) {
-      const verified = await verifyPiBearerToken(accessToken);
-      if (!verified.ok) {
-        return NextResponse.json(
-          { success: false, error: verified.error },
-          { status: verified.status }
-        );
-      }
-      callerUid = verified.uid;
-    } else if (allowNonProdOffline) {
+    if (auth.ok && auth.uid) {
+      callerUid = auth.uid;
+    } else if (allowNonProdOffline && auth.code === "MISSING_TOKEN") {
       if (!requestedUid) {
         return NextResponse.json(
           { success: false, error: "MISSING_FOUNDER_UID" },
@@ -252,8 +188,12 @@ export async function POST(req: NextRequest) {
       callerUid = requestedUid;
     } else {
       return NextResponse.json(
-        { success: false, error: "MISSING_PI_ACCESS_TOKEN" },
-        { status: 401 }
+        {
+          success: false,
+          code: auth.code ?? "INVALID_TOKEN",
+          error: auth.message,
+        },
+        { status: auth.ok ? 401 : auth.httpStatus }
       );
     }
 
@@ -261,6 +201,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          code: "TOKEN_UID_MISMATCH",
           error: "FORBIDDEN: Caller identity does not match target Founder UID.",
         },
         { status: 403 }
