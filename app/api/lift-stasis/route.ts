@@ -1,30 +1,9 @@
 // Location: app/api/lift-stasis/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-async function verifyBearerUid(token: string): Promise<{
-  ok: boolean;
-  uid?: string;
-  status?: number;
-}> {
-  try {
-    const res = await fetch("https://api.minepi.com/v2/me", {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return { ok: false, status: 401 };
-    const data = (await res.json().catch(() => null)) as { uid?: string } | null;
-    const uid = typeof data?.uid === "string" ? data.uid.trim() : "";
-    if (!uid) return { ok: false, status: 502 };
-    return { ok: true, uid };
-  } catch {
-    return { ok: false, status: 503 };
-  }
-}
 
 function extractSealedHeirAddresses(payloadRaw: string): string[] {
   try {
@@ -74,31 +53,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const authHeader = (request.headers.get("authorization") || "").trim();
-    const bearer = authHeader.toLowerCase().startsWith("bearer ")
-      ? authHeader.slice(7).trim()
-      : "";
+    // Keep checkNodeStanding: false here so a self-frozen Pioneer calling PIONEER_RECLAIM
+    // is not locked out before reclaim/sanction evaluation below.
+    const authHeader = request.headers.get("authorization");
+    const bodyToken =
+      typeof body?.accessToken === "string" ? body.accessToken : null;
+    const hasToken =
+      Boolean(authHeader && authHeader.trim().length > 0) ||
+      Boolean(bodyToken && bodyToken.trim().length > 0);
     const sessionCookieUid = (
       request.cookies.get("mesh_session")?.value || ""
     ).trim();
 
     let callerUid = "";
 
-    if (bearer) {
-      const verified = await verifyBearerUid(bearer);
-      if (!verified.ok || !verified.uid) {
+    if (hasToken) {
+      const auth = await validateToken({
+        authorizationHeader: authHeader,
+        token: bodyToken,
+        kind: "PI_OAUTH_BEARER",
+        checkNodeStanding: false,
+      });
+      if (!auth.ok || !auth.uid) {
+        const code = auth.code ?? "INVALID_TOKEN";
         return NextResponse.json(
           {
             success: false,
+            code,
             message:
-              verified.status === 503
+              code === "UPSTREAM_UNAVAILABLE"
                 ? "Pi identity verification service is temporarily unreachable."
                 : "Invalid or expired Pi Browser session. Tap Verify with Pi Browser and retry.",
           },
-          { status: verified.status === 503 ? 503 : 401 }
+          { status: auth.ok ? 401 : auth.httpStatus }
         );
       }
-      callerUid = verified.uid;
+      callerUid = auth.uid;
     } else {
       const isNonProd = process.env.NODE_ENV !== "production";
       const hasMatchingCookie =
@@ -112,6 +102,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            code: "MISSING_TOKEN",
             message:
               "Sign in with Pi Browser to authorize account recovery.",
           },
@@ -130,6 +121,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            code: "TOKEN_UID_MISMATCH",
             message: "Verified Pi session does not match this account.",
           },
           { status: 403 }
@@ -149,6 +141,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            code: "NODE_SANCTIONED",
             message:
               "This account is under administrative quarantine or suspension and cannot be self-unfrozen.",
           },
@@ -181,6 +174,47 @@ export async function POST(request: NextRequest) {
         }),
       ]);
     } else {
+      // Verify HEIR_TRANSFER caller is not frozen, quarantined, suspended, or under remote rescue
+      const callerNode =
+        callerUid === node.uid
+          ? node
+          : await prisma.pioneerNode.findUnique({
+              where: { uid: callerUid },
+              select: {
+                uid: true,
+                walletAddress: true,
+                isFrozen: true,
+                status: true,
+                quarantineStatus: true,
+                isUnderRemoteRescue: true,
+              },
+            });
+
+      const callerStatus = String(callerNode?.status || "").toUpperCase();
+      const callerQuarantine = String(
+        callerNode?.quarantineStatus || ""
+      ).toUpperCase();
+      if (
+        !callerNode ||
+        callerNode.isFrozen === true ||
+        callerStatus === "FROZEN" ||
+        callerStatus === "QUARANTINED" ||
+        callerStatus === "SUSPENDED" ||
+        callerQuarantine === "QUARANTINED" ||
+        callerQuarantine === "REVOKED" ||
+        Boolean(callerNode.isUnderRemoteRescue)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "NODE_SANCTIONED",
+            message:
+              "Sanctioned or frozen accounts cannot initiate an heir transfer.",
+          },
+          { status: 403 }
+        );
+      }
+
       const latestHeirSeal = await prisma.auditLog.findFirst({
         where: {
           nodeId: { in: [node.id, node.uid] },
@@ -204,11 +238,7 @@ export async function POST(request: NextRequest) {
         const sealedAddresses = extractSealedHeirAddresses(
           latestHeirSeal.payload
         );
-        const callerNode = await prisma.pioneerNode.findUnique({
-          where: { uid: callerUid },
-          select: { walletAddress: true },
-        });
-        const callerWallet = (callerNode?.walletAddress || "").trim();
+        const callerWallet = (callerNode.walletAddress || "").trim();
         const isDesignatedHeir =
           Boolean(callerWallet) && sealedAddresses.includes(callerWallet);
 

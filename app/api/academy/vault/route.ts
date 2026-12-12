@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
 import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 
@@ -132,77 +133,30 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
-    const accessToken = typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
-    const username = typeof body?.username === "string" ? body.username.trim() : "";
-    const requestedUid = typeof body?.uid === "string" ? body.uid.trim() : "";
 
-    if (!accessToken || (!username && !requestedUid)) {
+    const auth = await validateToken({
+      authorizationHeader: request.headers.get("authorization"),
+      token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      kind: "PI_OAUTH_BEARER",
+      checkNodeStanding: true,
+    });
+
+    if (!auth.ok || !auth.uid) {
       return NextResponse.json(
-        { success: false, error: "Malformed payload signatures." },
-        { status: 400 }
+        {
+          success: false,
+          code: auth.code ?? "INVALID_TOKEN",
+          error: auth.message,
+        },
+        { status: auth.ok ? 401 : auth.httpStatus }
       );
     }
 
-    let isTokenVerified = false;
-    let verifiedUid = requestedUid;
-    let finalUsername = username;
+    const verifiedUid = auth.uid;
+    const verifiedUsername = auth.username || auth.uid;
 
-    if (process.env.NODE_ENV === "production") {
-      if (!process.env.PI_API_KEY) {
-        return NextResponse.json(
-          { success: false, error: "Gateway configuration stasis fault." },
-          { status: 500 }
-        );
-      }
-
-      try {
-        const piNetworkResponse = await fetch("https://api.minepi.com/v2/me", {
-          method: "GET",
-          headers: { Authorization: `Bearer ${accessToken}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(8000),
-        });
-
-        if (piNetworkResponse.ok) {
-          const piUserData = (await piNetworkResponse.json()) as {
-            uid?: string;
-            username?: string;
-          };
-          const apiUid = String(piUserData?.uid || "").trim();
-          const apiUsername = String(piUserData?.username || "").trim();
-          const matchesUsername = !finalUsername || apiUsername === finalUsername;
-          const matchesUid = !requestedUid || apiUid === requestedUid;
-
-          if (apiUid && matchesUsername && matchesUid) {
-            isTokenVerified = true;
-            verifiedUid = apiUid;
-            finalUsername = apiUsername || finalUsername || apiUid;
-          }
-        }
-      } catch {
-        return NextResponse.json(
-          { success: false, error: "External ecosystem sync timeout." },
-          { status: 502 }
-        );
-      }
-    } else {
-      isTokenVerified = accessToken.length >= 20;
-    }
-
-    if (!isTokenVerified) {
-      return NextResponse.json(
-        { success: false, error: "Cryptographic validation failed or expired." },
-        { status: 401 }
-      );
-    }
-
-    const node = await prisma.pioneerNode.findFirst({
-      where: {
-        OR: [
-          ...(verifiedUid ? [{ uid: verifiedUid }] : []),
-          ...(finalUsername ? [{ username: finalUsername }] : []),
-        ],
-      },
+    const node = await prisma.pioneerNode.findUnique({
+      where: { uid: verifiedUid },
       select: {
         uid: true,
         username: true,
@@ -219,16 +173,21 @@ export async function POST(request: NextRequest) {
       (node.isFrozen ||
         node.status === "FROZEN" ||
         node.status === "SUSPENDED" ||
+        node.status === "QUARANTINED" ||
         node.quarantineStatus === "QUARANTINED")
     ) {
       return NextResponse.json(
-        { success: false, error: "Vault access blocked: account is frozen or quarantined." },
+        {
+          success: false,
+          code: "NODE_SANCTIONED",
+          error: "Vault access blocked: account is frozen or quarantined.",
+        },
         { status: 403 }
       );
     }
 
-    const canonicalUid = node?.uid || verifiedUid || finalUsername;
-    const canonicalUser = node?.username || finalUsername || canonicalUid;
+    const canonicalUid = verifiedUid;
+    const canonicalUser = node?.username || verifiedUsername || canonicalUid;
     const configuredFounderUid = (process.env.FOUNDER_PI_UID || "").trim();
     const isFounder =
       Boolean(configuredFounderUid && canonicalUid === configuredFounderUid) ||

@@ -4,11 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { POST as executeEscrowRelease } from "@/app/api/escrow/release/route";
 import { POST as executeEscrowRefund } from "@/app/api/escrow/refund/route";
 import { POST as executeEscrowDispute } from "@/app/api/escrow/dispute/route";
-import {
-  extractBearerAccessToken,
-  verifyPiBearerIdentity,
-  syncAndEnforcePioneerStanding,
-} from "@/lib/solohost-auth";
+import { validateToken, extractToken } from "@/lib/auth/token-validation";
+import { syncAndEnforcePioneerStanding } from "@/lib/solohost-auth";
 import {
   deriveSoloHostUserId,
   separateSoloHostIdentities,
@@ -51,7 +48,6 @@ export async function POST(req: NextRequest) {
       typeof body?.shortCode === "string"
         ? body.shortCode.trim().toUpperCase()
         : "";
-    const accessToken = extractBearerAccessToken(req, body);
     const paymentId =
       typeof body?.paymentId === "string" ? body.paymentId.trim() : "";
     const txid = typeof body?.txid === "string" ? body.txid.trim() : "";
@@ -287,37 +283,78 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2B. LOGIN & ESCROW_ACTION: Never trust client uid/username; always verify bearer accessToken against /v2/me
-    if (!accessToken) {
-      return NextResponse.json(
-        { success: false, error: "MISSING_ACCESS_TOKEN" },
-        { status: 400 }
-      );
-    }
+    // 2B. LOGIN & ESCROW_ACTION: Never trust client uid/username; verify bearer token & Pioneer standing via Token Validation Engine
+    const auth = await validateToken({
+      authorizationHeader: req.headers.get("authorization"),
+      token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      kind: "PI_OAUTH_BEARER",
+      checkNodeStanding: true,
+    });
 
-    const piVerification = await verifyPiBearerIdentity(accessToken);
-    if (!piVerification.ok) {
-      if (piVerification.status === 401) {
-        console.warn(
-          "[CHALLENGE_CONFIRM_PI_REJECTED]:",
-          piVerification.status,
-          piVerification.details || ""
-        );
-      } else {
-        console.error(
-          "[CHALLENGE_CONFIRM_PI_ERROR]:",
-          piVerification.error,
-          piVerification.details || ""
+    if (!auth.ok || !auth.uid || !auth.username) {
+      const code = auth.code ?? "INVALID_TOKEN";
+
+      if (code === "MISSING_TOKEN" || code === "MALFORMED_TOKEN") {
+        return NextResponse.json(
+          { success: false, code, error: "MISSING_ACCESS_TOKEN" },
+          { status: 401 }
         );
       }
+
+      if (code === "NODE_SANCTIONED") {
+        const sanctionError =
+          auth.isFrozen || auth.nodeStatus === "FROZEN"
+            ? "NODE_SANCTIONED_FROZEN"
+            : auth.nodeStatus === "QUARANTINED"
+            ? "NODE_QUARANTINED"
+            : auth.nodeStatus === "SUSPENDED"
+            ? "NODE_SUSPENDED"
+            : "NODE_SANCTIONED";
+
+        await db.qrAuthChallenge
+          .updateMany({
+            where: { id: challenge.id, status: "PENDING" },
+            data: {
+              status: "REJECTED",
+              ...(auth.uid ? { verifiedUid: auth.uid } : {}),
+              ...(auth.username ? { verifiedUsername: auth.username } : {}),
+              errorMessage: sanctionError,
+            },
+          })
+          .catch(() => null);
+
+        return NextResponse.json(
+          { success: false, code, error: sanctionError },
+          { status: 403 }
+        );
+      }
+
+      if (code === "UPSTREAM_UNAVAILABLE") {
+        console.error("[CHALLENGE_CONFIRM_PI_ERROR]: UPSTREAM_UNAVAILABLE");
+        return NextResponse.json(
+          { success: false, code, error: "PI_PLATFORM_UNREACHABLE" },
+          { status: 503 }
+        );
+      }
+
+      if (auth.httpStatus === 502 || (auth.ok && (!auth.uid || !auth.username))) {
+        console.warn("[CHALLENGE_CONFIRM_PI_ERROR]: 502 incomplete Pi user payload");
+        return NextResponse.json(
+          { success: false, code, error: "PI_USER_UID_MISSING" },
+          { status: 502 }
+        );
+      }
+
+      const status = auth.ok ? 401 : auth.httpStatus || 401;
+      console.warn("[CHALLENGE_CONFIRM_PI_REJECTED]:", status, code);
       return NextResponse.json(
-        { success: false, error: piVerification.error },
-        { status: piVerification.status }
+        { success: false, code, error: "PI_TOKEN_VERIFICATION_FAILED" },
+        { status }
       );
     }
 
-    const { uid: verifiedUid, username: verifiedUsername } =
-      piVerification.identity;
+    const verifiedUid = auth.uid;
+    const verifiedUsername = auth.username;
 
     // 3. Enforce PioneerNode standing (isFrozen, quarantine/suspension, tier, FOUNDER_PI_UID) in MongoDB
     const standingRes = await syncAndEnforcePioneerStanding({
@@ -417,11 +454,26 @@ export async function POST(req: NextRequest) {
           ? "/api/escrow/refund"
           : "/api/escrow/dispute";
 
+      const extractedForForward = extractToken({
+        authorizationHeader: req.headers.get("authorization"),
+        token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      });
+      if (!extractedForForward.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: extractedForForward.code,
+            error: "MISSING_ACCESS_TOKEN",
+          },
+          { status: 401 }
+        );
+      }
+
       const forwardedReq = new NextRequest(new URL(routePath, req.url), {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${accessToken}`,
+          authorization: `Bearer ${extractedForForward.token}`,
         },
         body: JSON.stringify({
           escrowId: targetEscrowId,

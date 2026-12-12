@@ -1,55 +1,40 @@
 import { NextResponse } from 'next/server';
+import { validateToken } from '@/lib/auth/token-validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
-    const accessToken =
-      typeof body?.accessToken === 'string' ? body.accessToken.trim() : '';
 
-    if (!accessToken) {
+    const auth = await validateToken({
+      authorizationHeader: request.headers.get('authorization'),
+      token: typeof body?.accessToken === 'string' ? body.accessToken : null,
+      kind: 'PI_OAUTH_BEARER',
+      checkNodeStanding: false,
+    });
+
+    if (!auth.ok || !auth.uid) {
+      const code = auth.code ?? 'INVALID_TOKEN';
+      const status = auth.ok ? 401 : auth.httpStatus;
       return NextResponse.json(
-        { error: 'HANDSHAKE_FAILED: Missing Pioneer Access Token' },
-        { status: 400 }
-      );
-    }
-
-    let verifyResponse: Response;
-    try {
-      verifyResponse = await fetch('https://api.minepi.com/v2/me', {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+        {
+          success: false,
+          code,
+          error:
+            code === 'MISSING_TOKEN' || code === 'MALFORMED_TOKEN'
+              ? 'HANDSHAKE_FAILED: Missing Pioneer Access Token'
+              : code === 'UPSTREAM_UNAVAILABLE'
+              ? 'UPSTREAM_TIMEOUT: Failed to reach Pi Platform API'
+              : status === 502
+              ? 'HANDSHAKE_FAILED: Missing verified UID from Pi Platform'
+              : 'HANDSHAKE_FAILED: Invalid Pioneer Token',
         },
-        signal: AbortSignal.timeout(8000),
-      });
-    } catch (netError) {
-      console.error('[MESH-SCAN] Pi Platform unreachable:', netError);
-      return NextResponse.json(
-        { error: 'UPSTREAM_TIMEOUT: Failed to reach Pi Platform API' },
-        { status: 502 }
+        { status }
       );
     }
 
-    if (!verifyResponse.ok) {
-      return NextResponse.json(
-        { error: 'HANDSHAKE_FAILED: Invalid Pioneer Token' },
-        { status: 401 }
-      );
-    }
-
-    const pioneerData = await verifyResponse.json().catch(() => null);
-    const verifiedUid =
-      typeof pioneerData?.uid === 'string' ? pioneerData.uid.trim() : '';
-
-    if (!verifiedUid) {
-      return NextResponse.json(
-        { error: 'HANDSHAKE_FAILED: Missing verified UID from Pi Platform' },
-        { status: 502 }
-      );
-    }
-
+    const verifiedUid = auth.uid;
     console.log(`[MESH-SCAN]: Verified Reclaim Request for: ${verifiedUid}`);
 
     return NextResponse.json(

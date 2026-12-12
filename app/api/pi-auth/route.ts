@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { validateToken } from "@/lib/auth/token-validation";
 import { PioneerNode } from "@/models/PioneerNode";
 
 export const dynamic = "force-dynamic";
@@ -19,52 +20,49 @@ async function ensureMongoConnected() {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null);
-    const accessToken =
-      typeof body?.accessToken === "string" ? body.accessToken.trim() : "";
 
-    if (!accessToken) {
+    const auth = await validateToken({
+      authorizationHeader: req.headers.get("authorization"),
+      token: typeof body?.accessToken === "string" ? body.accessToken : null,
+      kind: "PI_OAUTH_BEARER",
+      checkNodeStanding: false,
+    });
+
+    if (!auth.ok || !auth.uid || !auth.username) {
+      const code = auth.code ?? "INVALID_TOKEN";
+
+      if (code === "MISSING_TOKEN" || code === "MALFORMED_TOKEN") {
+        return NextResponse.json(
+          { success: false, code, error: "ACCESS_TOKEN_MISSING" },
+          { status: 401 }
+        );
+      }
+
+      if (code === "UPSTREAM_UNAVAILABLE") {
+        console.error("[MESH-BRIDGE] Pi Platform unreachable.");
+        return NextResponse.json(
+          { success: false, code, error: "PI_PLATFORM_TIMEOUT" },
+          { status: 503 }
+        );
+      }
+
+      if (auth.httpStatus === 502 || (auth.ok && (!auth.uid || !auth.username))) {
+        return NextResponse.json(
+          { success: false, code, error: "MALFORMED_PI_USER_PAYLOAD" },
+          { status: 502 }
+        );
+      }
+
+      const status = auth.ok ? 401 : auth.httpStatus || 401;
+      console.warn("[MESH-BRIDGE] Pi token rejected:", status, code);
       return NextResponse.json(
-        { success: false, error: "ACCESS_TOKEN_MISSING" },
-        { status: 400 }
+        { success: false, code, error: "INVALID_PI_TOKEN" },
+        { status }
       );
     }
 
-    let piRes: Response;
-    try {
-      piRes = await fetch("https://api.minepi.com/v2/me", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-        signal: AbortSignal.timeout(8000),
-      });
-    } catch (netErr: any) {
-      console.error("[MESH-BRIDGE] Pi Platform unreachable:", netErr?.message || netErr);
-      return NextResponse.json(
-        { success: false, error: "PI_PLATFORM_TIMEOUT" },
-        { status: 502 }
-      );
-    }
-
-    if (!piRes.ok) {
-      console.error("[MESH-BRIDGE] Pi Server rejected token with status:", piRes.status);
-      return NextResponse.json(
-        { success: false, error: "INVALID_PI_TOKEN" },
-        { status: 401 }
-      );
-    }
-
-    const piData = await piRes.json().catch(() => null);
-    const verifiedUid = typeof piData?.uid === "string" ? piData.uid.trim() : "";
-    const verifiedUsername =
-      typeof piData?.username === "string" ? piData.username.trim() : "";
-
-    if (!verifiedUid || !verifiedUsername) {
-      return NextResponse.json(
-        { success: false, error: "MALFORMED_PI_USER_PAYLOAD" },
-        { status: 502 }
-      );
-    }
+    const verifiedUid = auth.uid;
+    const verifiedUsername = auth.username;
 
     await ensureMongoConnected();
 
@@ -89,9 +87,15 @@ export async function POST(req: Request) {
       { upsert: true, new: true }
     );
 
-    if (node?.isFrozen) {
+    const nodeStatus = String(node?.status || "").toUpperCase();
+    if (
+      node?.isFrozen ||
+      nodeStatus === "FROZEN" ||
+      nodeStatus === "QUARANTINED" ||
+      nodeStatus === "SUSPENDED"
+    ) {
       return NextResponse.json(
-        { success: false, error: "NODE_SANCTIONED_FROZEN" },
+        { success: false, code: "NODE_SANCTIONED", error: "NODE_SANCTIONED_FROZEN" },
         { status: 403 }
       );
     }

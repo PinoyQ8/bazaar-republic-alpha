@@ -1,8 +1,7 @@
 // Location: app/api/auth/pi-verify/route.ts
 import { NextResponse } from 'next/server';
+import { validateToken } from '@/lib/auth/token-validation';
 import {
-  extractBearerAccessToken,
-  verifyPiBearerIdentity,
   syncAndEnforcePioneerStanding,
   setMeshSessionCookie,
 } from '@/lib/solohost-auth';
@@ -26,38 +25,50 @@ export async function POST(req: Request) {
 
   try {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-    const accessToken = extractBearerAccessToken(req, body);
 
-    if (!accessToken) {
-      return NextResponse.json(
-        { success: false, error: 'MISSING_PI_ACCESS_TOKEN' },
-        { status: 401 }
-      );
-    }
+    const auth = await validateToken({
+      authorizationHeader: req.headers.get('authorization'),
+      token: typeof body?.accessToken === 'string' ? body.accessToken : null,
+      kind: 'PI_OAUTH_BEARER',
+      checkNodeStanding: false,
+    });
 
-    const piVerification = await verifyPiBearerIdentity(accessToken);
-    if (!piVerification.ok) {
-      if (piVerification.status === 401) {
-        console.warn(
-          `[PI_API_VALIDATION_WARNING] Status: ${piVerification.status} - Payload: ${piVerification.details || ''}`
+    if (!auth.ok || !auth.uid || !auth.username) {
+      const code = auth.code ?? 'INVALID_TOKEN';
+
+      if (code === 'MISSING_TOKEN' || code === 'MALFORMED_TOKEN') {
+        return NextResponse.json(
+          { success: false, code, error: 'MISSING_PI_ACCESS_TOKEN' },
+          { status: 401 }
         );
-      } else {
-        console.error('[PI_PLATFORM_FETCH_ERROR]', piVerification.details || piVerification.error);
       }
+
+      if (code === 'UPSTREAM_UNAVAILABLE') {
+        console.error('[PI_PLATFORM_FETCH_ERROR] Pi identity verification service unavailable.');
+        return NextResponse.json(
+          { success: false, code, error: 'PI_PLATFORM_UNREACHABLE' },
+          { status: 503 }
+        );
+      }
+
+      if (auth.httpStatus === 502 || (auth.ok && (!auth.uid || !auth.username))) {
+        console.warn('[PI_API_VALIDATION_WARNING] Status: 502 - Incomplete Pi user payload.');
+        return NextResponse.json(
+          { success: false, code, error: 'INVALID_PI_USER_PAYLOAD' },
+          { status: 502 }
+        );
+      }
+
+      const status = auth.ok ? 401 : auth.httpStatus || 401;
+      console.warn(`[PI_API_VALIDATION_WARNING] Status: ${status} - Code: ${code}`);
       return NextResponse.json(
-        {
-          success: false,
-          error:
-            piVerification.error === 'PI_USER_UID_MISSING'
-              ? 'INVALID_PI_USER_PAYLOAD'
-              : piVerification.error,
-          ...(piVerification.details ? { details: piVerification.details } : {}),
-        },
-        { status: piVerification.status }
+        { success: false, code, error: 'PI_TOKEN_VERIFICATION_FAILED' },
+        { status }
       );
     }
 
-    const { uid: verifiedUid, username: verifiedUsername } = piVerification.identity;
+    const verifiedUid = auth.uid;
+    const verifiedUsername = auth.username;
 
     const rawWalletAddress =
       typeof body?.walletAddress === 'string'

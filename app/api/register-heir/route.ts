@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { StrKey } from '@stellar/stellar-sdk';
+import { validateToken } from '@/lib/auth/token-validation';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -10,15 +11,6 @@ interface HeirInput {
   percent?: number | string;
 }
 
-interface PiMeResponse {
-  uid?: string;
-  username?: string;
-}
-
-type PiTokenVerifyResult =
-  | { ok: true; uid: string; username: string }
-  | { ok: false; status: number; error: string };
-
 function parseAuditPayload(raw: unknown): { heirs?: unknown[]; sealedAt?: string } | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
@@ -26,52 +18,6 @@ function parseAuditPayload(raw: unknown): { heirs?: unknown[]; sealedAt?: string
   } catch {
     return null;
   }
-}
-
-async function verifyPiTokenIdentity(accessToken: string): Promise<PiTokenVerifyResult> {
-  let piRes: Response;
-  try {
-    piRes = await fetch('https://api.minepi.com/v2/me', {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[REGISTER_HEIR] Pi /v2/me fetch error:', message);
-    return {
-      ok: false,
-      status: 503,
-      error: 'FAULT: Pi Platform identity service unreachable.',
-    };
-  }
-
-  if (!piRes.ok) {
-    const details = await piRes.text().catch(() => '');
-    console.warn('[REGISTER_HEIR] Pi /v2/me rejected token:', piRes.status, details);
-    return {
-      ok: false,
-      status: 401,
-      error: 'FAULT: Invalid or expired Pi access token.',
-    };
-  }
-
-  const data = (await piRes.json().catch(() => null)) as PiMeResponse | null;
-  const uid = typeof data?.uid === 'string' ? data.uid.trim() : '';
-  const username = typeof data?.username === 'string' ? data.username.trim() : '';
-
-  if (!uid) {
-    return {
-      ok: false,
-      status: 502,
-      error: 'FAULT: Malformed user identity returned by Pi Platform.',
-    };
-  }
-
-  return { ok: true, uid, username };
 }
 
 export async function GET(request: NextRequest) {
@@ -131,24 +77,30 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = (request.headers.get('Authorization') || '').trim();
-    const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
-      ? authHeader.slice(7).trim()
-      : '';
+    const body = await request.json().catch(() => null);
+    const authHeader = request.headers.get('authorization');
+    const bodyToken =
+      typeof body?.accessToken === 'string' ? body.accessToken : null;
+    const hasToken =
+      Boolean(authHeader && authHeader.trim().length > 0) ||
+      Boolean(bodyToken && bodyToken.trim().length > 0);
 
-    const allowNonProdOffline =
+    const allowNonProdLocal =
       process.env.NODE_ENV !== 'production' &&
-      (request.headers.get('x-solohost-offline') === '1' ||
-        request.headers.get('x-pioneer-local') === '1');
+      !hasToken &&
+      request.headers.get('x-pioneer-local') === '1';
 
-    if (!bearerToken && !allowNonProdOffline) {
+    if (!hasToken && !allowNonProdLocal) {
       return NextResponse.json(
-        { success: false, message: 'FAULT: Unsigned Request. Access Denied.' },
+        {
+          success: false,
+          code: 'MISSING_TOKEN',
+          message: 'FAULT: Unsigned Request. Access Denied.',
+        },
         { status: 401 }
       );
     }
 
-    const body = await request.json().catch(() => null);
     const citizenUid =
       typeof body?.citizen_uid === 'string' ? body.citizen_uid.trim() : '';
     const heirs: HeirInput[] = Array.isArray(body?.heirs) ? body.heirs : [];
@@ -164,24 +116,36 @@ export async function POST(request: NextRequest) {
     }
 
     let verifiedPiUid: string | null = null;
-    if (bearerToken) {
-      const verified = await verifyPiTokenIdentity(bearerToken);
-      if (!verified.ok) {
+    if (hasToken) {
+      const auth = await validateToken({
+        authorizationHeader: authHeader,
+        token: bodyToken,
+        kind: 'PI_OAUTH_BEARER',
+        checkNodeStanding: true,
+      });
+
+      if (!auth.ok || !auth.uid) {
         return NextResponse.json(
-          { success: false, message: verified.error },
-          { status: verified.status }
+          {
+            success: false,
+            code: auth.code ?? 'INVALID_TOKEN',
+            message: auth.message,
+          },
+          { status: auth.ok ? 401 : auth.httpStatus }
         );
       }
-      verifiedPiUid = verified.uid;
 
-      if (verifiedPiUid !== citizenUid) {
+      verifiedPiUid = auth.uid;
+
+      if (auth.uid !== citizenUid) {
         console.warn('[REGISTER_HEIR] UID mismatch:', {
-          verifiedPiUid,
+          verifiedPiUid: auth.uid,
           requestedCitizenUid: citizenUid,
         });
         return NextResponse.json(
           {
             success: false,
+            code: 'TOKEN_UID_MISMATCH',
             message: 'FAULT: Token subject does not match citizen_uid.',
           },
           { status: 403 }

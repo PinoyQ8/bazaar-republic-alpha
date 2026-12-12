@@ -1,5 +1,6 @@
 // Location: app/api/testnet/genesis-reset/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
 import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import { isVerifiedFounderUid } from "@/lib/founder-auth";
@@ -10,28 +11,6 @@ const REQUIRED_CONFIRMATION_PHRASE = "RESET TESTNET";
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
 type ResetScope = "ACADEMY_ONLY" | "TESTER_PROFILE";
-
-async function verifyPiBearerIdentity(token: string): Promise<{
-  ok: boolean;
-  uid?: string;
-  status?: number;
-}> {
-  try {
-    const res = await fetch("https://api.minepi.com/v2/me", {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return { ok: false, status: 401 };
-    const data = (await res.json().catch(() => null)) as { uid?: string } | null;
-    const uid = typeof data?.uid === "string" ? data.uid.trim() : "";
-    if (!uid) return { ok: false, status: 502 };
-    return { ok: true, uid };
-  } catch {
-    return { ok: false, status: 503 };
-  }
-}
 
 function isAllowlistedGenesisTesterUid(uid: string): boolean {
   const normalized = uid.trim();
@@ -115,35 +94,50 @@ export async function POST(request: NextRequest) {
     }
 
     // LAYER 2: Authenticated Session & Strict Ownership Check
-    const authHeader = (request.headers.get("authorization") || "").trim();
-    const bearer = authHeader.toLowerCase().startsWith("bearer ")
-      ? authHeader.slice(7).trim()
-      : "";
+    const authHeader = request.headers.get("authorization");
+    const bodyToken =
+      typeof body?.accessToken === "string" ? body.accessToken : null;
+    const hasToken =
+      Boolean(authHeader && authHeader.trim().length > 0) ||
+      Boolean(bodyToken && bodyToken.trim().length > 0);
     const sessionCookieUid = (
       request.cookies.get("mesh_session")?.value || ""
     ).trim();
 
     let verifiedUid = "";
 
-    if (bearer) {
-      const verified = await verifyPiBearerIdentity(bearer);
-      if (!verified.ok || !verified.uid) {
+    if (hasToken) {
+      const auth = await validateToken({
+        authorizationHeader: authHeader,
+        token: bodyToken,
+        kind: "PI_OAUTH_BEARER",
+        checkNodeStanding: true,
+      });
+      if (!auth.ok || !auth.uid) {
+        const code = auth.code ?? "INVALID_TOKEN";
         return NextResponse.json(
           {
             success: false,
+            code,
             error:
-              verified.status === 503
+              code === "UPSTREAM_UNAVAILABLE"
                 ? "PI_IDENTITY_UNREACHABLE"
+                : code === "NODE_SANCTIONED"
+                ? "PANIC_LOCK_OR_SANCTION_ACTIVE"
+                : code === "MISSING_TOKEN" || code === "MALFORMED_TOKEN"
+                ? "MISSING_PI_ACCESS_TOKEN"
                 : "INVALID_PI_ACCESS_TOKEN",
             message:
-              verified.status === 503
+              code === "UPSTREAM_UNAVAILABLE"
                 ? "Pi identity verification service is temporarily unreachable."
-                : "Invalid or expired Pi Browser session token.",
+                : code === "NODE_SANCTIONED"
+                ? "Reset is blocked while an account safety freeze, quarantine, or suspension is active. Complete /recovery first."
+                : auth.message,
           },
-          { status: verified.status === 503 ? 503 : 401 }
+          { status: auth.ok ? 401 : auth.httpStatus }
         );
       }
-      verifiedUid = verified.uid;
+      verifiedUid = auth.uid;
     } else {
       const allowLocalDev =
         process.env.NODE_ENV !== "production" &&
@@ -156,6 +150,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
+            code: "MISSING_TOKEN",
             error: "MISSING_PI_ACCESS_TOKEN",
             message:
               "Sign in with Pi Browser to authorize a Testnet Genesis reset.",
