@@ -69,6 +69,7 @@ export function getMeshServerEnv(options?: {
   const piApiKey = isMainnet
     ? (
         process.env.PI_MAINNET_API_KEY ||
+        process.env.PI_NETWORK_API_KEY ||
         (process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
           ? process.env.PI_API_KEY
           : "") ||
