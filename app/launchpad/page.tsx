@@ -1,9 +1,10 @@
 // app/launchpad/page.tsx
+import { ChevronDown } from 'lucide-react';
 import FaucetClaim from '../components/FaucetClaim'; // 🛡️ MESH-PATCH: Adjusted for app-level nesting
 
 export default function LaunchpadSector() {
   return (
-    <main className="min-h-screen bg-black text-green-500 p-8 font-mono selection:bg-green-900">
+    <main className="min-h-screen bg-black text-green-500 p-4 sm:p-8 font-mono selection:bg-green-900">
       <header className="max-w-3xl mx-auto mb-10 border-b border-green-700 pb-4">
         <h1 className="text-3xl font-bold tracking-widest text-white">REPUBLIC LAUNCHPAD</h1>
         <p className="text-sm text-gray-400 mt-2">
@@ -22,15 +23,13 @@ export default function LaunchpadSector() {
 
         {/* 🛡️ MESH-LOCK: Pre-Flight Activation Manual */}
         <details className="group border border-gray-700 bg-gray-900 rounded-lg p-4 mb-8 transition-all duration-300">
-          <summary className="flex cursor-pointer items-center justify-between font-bold text-green-400 focus:outline-none">
-            <span className="flex items-center gap-2">
-              <span>🛠️</span> 
-              <span>PRE-FLIGHT CHECK: Activate mBZR in Wallet</span>
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 font-bold text-green-400 focus:outline-none">
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="shrink-0">🛠️</span> 
+              <span className="min-w-0 wrap-break-word">PRE-FLIGHT CHECK: Activate mBZR in Wallet</span>
             </span>
-            <span className="transition-transform duration-300 group-open:rotate-180">
-              <svg fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="20">
-                <path d="M6 9l6 6 6-6"></path>
-              </svg>
+            <span className="shrink-0 transition-transform duration-300 group-open:rotate-180">
+              <ChevronDown className="w-5 h-5 shrink-0" strokeWidth={2} />
             </span>
           </summary>
           

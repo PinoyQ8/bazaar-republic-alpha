@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useChat } from "@ai-sdk/react"; 
 import { Message } from "ai";
@@ -59,9 +60,7 @@ export default function EldersChatSector() {
             aria-label="Back to Academy"
             className="min-h-11 min-w-11 shrink-0 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-slate-700 transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
+            <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={2} />
           </Link>
           <div className="min-w-0">
             <h1 className="text-sm font-semibold text-slate-100 truncate">
@@ -69,7 +68,7 @@ export default function EldersChatSector() {
             </h1>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className={`w-2 h-2 rounded-full shrink-0 ${error ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-              <p className={`text-[11px] font-mono truncate ${error ? 'text-rose-400' : 'text-emerald-400'}`}>
+              <p className={`text-xs font-mono truncate ${error ? 'text-rose-400' : 'text-emerald-400'}`}>
                 {error ? 'Connection paused' : 'Encrypted channel ready'}
               </p>
             </div>
@@ -85,16 +84,16 @@ export default function EldersChatSector() {
             >
               {msg.role === 'system' ? (
                 <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 my-2">
-                  <p className="text-[11px] font-mono text-slate-400 text-center whitespace-pre-wrap">
+                  <p className="text-xs font-mono text-slate-400 text-center whitespace-pre-wrap">
                     {msg.content}
                   </p>
                 </div>
               ) : (
-                <div className={`max-w-[85%] flex flex-col ${msg.role === 'user' ? "items-end" : "items-start"}`}>
-                  <span className="text-[10px] font-mono text-slate-500 mb-1 px-1">
+                <div className={`max-w-[85%] min-w-0 flex flex-col ${msg.role === 'user' ? "items-end" : "items-start"}`}>
+                  <span className="text-xs font-mono text-slate-500 mb-1 px-1 tabular-nums">
                     {msg.role === 'user' ? (pioneer?.username || "Pioneer") : "Elder Guide"} · {formatTime(msg.createdAt)}
                   </span>
-                  <div className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm ${
+                  <div className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm wrap-break-word ${
                     msg.role === 'user'
                       ? "bg-emerald-600 text-slate-950 font-medium rounded-tr-none"
                       : "bg-slate-950 border border-slate-800 text-slate-200 rounded-tl-none"
@@ -108,7 +107,7 @@ export default function EldersChatSector() {
 
           {error && (
             <div className="bg-rose-950/60 border border-rose-800/70 rounded-xl px-3.5 py-2.5 w-full">
-              <span className="text-[11px] font-mono text-rose-300 font-semibold block mb-0.5">
+              <span className="text-xs font-mono text-rose-300 font-semibold block mb-0.5">
                 Message Blocked
               </span>
               <p className="text-xs text-rose-200 wrap-break-word">

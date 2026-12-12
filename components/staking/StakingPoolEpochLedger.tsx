@@ -212,11 +212,11 @@ export default function StakingPoolEpochLedger({
             <h2 className="text-sm font-semibold tracking-tight text-slate-100">
               Staking Pool & Epoch Ledger
             </h2>
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-950 px-2 py-0.5 font-mono text-[10px] text-emerald-300 border border-slate-800">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-950 px-2 py-0.5 font-mono text-xs text-emerald-300 border border-slate-800">
               {pool?.poolId ?? poolId}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 font-mono leading-relaxed">
+          <p className="text-xs text-slate-400 font-mono leading-relaxed tabular-nums">
             Peg: 1 Pi = {pool?.pegRatioMbzrPerPi ?? 1000} mBZR · Split:{" "}
             {((pool?.stakerNodeShareBps ?? 7000) / 100).toFixed(0)}% Stakers /{" "}
             {((pool?.polTreasuryShareBps ?? 3000) / 100).toFixed(0)}% POL
@@ -229,7 +229,7 @@ export default function StakingPoolEpochLedger({
             type="button"
             onClick={() => void fetchPoolState(false)}
             disabled={loading || busyAction !== null}
-            className="shrink-0 whitespace-nowrap min-h-[38px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
             {loading ? "Syncing..." : "Refresh"}
           </button>
@@ -237,7 +237,7 @@ export default function StakingPoolEpochLedger({
             type="button"
             onClick={() => void handleClaimRewards()}
             disabled={totalClaimableSubunits <= 0n || busyAction !== null}
-            className="shrink-0 whitespace-nowrap min-h-[38px] rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 tabular-nums hover:bg-emerald-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
           >
             {busyAction === "claim:all"
               ? "Claiming..."
@@ -257,54 +257,54 @@ export default function StakingPoolEpochLedger({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+          <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
             Total Staked
           </div>
-          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
+          <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.totalStakedPiFormatted ?? "0.0000000"} Pi
           </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
+          <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums truncate">
             Rem: {pool?.remainingGlobalCapPiFormatted ?? "1000.0000000"} Pi
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+          <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
             Active mBZR
           </div>
-          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
+          <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.activeMbzrIssuedFormatted ?? "0.0000000"}
           </div>
-          <div className="mt-0.5 font-mono text-[10px] text-emerald-300 tabular-nums truncate">
+          <div className="mt-0.5 font-mono text-xs text-emerald-300 tabular-nums truncate">
             Backing: {pool?.collateralRatioPct ?? "100.00"}%
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+          <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
             POL Treasury
           </div>
-          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-amber-300 tabular-nums truncate">
+          <div className="mt-1 font-mono text-sm font-semibold text-amber-300 tabular-nums truncate">
             {pool?.polReserveMbzrFormatted ?? "0.0000000"} mBZR
           </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
+          <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums truncate">
             {pool?.polReservePiFormatted ?? "0.0000000"} Pi eq.
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
+          <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
             Active Epoch
           </div>
-          <div className="mt-1 font-mono text-xs sm:text-sm font-semibold text-slate-100 tabular-nums truncate">
+          <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1}{" "}
-            <span className="text-[11px] font-normal text-emerald-300">
+            <span className="text-xs font-normal text-emerald-300">
               ({epoch?.status ?? "OPEN"})
             </span>
           </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums truncate">
+          <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums truncate">
             Stakers: {epoch?.activeStakerCount ?? stakes.length} · W:{" "}
             {epoch?.totalPoolEffectiveWeight ?? "0"}
           </div>
@@ -313,42 +313,42 @@ export default function StakingPoolEpochLedger({
 
       <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300 tabular-nums">
             Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Streams (70/30)
           </h3>
-          <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+          <span className="font-mono text-xs text-slate-300 tabular-nums shrink-0 whitespace-nowrap">
             Gross: {formatSubunitsToMbzr(epoch?.grossFeePoolMbzrSubunits)} mBZR
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono tabular-nums">
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-[10px] text-slate-400 truncate">Swap Fees (0.30%)</div>
-            <div className="mt-0.5 text-slate-100 truncate">
+            <div className="text-xs text-slate-400 truncate">Swap Fees (0.30%)</div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.swapFeesCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-[10px] text-slate-400 truncate">Marketplace Escrow</div>
-            <div className="mt-0.5 text-slate-100 truncate">
+            <div className="text-xs text-slate-400 truncate">Marketplace Escrow</div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.marketplaceFeesCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-[10px] text-slate-400 truncate">Melt Tariffs (0.50%)</div>
-            <div className="mt-0.5 text-slate-100 truncate">
+            <div className="text-xs text-slate-400 truncate">Melt Tariffs (0.50%)</div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.meltTariffsCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-[10px] text-slate-400 truncate">Slashed Penalties</div>
-            <div className="mt-0.5 text-slate-100 truncate">
+            <div className="text-xs text-slate-400 truncate">Slashed Penalties</div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.slashedPenaltiesMbzrSubunits)}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] font-mono tabular-nums border-t border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs font-mono tabular-nums border-t border-slate-800">
           <span className="text-emerald-300">
             70% Stakers: {formatSubunitsToMbzr(epoch?.stakerPool70MbzrSubunits)} mBZR
           </span>
@@ -360,11 +360,11 @@ export default function StakingPoolEpochLedger({
 
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300 tabular-nums">
             Stake Positions ({stakes.length})
           </h3>
           {pool?.totalUnbondingPiFormatted && (
-            <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+            <span className="font-mono text-xs text-slate-400 tabular-nums">
               Unbonding: {pool.totalUnbondingPiFormatted} Pi
             </span>
           )}
@@ -381,23 +381,23 @@ export default function StakingPoolEpochLedger({
               return (
                 <article
                   key={s.stakeId}
-                  className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2 font-mono text-[11px]"
+                  className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2 font-mono text-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-100 truncate" title={s.stakeId}>
+                      <div className="text-sm font-semibold text-slate-100 truncate" title={s.stakeId}>
                         {s.stakeId}
                       </div>
-                      <div className="text-[10px] text-slate-500 break-all">
+                      <div className="text-xs text-slate-500 break-all">
                         {s.pioneerUid}
                       </div>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                    <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs font-semibold text-slate-200">
                       {s.status}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[10px] tabular-nums">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs tabular-nums">
                     <div className="min-w-0">
                       <span className="text-slate-500 block">Principal</span>
                       <span className="text-slate-100 font-semibold block truncate">
@@ -420,20 +420,20 @@ export default function StakingPoolEpochLedger({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
                     <div className="min-w-0 tabular-nums">
-                      <div className="text-emerald-300 font-semibold">
+                      <div className="text-sm text-emerald-300 font-semibold">
                         +{formatSubunitsToMbzr(s.accruedMbzrSubunits)} mBZR
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         Claimed: {formatSubunitsToMbzr(s.claimedMbzrSubunits)}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         disabled={!hasAccrued || busyAction !== null}
                         onClick={() => void handleClaimRewards(s.stakeId)}
-                        className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                        className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                       >
                         Claim
                       </button>
@@ -442,7 +442,7 @@ export default function StakingPoolEpochLedger({
                           type="button"
                           disabled={busyAction !== null}
                           onClick={() => void handleUnbondAction(s, "REQUEST_UNBOND")}
-                          className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-slate-600 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                          className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                         >
                           Unbond
                         </button>
@@ -451,7 +451,7 @@ export default function StakingPoolEpochLedger({
                           type="button"
                           disabled={busyAction !== null}
                           onClick={() => void handleUnbondAction(s, "COMPLETE_UNBOND")}
-                          className="shrink-0 whitespace-nowrap min-h-[34px] rounded-lg border border-amber-700/70 bg-amber-950/50 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+                          className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-amber-700/70 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                         >
                           Complete Unbond
                         </button>

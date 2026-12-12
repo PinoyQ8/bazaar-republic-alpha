@@ -428,11 +428,11 @@ export function EscrowCard({
               escrow?.status === 'Disputed' ? 'bg-rose-400' : 'bg-emerald-400'
             }`}
           />
-          <span className="font-semibold text-slate-100 uppercase tracking-wider text-[11px] truncate">
+          <span className="font-semibold text-slate-100 uppercase tracking-wider text-xs truncate">
             BAZAAR-REPUBLIC // ESCROW VAULT
           </span>
         </div>
-        <span className="shrink-0 whitespace-nowrap text-[10px] text-slate-400">
+        <span className="shrink-0 whitespace-nowrap text-xs text-slate-400">
           {useQrHandoff ? 'QR Handoff' : 'Direct Pi Session'}
         </span>
       </div>
@@ -474,14 +474,14 @@ export function EscrowCard({
       </form>
 
       {error && (
-        <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/70 text-rose-200 text-[11px] break-all leading-snug">
+        <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/70 text-rose-200 text-xs break-all leading-snug">
           {error}
         </div>
       )}
 
       {actionFeedback && (
         <div
-          className={`p-2.5 rounded-xl border text-[11px] break-words flex items-start gap-2 ${
+          className={`p-2.5 rounded-xl border text-xs break-words flex items-start gap-2 ${
             actionFeedback.type === 'ok'
               ? 'bg-emerald-950/35 border-emerald-800/70 text-emerald-200'
               : 'bg-rose-950/40 border-rose-800/70 text-rose-200'
@@ -497,7 +497,7 @@ export function EscrowCard({
       )}
 
       {displayTxHash && (
-        <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 text-emerald-200 text-[11px] break-all">
+        <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 text-emerald-200 text-xs break-all">
           [BZR-NODE-TX]: {displayTxHash}
         </div>
       )}
@@ -505,9 +505,9 @@ export function EscrowCard({
       {escrow ? (
         <div className="space-y-2.5 bg-slate-950 rounded-xl p-3 border border-slate-800">
           <div className="flex justify-between items-center gap-2">
-            <span className="shrink-0 text-slate-400 text-[11px]">STATUS</span>
+            <span className="shrink-0 text-slate-400 text-xs">STATUS</span>
             <span
-              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-semibold ${getStatusBadge(
+              className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md text-xs font-semibold ${getStatusBadge(
                 escrow.status
               )}`}
             >
@@ -517,16 +517,16 @@ export function EscrowCard({
           </div>
 
           <div className="flex justify-between items-center gap-2">
-            <span className="shrink-0 text-slate-400 text-[11px]">
+            <span className="shrink-0 text-slate-400 text-xs">
               LOCKED AMOUNT
             </span>
             <span className="text-sm font-bold text-amber-300 tabular-nums truncate">
               {formatAmount(escrow.amount)}{' '}
-              <span className="text-[10px] text-slate-400 font-normal">PI</span>
+              <span className="text-xs text-slate-400 font-normal">PI</span>
             </span>
           </div>
 
-          <div className="flex justify-between items-center gap-2 text-[11px]">
+          <div className="flex justify-between items-center gap-2 text-xs">
             <span className="shrink-0 text-slate-400">CONSUMER</span>
             <span
               className="text-slate-200 min-w-0 truncate"
@@ -536,7 +536,7 @@ export function EscrowCard({
             </span>
           </div>
 
-          <div className="flex justify-between items-center gap-2 text-[11px]">
+          <div className="flex justify-between items-center gap-2 text-xs">
             <span className="shrink-0 text-slate-400">PROVIDER</span>
             <span
               className="text-slate-200 min-w-0 truncate"
@@ -546,10 +546,10 @@ export function EscrowCard({
             </span>
           </div>
 
-          <div className="flex justify-between items-center gap-2 text-[11px]">
+          <div className="flex justify-between items-center gap-2 text-xs">
             <span className="shrink-0 text-slate-400">TIMELOCK</span>
             <span
-              className={`min-w-0 truncate text-right ${
+              className={`min-w-0 truncate text-right tabular-nums ${
                 isExpired ? 'text-amber-300 font-semibold' : 'text-slate-300'
               }`}
             >
@@ -569,7 +569,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('RELEASE')}
                   disabled={loading || executing || isFrozenAccount}
-                  className="w-full min-h-11 px-3 py-2.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[11px] cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full min-h-11 px-3 py-2.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-xs cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
                 >
                   {executing && pendingAction === 'RELEASE' ? (
                     <span>RELEASING FUNDS...</span>
@@ -587,12 +587,12 @@ export function EscrowCard({
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleActionTrigger('DISPUTE')}
                   disabled={loading || executing || isFrozenAccount}
-                  className="w-full min-w-0 min-h-11 px-2 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-[10px] sm:text-[11px] cursor-pointer disabled:cursor-not-allowed truncate"
+                  className="w-full min-w-0 min-h-11 px-2.5 py-2 bg-rose-950/50 hover:bg-rose-900/50 text-rose-200 border border-rose-800/70 rounded-xl font-semibold transition-colors duration-150 disabled:opacity-50 text-xs cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
                 >
                   OPEN DISPUTE
                 </button>
@@ -601,7 +601,7 @@ export function EscrowCard({
                   type="button"
                   onClick={() => handleActionTrigger('REFUND')}
                   disabled={loading || executing || !isExpired || isFrozenAccount}
-                  className={`w-full min-w-0 min-h-11 px-2 py-2 border rounded-xl font-semibold transition-colors duration-150 text-[10px] sm:text-[11px] truncate ${
+                  className={`w-full min-w-0 min-h-11 px-2.5 py-2 border rounded-xl font-semibold transition-colors duration-150 text-xs shrink-0 whitespace-nowrap ${
                     isExpired && !isFrozenAccount
                       ? 'bg-cyan-950/50 hover:bg-cyan-900/50 text-cyan-200 border-cyan-800/70 cursor-pointer'
                       : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
@@ -614,7 +614,7 @@ export function EscrowCard({
               {/* Inline Confirmation Drawer for Direct Pi Browser / Mobile Actions */}
               {!useQrHandoff && pendingAction && (
                 <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-2.5 text-left">
-                  <div className="text-[11px] font-semibold text-slate-100">
+                  <div className="text-xs sm:text-sm font-semibold text-slate-100">
                     {pendingAction === 'DISPUTE'
                       ? 'Confirm Open Dispute (5-Elder Review)'
                       : pendingAction === 'REFUND'
@@ -632,14 +632,14 @@ export function EscrowCard({
                       className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-sans text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
                     />
                   ) : (
-                    <p className="text-[11px] font-sans text-slate-300 leading-relaxed">
+                    <p className="text-xs font-sans text-slate-300 leading-relaxed">
                       {pendingAction === 'REFUND'
                         ? 'This submits your verified Pi session to refund this expired escrow back to the buyer.'
                         : 'This confirms delivery and releases the locked Pi to the merchant.'}
                     </p>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={executing}
@@ -647,7 +647,7 @@ export function EscrowCard({
                         setPendingAction(null);
                         setDisputeReason('');
                       }}
-                      className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 text-slate-300 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-slate-600 text-slate-300 text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                     >
                       CANCEL
                     </button>
@@ -655,7 +655,7 @@ export function EscrowCard({
                       type="button"
                       disabled={executing}
                       onClick={() => void executeDirectEscrowAction(pendingAction)}
-                      className={`min-h-11 px-3 py-2 rounded-xl text-[11px] font-semibold cursor-pointer disabled:opacity-50 transition-colors ${
+                      className={`min-h-11 px-3 py-2 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 transition-colors ${
                         pendingAction === 'DISPUTE'
                           ? 'bg-rose-500 hover:bg-rose-400 text-slate-950'
                           : pendingAction === 'REFUND'
@@ -683,9 +683,9 @@ export function EscrowCard({
                     setPendingAction(null);
                     setForceQrOverride((prev) => !prev);
                   }}
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-[10px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <QrCode size={12} className="shrink-0" />
+                  <QrCode size={13} className="shrink-0" />
                   <span>
                     {forceQrOverride
                       ? 'Switch Back to Direct Pi Execution'
@@ -698,10 +698,10 @@ export function EscrowCard({
 
           {escrow.status === 'Disputed' && (
             <div className="p-2.5 rounded-xl bg-rose-950/30 border border-rose-800/60 text-center space-y-0.5">
-              <span className="text-[11px] text-rose-300 font-semibold uppercase tracking-wider block">
+              <span className="text-xs text-rose-300 font-semibold uppercase tracking-wider block">
                 Escrow In DAO Arbitration
               </span>
-              <span className="text-[10px] text-slate-400 font-sans block">
+              <span className="text-xs text-slate-400 font-sans block">
                 Settlement &amp; Refunds frozen pending 5-Elder VRF adjudication.
               </span>
             </div>
@@ -709,7 +709,7 @@ export function EscrowCard({
         </div>
       ) : (
         !loading && (
-          <div className="text-center py-4 text-slate-400 text-[11px] font-sans">
+          <div className="text-center py-4 text-slate-400 text-xs font-sans">
             {isOffChainOrMissingVault
               ? 'No live on-chain vault found (cached status).'
               : 'No active escrow record found. Enter an ID to synchronize.'}
@@ -718,7 +718,7 @@ export function EscrowCard({
       )}
 
       {(loading || executing) && (
-        <div className="text-center text-amber-300 text-[11px]">
+        <div className="text-center text-amber-300 text-xs">
           Processing MESH Cryptographic Pipeline...
         </div>
       )}

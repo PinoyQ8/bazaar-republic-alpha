@@ -812,16 +812,16 @@ export default function BazaarVirtualMarketplace() {
     <div className="flex flex-col min-h-screen bg-slate-950 border border-slate-900 rounded-2xl overflow-hidden shadow-2xl max-w-4xl mx-auto font-mono text-xs text-slate-100">
       {/* Marketplace Header */}
       <div className="p-4 bg-slate-900 border-b border-slate-800 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Store className="text-emerald-500" size={18} />
-            <h1 className="text-base font-bold uppercase tracking-tight text-slate-100">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Store className="text-emerald-500 shrink-0" size={18} />
+            <h1 className="text-base font-bold uppercase tracking-tight text-slate-100 truncate">
               E-Network Daily Marketplace
             </h1>
           </div>
-          <div className="flex items-center gap-1.5 mt-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <p className="text-[10px] text-emerald-500 tracking-wider uppercase font-bold">
+          <div className="flex items-center gap-1.5 mt-1 min-w-0">
+            <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+            <p className="text-xs text-emerald-500 tracking-wider uppercase font-bold truncate">
               Closed-Loop Sandbox Matrix Active (1:1,000 Peg)
             </p>
           </div>
@@ -830,7 +830,7 @@ export default function BazaarVirtualMarketplace() {
         <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
           {authenticatedUid ? (
             <span
-              className="px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-[10px] font-bold"
+              className="shrink-0 whitespace-nowrap max-w-full truncate px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-xs font-bold"
               title={authenticatedUid}
             >
               {pioneer?.username ? `@${pioneer.username}` : authenticatedUid.slice(0, 12)}
@@ -838,16 +838,17 @@ export default function BazaarVirtualMarketplace() {
           ) : (
             <Link
               href="/log-in"
-              className="px-2.5 py-1 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-700/70 text-amber-300 text-[10px] font-bold uppercase tracking-wider transition"
+              className="shrink-0 whitespace-nowrap min-h-10 inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-700/70 text-amber-300 text-xs font-bold uppercase tracking-wider transition"
             >
               {isHydrated ? "Sign In Required" : "Hydrating Session..."}
             </Link>
           )}
 
-          <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl">
+          <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl shrink-0">
             <button
+              type="button"
               onClick={() => setActiveTab("catalog")}
-              className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition ${
+              className={`min-h-10 shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg font-bold text-xs uppercase transition ${
                 activeTab === "catalog"
                   ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
                   : "text-slate-500 hover:text-slate-300"
@@ -856,15 +857,16 @@ export default function BazaarVirtualMarketplace() {
               Storefronts
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("cart")}
-              className={`px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase transition flex items-center gap-1.5 ${
+              className={`min-h-10 shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg font-bold text-xs uppercase tabular-nums transition flex items-center gap-1.5 ${
                 activeTab === "cart"
                   ? "bg-indigo-950 border border-indigo-800 text-indigo-300"
                   : "text-slate-500 hover:text-slate-300"
               }`}
             >
-              <ShoppingCart size={11} />
-              Cart ({cart.reduce((sum, i) => sum + i.quantity, 0)})
+              <ShoppingCart size={13} className="shrink-0" />
+              <span>Cart ({cart.reduce((sum, i) => sum + i.quantity, 0)})</span>
             </button>
           </div>
         </div>
@@ -879,14 +881,14 @@ export default function BazaarVirtualMarketplace() {
                 : "bg-amber-950/20 border-amber-800 text-amber-300"
             }`}
           >
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
                 {escrowResult.success ? (
                   <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
                 ) : (
                   <ShieldAlert size={14} className="text-amber-400 shrink-0" />
                 )}
-                <span className="font-bold text-[11px] uppercase tracking-wider">
+                <span className="font-bold text-xs sm:text-sm uppercase tracking-wider min-w-0 wrap-break-word">
                   {escrowResult.success
                     ? "Escrow Contract Verified & Locked!"
                     : escrowResult.rbacBlocked
@@ -900,37 +902,41 @@ export default function BazaarVirtualMarketplace() {
                   setEscrowResult(null);
                   setEscrowActionFeedback(null);
                 }}
-                className="text-[10px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded border border-slate-800"
+                className="shrink-0 whitespace-nowrap min-h-10 text-xs text-slate-400 hover:text-white px-3 py-1.5 rounded-lg border border-slate-800"
               >
                 Dismiss
               </button>
             </div>
 
-            <div className="space-y-1 text-[10px] font-mono leading-relaxed">
+            <div className="space-y-1.5 text-xs font-mono leading-relaxed">
               {escrowResult.success ? (
                 <>
-                  <p>
+                  <p className="tabular-nums wrap-break-word">
                     • <strong>Escrow Target:</strong> {escrowResult.storeName} (
                     {escrowResult.amount} {escrowResult.token || "PI"} Locked)
                   </p>
-                  <p>
+                  <p className="break-all">
                     • <strong>Escrow ID:</strong>{" "}
                     <span className="text-slate-100 font-bold select-all">
                       {escrowResult.escrowId}
                     </span>
                   </p>
-                  <p>
-                    • <strong>State:</strong>{" "}
-                    <span className="bg-slate-950 px-1.5 py-0.5 rounded text-indigo-300 font-bold">
+                  <p className="flex flex-wrap items-center gap-1.5">
+                    <span>
+                      • <strong>State:</strong>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap bg-slate-950 px-1.5 py-0.5 rounded text-indigo-300 font-bold">
                       {escrowResult.status}
-                    </span>{" "}
-                    • <strong>Rail:</strong>{" "}
-                    <span className="bg-slate-950 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
+                    </span>
+                    <span>
+                      • <strong>Rail:</strong>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap bg-slate-950 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
                       {escrowResult.settlementRail}
                     </span>
                   </p>
                   {escrowResult.consumerUid && (
-                    <p>
+                    <p className="break-all">
                       • <strong>Pioneer UID:</strong>{" "}
                       <span className="text-slate-200">{escrowResult.consumerUid}</span>
                       {escrowResult.checkoutMethod && (
@@ -942,7 +948,7 @@ export default function BazaarVirtualMarketplace() {
                     </p>
                   )}
                   {escrowResult.orderId && (
-                    <p>
+                    <p className="break-all">
                       • <strong>Order ID:</strong>{" "}
                       <span className="text-slate-200">{escrowResult.orderId}</span>
                     </p>
@@ -960,7 +966,7 @@ export default function BazaarVirtualMarketplace() {
                     </p>
                   )}
                   {escrowResult.timelockExpiresAt && (
-                    <p>
+                    <p className="tabular-nums">
                       • <strong>Timelock Window:</strong> {escrowResult.timelockExpiresAt}
                     </p>
                   )}
@@ -970,28 +976,28 @@ export default function BazaarVirtualMarketplace() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href="/mesh/escrow"
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition"
+                        className="shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-200 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition"
                       >
-                        <ExternalLink size={11} />
+                        <ExternalLink size={13} className="shrink-0" />
                         <span>Inspect in Escrow Ledger</span>
                       </Link>
                       <Link
                         href="/vault"
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-300 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition"
+                        className="shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition"
                       >
-                        <ShieldCheck size={11} />
+                        <ShieldCheck size={13} className="shrink-0" />
                         <span>Treasury Vault</span>
                       </Link>
                       <button
                         type="button"
                         disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
                         onClick={handleReleaseEscrow}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-600/60 text-emerald-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
+                        className="shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-600/60 text-emerald-200 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
                       >
                         {escrowActionBusy === "RELEASE" ? (
-                          <RefreshCw size={11} className="animate-spin" />
+                          <RefreshCw size={13} className="shrink-0 animate-spin" />
                         ) : (
-                          <Unlock size={11} />
+                          <Unlock size={13} className="shrink-0" />
                         )}
                         <span>
                           {escrowActionBusy === "RELEASE" ? "Releasing..." : "Release Escrow"}
@@ -1006,18 +1012,18 @@ export default function BazaarVirtualMarketplace() {
                         onChange={(e) => setDisputeReason(e.target.value)}
                         disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
                         placeholder="Test dispute reason..."
-                        className="flex-1 min-w-44 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-200 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                        className="flex-1 min-w-44 min-h-10 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500 disabled:opacity-40"
                       />
                       <button
                         type="button"
                         disabled={Boolean(escrowActionBusy) || isEscrowTerminal}
                         onClick={handleRaiseTestDispute}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-600/60 text-amber-200 font-bold text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
+                        className="shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-600/60 text-amber-200 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition disabled:opacity-40"
                       >
                         {escrowActionBusy === "DISPUTE" ? (
-                          <RefreshCw size={11} className="animate-spin" />
+                          <RefreshCw size={13} className="shrink-0 animate-spin" />
                         ) : (
-                          <Scale size={11} />
+                          <Scale size={13} className="shrink-0" />
                         )}
                         <span>
                           {escrowActionBusy === "DISPUTE"
@@ -1029,15 +1035,15 @@ export default function BazaarVirtualMarketplace() {
 
                     {escrowActionFeedback && (
                       <div
-                        className={`p-2 rounded-lg border text-[10px] space-y-0.5 ${
+                        className={`p-2.5 rounded-lg border text-xs space-y-0.5 ${
                           escrowActionFeedback.success
                             ? "bg-slate-950/80 border-emerald-700/70 text-emerald-300"
                             : "bg-rose-950/40 border-rose-800/70 text-rose-300"
                         }`}
                       >
-                        <p className="font-bold">{escrowActionFeedback.message}</p>
+                        <p className="font-bold wrap-break-word">{escrowActionFeedback.message}</p>
                         {escrowActionFeedback.disputeId && (
-                          <p className="text-amber-300 break-all">
+                          <p className="text-amber-300 break-all tabular-nums">
                             Dispute ID: {escrowActionFeedback.disputeId}
                             {escrowActionFeedback.bondAmount !== null &&
                             escrowActionFeedback.bondAmount !== undefined
@@ -1047,7 +1053,7 @@ export default function BazaarVirtualMarketplace() {
                         )}
                         {escrowActionFeedback.selectedElders &&
                           escrowActionFeedback.selectedElders.length > 0 && (
-                            <p className="text-slate-400 break-all">
+                            <p className="text-slate-400 break-all tabular-nums">
                               VRF Elders ({escrowActionFeedback.selectedElders.length}):{" "}
                               {escrowActionFeedback.selectedElders.join(", ")}
                             </p>
@@ -1058,7 +1064,7 @@ export default function BazaarVirtualMarketplace() {
                           </p>
                         )}
                         {escrowActionFeedback.warning && (
-                          <p className="text-amber-300">
+                          <p className="text-amber-300 wrap-break-word">
                             Note: {escrowActionFeedback.warning}
                           </p>
                         )}
@@ -1068,7 +1074,7 @@ export default function BazaarVirtualMarketplace() {
                 </>
               ) : (
                 <>
-                  <p className="text-amber-200">{escrowResult.error}</p>
+                  <p className="text-amber-200 wrap-break-word">{escrowResult.error}</p>
                   {escrowResult.paymentId && (
                     <p className="text-slate-400 break-all">
                       Pi Payment ID: {escrowResult.paymentId}
@@ -1077,14 +1083,14 @@ export default function BazaarVirtualMarketplace() {
                   )}
                   {escrowResult.rbacBlocked && escrowResult.remedialUrl && (
                     <div className="mt-2 pt-2 border-t border-amber-900/50 flex flex-col gap-2">
-                      <p className="text-[9px] text-zinc-400">
+                      <p className="text-xs text-zinc-400">
                         Clearance required: You must complete Module 01 in the MESH Academy before locking contracts.
                       </p>
                       <Link
                         href={escrowResult.remedialUrl}
-                        className="py-1.5 px-2.5 bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 rounded-lg text-[10px] font-bold text-amber-300 uppercase tracking-widest flex items-center justify-center gap-1.5"
+                        className="shrink-0 whitespace-nowrap min-h-10 py-2 px-3 bg-amber-900/50 hover:bg-amber-800/60 border border-amber-700/50 rounded-lg text-xs font-bold text-amber-300 uppercase tracking-widest flex items-center justify-center gap-1.5"
                       >
-                        <Terminal size={12} />
+                        <Terminal size={13} className="shrink-0" />
                         <span>Begin Academy Module 01</span>
                       </Link>
                     </div>
@@ -1099,48 +1105,49 @@ export default function BazaarVirtualMarketplace() {
       {activeTab === "catalog" ? (
         <div className="flex-1 grid grid-cols-1 md:grid-cols-4 min-h-112.5">
           <div className="p-3 bg-slate-950 border-b md:border-b-0 md:border-r border-slate-900 md:col-span-1 flex flex-row md:flex-col overflow-x-auto md:overflow-y-auto whitespace-nowrap md:whitespace-normal gap-2 md:space-y-1.5">
-            <h3 className="hidden md:block text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1 mb-2">
+            <h3 className="hidden md:block text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 mb-2">
               Categories
             </h3>
             {catalog.categories.map((cat: any) => (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => {
                   setSelectedCategory(cat.id);
                   setStrategyFilter("ALL");
                 }}
-                className={`shrink-0 px-3 py-2 rounded-lg font-bold transition flex items-center justify-between gap-2 text-[10px] md:text-xs md:w-full md:text-left ${
+                className={`shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-lg font-bold transition flex items-center justify-between gap-2 text-xs md:w-full md:text-left ${
                   selectedCategory === cat.id
                     ? "bg-slate-900 border border-slate-800 text-emerald-400"
                     : "text-slate-400 hover:bg-slate-900/40 hover:text-slate-200"
                 }`}
               >
-                <span>{cat.name.split(" ")[0]}</span>
-                <span className="text-[9px] bg-slate-950 border border-slate-800 text-slate-500 px-1.5 py-0.5 rounded-md">
+                <span className="truncate">{cat.name.split(" ")[0]}</span>
+                <span className="shrink-0 tabular-nums text-xs bg-slate-950 border border-slate-800 text-slate-500 px-1.5 py-0.5 rounded-md">
                   {cat.stalls.length}
                 </span>
               </button>
             ))}
           </div>
 
-          <div className="md:col-span-3 p-4 bg-slate-950/40 overflow-y-auto space-y-4">
+          <div className="md:col-span-3 p-4 bg-slate-950/40 overflow-y-auto space-y-4 min-w-0">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="relative sm:col-span-2">
-                <Search className="absolute left-2.5 top-2.5 text-slate-600" size={13} />
+              <div className="relative sm:col-span-2 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={14} />
                 <input
                   type="text"
                   placeholder="Search stalls or daily goods..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-[11px] text-white focus:outline-none focus:border-indigo-600"
+                  className="w-full min-w-0 min-h-10 bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-600"
                 />
               </div>
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="text-slate-500" size={12} />
+              <div className="flex items-center gap-1.5 min-w-0">
+                <SlidersHorizontal className="text-slate-500 shrink-0" size={14} />
                 <select
                   value={strategyFilter}
                   onChange={(e) => setStrategyFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-2 text-[11px] text-slate-300 focus:outline-none"
+                  className="w-full min-w-0 min-h-10 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-slate-300 focus:outline-none"
                 >
                   <option value="ALL">All Strategies</option>
                   <option value="PREMIUM">Premium Class</option>
@@ -1150,7 +1157,7 @@ export default function BazaarVirtualMarketplace() {
             </div>
 
             {filteredStalls.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-8 bg-slate-900/30 border border-slate-900 rounded-xl text-slate-500">
+              <div className="flex flex-col items-center justify-center p-8 bg-slate-900/30 border border-slate-900 rounded-xl text-slate-500 text-xs">
                 <Info size={16} className="mb-1 text-slate-600" />
                 <p>No competing stalls match your query filters.</p>
               </div>
@@ -1158,14 +1165,14 @@ export default function BazaarVirtualMarketplace() {
               filteredStalls.map((stall: any) => (
                 <div
                   key={stall.businessName}
-                  className="p-4 bg-slate-900/60 border border-slate-900 rounded-xl space-y-3"
+                  className="p-4 bg-slate-900/60 border border-slate-900 rounded-xl space-y-3 min-w-0"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 border-b border-slate-800 pb-2">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-2.5">
+                    <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-slate-100 text-sm">{stall.businessName}</span>
+                        <span className="font-bold text-slate-100 text-sm truncate">{stall.businessName}</span>
                         <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                          className={`shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded font-bold ${
                             stall.strategy === "PREMIUM"
                               ? "bg-purple-950/80 border border-purple-800 text-purple-300"
                               : "bg-blue-950/80 border border-blue-800 text-blue-300"
@@ -1173,22 +1180,22 @@ export default function BazaarVirtualMarketplace() {
                         >
                           {stall.strategy}
                         </span>
-                        <span className="text-[10px] bg-slate-950 border border-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
-                          <MapPin size={10} className="text-rose-500" />
-                          {stall.sectorLocation}
+                        <span className="shrink-0 whitespace-nowrap text-xs bg-slate-950 border border-slate-800 text-slate-400 px-2 py-0.5 rounded font-bold inline-flex items-center gap-1">
+                          <MapPin size={12} className="text-rose-500 shrink-0" />
+                          <span>{stall.sectorLocation}</span>
                         </span>
                       </div>
-                      <p className="text-slate-400 text-[10px] mt-1 hidden sm:block">{stall.description}</p>
+                      <p className="text-slate-400 text-xs mt-1 hidden sm:block leading-relaxed">{stall.description}</p>
                     </div>
 
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      <div className="flex items-center text-amber-400 gap-0.5 bg-slate-950 border border-slate-800 px-1.5 py-0.5 rounded-lg">
-                        <Star size={10} fill="currentColor" />
-                        <span className="font-bold text-[10px]">{stall.rating}</span>
+                    <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0 tabular-nums">
+                      <div className="shrink-0 whitespace-nowrap flex items-center text-amber-400 gap-1 bg-slate-950 border border-slate-800 px-2 py-1 rounded-lg">
+                        <Star size={12} fill="currentColor" className="shrink-0" />
+                        <span className="font-bold text-xs">{stall.rating}</span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[9px] text-slate-500 block">BASE FEE</span>
-                        <span className="font-bold text-slate-200 font-mono">{stall.baseFeePi} PI</span>
+                      <div className="text-right shrink-0 whitespace-nowrap">
+                        <span className="text-xs text-slate-500 block">BASE FEE</span>
+                        <span className="font-bold text-xs text-slate-200 font-mono">{stall.baseFeePi} PI</span>
                       </div>
                     </div>
                   </div>
@@ -1197,27 +1204,29 @@ export default function BazaarVirtualMarketplace() {
                     {stall.inventory.map((item: any) => (
                       <div
                         key={item.id}
-                        className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg flex justify-between gap-2 hover:border-slate-700 transition"
+                        className="p-3 bg-slate-950 border border-slate-800 rounded-lg flex items-center justify-between gap-2.5 hover:border-slate-700 transition min-w-0"
                       >
-                        <div className="space-y-1">
-                          <span className="font-bold text-slate-200 block text-[11px]">{item.name}</span>
-                          <span className="text-[10px] text-slate-400 block line-clamp-1">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <span className="font-bold text-slate-200 block text-sm truncate">{item.name}</span>
+                          <span className="text-xs text-slate-400 block line-clamp-1">
                             {item.description}
                           </span>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-emerald-400 font-bold">{item.pricePi} PI</span>
+                          <div className="flex items-center gap-1.5 flex-wrap tabular-nums">
+                            <span className="text-emerald-400 font-bold text-xs whitespace-nowrap">{item.pricePi} PI</span>
                             <span className="text-slate-600">|</span>
-                            <span className="text-slate-500 text-[10px]">
+                            <span className="text-slate-500 text-xs whitespace-nowrap">
                               {piToMbzr(item.pricePi.toString())}
                             </span>
                           </div>
                         </div>
 
                         <button
+                          type="button"
+                          aria-label={`Add ${item.name} to cart`}
                           onClick={() => addToCart(item, stall)}
-                          className="self-end p-1.5 bg-indigo-950 hover:bg-indigo-900 border border-indigo-800 text-indigo-300 rounded-lg transition"
+                          className="shrink-0 self-end min-h-10 min-w-10 inline-flex items-center justify-center bg-indigo-950 hover:bg-indigo-900 border border-indigo-800 text-indigo-300 rounded-lg transition cursor-pointer"
                         >
-                          <Plus size={13} />
+                          <Plus size={15} />
                         </button>
                       </div>
                     ))}
@@ -1228,31 +1237,32 @@ export default function BazaarVirtualMarketplace() {
           </div>
         </div>
       ) : (
-        <div className="p-4 bg-slate-950 grow space-y-4">
-          <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">
+        <div className="p-4 bg-slate-950 grow space-y-4 min-w-0">
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1">
             Handshake Escrow Cart
           </h3>
 
           {cart.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-12 bg-slate-900/30 border border-slate-900 rounded-2xl text-slate-500">
+            <div className="flex flex-col items-center justify-center p-12 bg-slate-900/30 border border-slate-900 rounded-2xl text-slate-500 text-center">
               <ShoppingBag size={24} className="mb-2 text-slate-700 animate-bounce" />
-              <p className="text-[11px] uppercase tracking-wider font-bold">Your Escrow Cart is Empty</p>
-              <p className="text-[10px] text-slate-600 mt-1">
+              <p className="text-sm uppercase tracking-wider font-bold">Your Escrow Cart is Empty</p>
+              <p className="text-xs text-slate-500 mt-1">
                 Go back to the storefronts and add daily market products.
               </p>
               <button
+                type="button"
                 onClick={() => setActiveTab("catalog")}
-                className="mt-4 px-4 py-2 bg-indigo-950 hover:bg-indigo-900 border border-indigo-800 text-indigo-300 font-bold rounded-xl transition"
+                className="mt-4 min-h-10 shrink-0 whitespace-nowrap px-4 py-2 bg-indigo-950 hover:bg-indigo-900 border border-indigo-800 text-indigo-300 font-bold text-xs rounded-xl transition cursor-pointer"
               >
                 Return to Directory
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2 space-y-2">
-                <div className="p-2.5 bg-slate-900/50 border border-slate-900 rounded-lg text-slate-400 flex items-center gap-2">
-                  <Info size={12} className="text-indigo-400" />
-                  <span>
+              <div className="md:col-span-2 space-y-2 min-w-0">
+                <div className="p-2.5 bg-slate-900/50 border border-slate-900 rounded-lg text-slate-400 text-xs flex items-center gap-2 min-w-0">
+                  <Info size={14} className="text-indigo-400 shrink-0" />
+                  <span className="min-w-0 break-all">
                     Provider: <strong>{cart[0].storeName}</strong> ({cart[0].providerUid})
                   </span>
                 </div>
@@ -1260,90 +1270,96 @@ export default function BazaarVirtualMarketplace() {
                 {cart.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 bg-slate-900 border border-slate-900 rounded-xl flex items-center justify-between gap-3"
+                    className="p-3 bg-slate-900 border border-slate-900 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
                   >
-                    <div className="space-y-0.5">
-                      <span className="font-bold text-slate-200 block">{item.name}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-emerald-400 font-bold font-mono">{item.pricePi} PI each</span>
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <span className="font-bold text-sm text-slate-200 block truncate">{item.name}</span>
+                      <div className="flex items-center gap-1.5 flex-wrap tabular-nums">
+                        <span className="text-emerald-400 font-bold font-mono text-xs whitespace-nowrap">{item.pricePi} PI each</span>
                         <span className="text-slate-600">|</span>
-                        <span className="text-slate-500 text-[10px]">
+                        <span className="text-slate-500 text-xs whitespace-nowrap">
                           {piToMbzr(item.pricePi.toString())}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 shrink-0">
                       <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-lg font-mono">
                         <button
+                          type="button"
+                          aria-label={`Decrease quantity of ${item.name}`}
                           onClick={() => updateQuantity(item.id, -1)}
-                          className="p-1 text-slate-400 hover:text-slate-200"
+                          className="min-h-10 min-w-10 inline-flex items-center justify-center text-slate-400 hover:text-slate-200 cursor-pointer"
                         >
-                          <Minus size={11} />
+                          <Minus size={13} />
                         </button>
-                        <span className="px-2 font-bold text-slate-100">{item.quantity}</span>
+                        <span className="px-2.5 font-bold text-sm text-slate-100 tabular-nums">{item.quantity}</span>
                         <button
+                          type="button"
+                          aria-label={`Increase quantity of ${item.name}`}
                           onClick={() => updateQuantity(item.id, 1)}
-                          className="p-1 text-slate-400 hover:text-slate-200"
+                          className="min-h-10 min-w-10 inline-flex items-center justify-center text-slate-400 hover:text-slate-200 cursor-pointer"
                         >
-                          <Plus size={11} />
+                          <Plus size={13} />
                         </button>
                       </div>
 
                       <button
+                        type="button"
+                        aria-label={`Remove ${item.name} from cart`}
                         onClick={() => updateQuantity(item.id, -item.quantity)}
-                        className="p-1.5 bg-slate-950 hover:bg-rose-950/20 border border-slate-800 hover:border-rose-900/50 text-slate-500 hover:text-rose-400 rounded-lg transition"
+                        className="min-h-10 min-w-10 inline-flex items-center justify-center bg-slate-950 hover:bg-rose-950/20 border border-slate-800 hover:border-rose-900/50 text-slate-500 hover:text-rose-400 rounded-lg transition cursor-pointer"
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="p-4 bg-slate-900 border border-slate-900 rounded-2xl flex flex-col justify-between gap-4">
-                <div className="space-y-3.5">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest border-b border-slate-800 pb-1.5">
+              <div className="p-4 bg-slate-900 border border-slate-900 rounded-2xl flex flex-col justify-between gap-4 min-w-0">
+                <div className="space-y-3.5 min-w-0">
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-800 pb-1.5">
                     Order Summary
                   </h4>
 
-                  <div className="space-y-1.5 font-mono text-[11px] leading-relaxed">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Total Items:</span>
-                      <span className="text-slate-300 font-bold">
+                  <div className="space-y-1.5 font-mono text-xs tabular-nums leading-relaxed">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Total Items:</span>
+                      <span className="text-slate-300 font-bold text-right truncate">
                         {cart.reduce((s, i) => s + i.quantity, 0)} units
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Escrow Total (PI):</span>
-                      <span className="text-emerald-400 font-bold">{totalPiFormatted} PI</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Escrow Total (PI):</span>
+                      <span className="text-emerald-400 font-bold text-right truncate">{totalPiFormatted} PI</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Convert Fuel (mBZR):</span>
-                      <span className="text-indigo-400 font-bold">{totalMbzrFormatted}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Convert Fuel (mBZR):</span>
+                      <span className="text-indigo-400 font-bold text-right truncate">{totalMbzrFormatted}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Settlement Rail:</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Settlement Rail:</span>
                       <span
-                        className={`font-bold ${
+                        className={`font-bold text-right truncate min-w-0 ${
                           railDecision.allowOusdSettlement ? "text-emerald-400" : "text-amber-300"
                         }`}
                       >
                         {effectiveRail}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">KYC Anchor:</span>
-                      <span className="text-slate-300 font-bold">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">KYC Anchor:</span>
+                      <span className="text-slate-300 font-bold text-right truncate min-w-0">
                         {railDecision.isKycAnchored
                           ? railDecision.normalizedCountryCode || "ANCHORED"
                           : "NATIVE_PI_FALLBACK"}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Pioneer UID:</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Pioneer UID:</span>
                       <span
-                        className={`font-bold truncate max-w-36 ${
+                        className={`font-bold truncate min-w-0 text-right ${
                           authenticatedUid ? "text-emerald-400" : "text-amber-400"
                         }`}
                         title={authenticatedUid || "Sign in required"}
@@ -1355,32 +1371,32 @@ export default function BazaarVirtualMarketplace() {
                           : "UNAUTHENTICATED"}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Precision Subunits:</span>
-                      <span className="text-slate-400 font-bold truncate max-w-30">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Precision Subunits:</span>
+                      <span className="text-slate-400 font-bold truncate min-w-0 text-right">
                         {totalSubunits.toString()}n
                       </span>
                     </div>
                   </div>
 
                   {!authenticatedUid && (
-                    <div className="p-2.5 bg-amber-950/30 border border-amber-800/60 text-[10px] leading-relaxed text-amber-200 rounded-lg space-y-1.5">
+                    <div className="p-2.5 bg-amber-950/30 border border-amber-800/60 text-xs leading-relaxed text-amber-200 rounded-lg space-y-1.5">
                       <p>
                         A real authenticated Pioneer session is required before locking escrow.
                       </p>
                       <Link
                         href="/log-in"
-                        className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 underline font-bold"
+                        className="min-h-10 inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 underline font-bold"
                       >
                         <span>Sign in with Pioneer Account</span>
-                        <ExternalLink size={10} />
+                        <ExternalLink size={12} className="shrink-0" />
                       </Link>
                     </div>
                   )}
 
-                  <div className="p-2.5 bg-purple-950/20 border border-purple-900/50 text-[10px] leading-relaxed text-purple-300 rounded-lg flex gap-1.5">
+                  <div className="p-2.5 bg-purple-950/20 border border-purple-900/50 text-xs leading-relaxed text-purple-300 rounded-lg flex gap-1.5">
                     <ShieldCheck size={14} className="text-purple-400 shrink-0 mt-0.5" />
-                    <span>
+                    <span className="min-w-0 wrap-break-word">
                       <strong>1:1,000 Peg Enforced:</strong>{" "}
                       {railDecision.allowOusdSettlement
                         ? "Dual OUSD + Pi rail eligible for verified anchor and non-restricted category/corridor."
@@ -1394,16 +1410,16 @@ export default function BazaarVirtualMarketplace() {
                     type="button"
                     onClick={handleOpenQrPayment}
                     disabled={!authenticatedUid || isSubmitting || Boolean(sdkStatus)}
-                    className="w-full py-3 bg-linear-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 font-bold rounded-xl text-white uppercase tracking-wider flex items-center justify-center gap-1.5 transition shadow-lg disabled:opacity-50"
+                    className="w-full min-h-11 px-3 py-3 bg-linear-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 font-bold text-xs sm:text-sm rounded-xl text-white uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition shadow-lg disabled:opacity-50 cursor-pointer"
                   >
                     {isSubmitting ? (
                       <>
-                        <RefreshCw size={12} className="animate-spin text-cyan-300" />
+                        <RefreshCw size={14} className="shrink-0 animate-spin text-cyan-300" />
                         <span>Verifying RBAC & Locking...</span>
                       </>
                     ) : (
                       <>
-                        <QrCode size={13} />
+                        <QrCode size={14} className="shrink-0" />
                         <span>Pay via SoloHost QR & Lock</span>
                       </>
                     )}
@@ -1413,23 +1429,23 @@ export default function BazaarVirtualMarketplace() {
                     type="button"
                     onClick={handleDirectPiSdkCheckout}
                     disabled={!authenticatedUid || isSubmitting || Boolean(sdkStatus)}
-                    className="w-full py-2.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 font-bold rounded-xl text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+                    className="w-full min-h-11 px-3 py-2.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 font-bold text-xs rounded-xl text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition disabled:opacity-50 cursor-pointer"
                   >
                     {sdkStatus ? (
                       <>
-                        <RefreshCw size={12} className="animate-spin text-amber-300" />
+                        <RefreshCw size={14} className="shrink-0 animate-spin text-amber-300" />
                         <span>{sdkStatus.replace(/_/g, " ")}...</span>
                       </>
                     ) : (
                       <>
-                        <Smartphone size={12} />
+                        <Smartphone size={14} className="shrink-0" />
                         <span>Direct Pi Browser SDK Checkout</span>
                       </>
                     )}
                   </button>
 
                   {sdkFeedback && (
-                    <div className="p-2 rounded-lg bg-slate-950 border border-amber-900/60 text-amber-300 text-[10px] leading-snug">
+                    <div className="p-2.5 rounded-lg bg-slate-950 border border-amber-900/60 text-amber-300 text-xs leading-snug wrap-break-word">
                       {sdkFeedback}
                     </div>
                   )}
@@ -1439,7 +1455,7 @@ export default function BazaarVirtualMarketplace() {
                     onClick={() => {
                       if (confirm("Are you sure you want to clear your cart?")) setCart([]);
                     }}
-                    className="w-full py-2 bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-400 rounded-xl transition text-center font-bold"
+                    className="w-full min-h-10 px-3 py-2 bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-400 text-xs rounded-xl transition text-center font-bold shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Clear Cart
                   </button>
@@ -1450,7 +1466,7 @@ export default function BazaarVirtualMarketplace() {
         </div>
       )}
 
-      <div className="p-3 bg-slate-950 border-t border-slate-900 text-center text-slate-600 text-[10px] font-mono">
+      <div className="p-3 bg-slate-950 border-t border-slate-900 text-center text-slate-600 text-xs font-mono">
         © BAZAAR REPUBLIC • IN CODE WE TRUST • STAGE-ONE SANDBOX TESTNET
       </div>
 
