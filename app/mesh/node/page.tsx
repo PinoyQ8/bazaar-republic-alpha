@@ -415,15 +415,15 @@ export default function MeshNodePage() {
       <header className="flex items-center justify-between gap-2 pt-0.5">
         <Link
           href="/mesh"
-          className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
+          className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
         >
           <ArrowLeft size={15} className="shrink-0" />
           <span>Hub</span>
         </Link>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="hidden min-[360px]:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-400 whitespace-nowrap">
-            <Clock size={11} className="text-cyan-400 shrink-0" />
+          <span className="hidden min-[360px]:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+            <Clock size={12} className="text-cyan-400 shrink-0" />
             <span>v{heartbeat.protocolVersion} · 60s</span>
           </span>
           <button
@@ -433,7 +433,7 @@ export default function MeshNodePage() {
               void fetchFleet();
             }}
             disabled={heartbeat.isPulsing}
-            className="shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-cyan-300 hover:text-cyan-200 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono disabled:opacity-50 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-cyan-300 hover:text-cyan-200 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono disabled:opacity-50 cursor-pointer"
             title="Send Protocol 30 Heartbeat Pulse Now"
           >
             <RefreshCw
@@ -456,10 +456,10 @@ export default function MeshNodePage() {
         >
           <PauseCircle size={16} className="text-rose-400 shrink-0 mt-0.5" />
           <div className="min-w-0 space-y-0.5">
-            <span className="font-semibold block">
+            <span className="font-semibold text-xs sm:text-sm block">
               Heartbeat Paused (HTTP 403 Sanctioned / Quarantined)
             </span>
-            <span className="block break-words text-[11px] text-rose-200/90">
+            <span className="block break-words text-xs text-rose-200/90">
               {heartbeat.error ||
                 'Automatic 60s heartbeat polling has backed off cleanly pending remediation.'}
             </span>
@@ -492,20 +492,20 @@ export default function MeshNodePage() {
                 <span className="truncate">{localNodeLabel}</span>
               </h1>
               <span
-                className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold inline-flex items-center gap-1 ${
+                className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-xs font-semibold inline-flex items-center gap-1 ${
                   localNodeTier === 'COMMAND_CENTER'
                     ? 'bg-amber-950/60 border-amber-700/80 text-amber-300'
                     : 'bg-cyan-950/60 border-cyan-800/80 text-cyan-300'
                 }`}
               >
                 {localNodeTier === 'COMMAND_CENTER' && (
-                  <Crown size={10} className="shrink-0" />
+                  <Crown size={12} className="shrink-0" />
                 )}
                 <span>{localNodeTier}</span>
               </span>
             </div>
 
-            <p className="text-[11px] text-cyan-300 font-mono break-all">
+            <p className="text-xs text-cyan-300 font-mono min-w-0 break-all">
               Host ID:{' '}
               <span className="text-slate-100">
                 {localSoloHostId || 'Resolving...'}
@@ -514,7 +514,7 @@ export default function MeshNodePage() {
 
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <span
-                className={`whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold ${
+                className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-xs font-semibold ${
                   localOperatorSource === 'CENTRAL_NODE_REGISTRY'
                     ? 'bg-emerald-950/60 border-emerald-700/80 text-emerald-300'
                     : 'bg-slate-950 border-slate-700 text-slate-300'
@@ -524,20 +524,20 @@ export default function MeshNodePage() {
               </span>
               <span
                 title={localPaymentReason || undefined}
-                className={`whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold inline-flex items-center gap-1 ${
+                className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border font-mono text-xs font-semibold inline-flex items-center gap-1 ${
                   localPaymentEligible
                     ? 'bg-emerald-950/60 border-emerald-700/80 text-emerald-300'
                     : 'bg-slate-950 border-slate-700 text-slate-400'
                 }`}
               >
-                <BadgeCheck size={10} className="shrink-0" />
+                <BadgeCheck size={12} className="shrink-0" />
                 <span>
                   {localPaymentEligible ? 'PAYMENT ELIGIBLE' : 'PAYOUT GATED'}
                 </span>
               </span>
             </div>
 
-            <p className="text-[11px] text-slate-400 font-mono break-all">
+            <p className="text-xs text-slate-400 font-mono min-w-0 break-all">
               Operator:{' '}
               <span className="text-slate-200">{localOperator}</span>
               {localUserId ? (
@@ -548,7 +548,7 @@ export default function MeshNodePage() {
               ) : null}
             </p>
 
-            <p className="text-[10px] text-slate-500 font-mono truncate">
+            <p className="text-xs text-slate-500 font-mono truncate tabular-nums">
               Last Pulse:{' '}
               {heartbeat.lastHeartbeat
                 ? `${new Date(heartbeat.lastHeartbeat).toLocaleTimeString()} (${formatHeartbeatRelative(heartbeat.lastHeartbeat)})`
@@ -563,7 +563,7 @@ export default function MeshNodePage() {
             onClick={handleToggleNode}
             disabled={isTogglingPower}
             aria-label={isOnline ? 'Turn Node Offline' : 'Turn Node Online'}
-            className={`shrink-0 min-h-11 min-w-[44px] p-2.5 rounded-xl border transition-colors duration-150 flex items-center justify-center cursor-pointer ${
+            className={`shrink-0 min-h-11 min-w-11 p-2.5 rounded-xl border transition-colors duration-150 flex items-center justify-center cursor-pointer ${
               isOnline
                 ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/60'
                 : 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
@@ -580,13 +580,13 @@ export default function MeshNodePage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2.5 p-3 bg-slate-950 rounded-xl border border-slate-800 font-mono text-xs tabular-nums">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3 bg-slate-950 rounded-xl border border-slate-800 font-mono text-xs tabular-nums">
           <div className="min-w-0">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               Node State
             </span>
             <span
-              className={`font-semibold text-xs flex items-center gap-1.5 mt-0.5 truncate ${
+              className={`font-semibold text-sm flex items-center gap-1.5 mt-0.5 truncate ${
                 heartbeat.sanctioned
                   ? 'text-rose-300'
                   : isOnline
@@ -615,25 +615,25 @@ export default function MeshNodePage() {
           </div>
 
           <div className="min-w-0">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               P2P Latency
             </span>
-            <span className="font-semibold text-cyan-300 text-xs flex items-center gap-1 mt-0.5 truncate">
-              <Wifi size={12} className="shrink-0" />
+            <span className="font-semibold text-cyan-300 text-sm flex items-center gap-1 mt-0.5 truncate">
+              <Wifi size={13} className="shrink-0" />
               <span>{isOnline ? `${p2pLatency}ms` : '--'}</span>
             </span>
           </div>
 
-          <div className="min-w-0 col-span-2 min-[380px]:col-span-1">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+          <div className="min-w-0 col-span-2 sm:col-span-1">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               92% Shield
             </span>
             <span
-              className={`font-semibold text-xs flex items-center gap-1 mt-0.5 truncate ${
+              className={`font-semibold text-sm flex items-center gap-1 mt-0.5 truncate ${
                 shieldHealthy ? 'text-emerald-300' : 'text-amber-300'
               }`}
             >
-              <ShieldCheck size={12} className="shrink-0" />
+              <ShieldCheck size={13} className="shrink-0" />
               <span>{effectiveShield.toFixed(1)}%</span>
             </span>
           </div>
@@ -651,7 +651,7 @@ export default function MeshNodePage() {
               <Server size={14} className="text-amber-400 shrink-0" />
               <span className="truncate">Central SoloHost Fleet</span>
             </h2>
-            <p className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+            <p className="text-xs font-mono text-slate-400 truncate mt-0.5 tabular-nums">
               bzr-db Registry · Online ≤180s
               {fleetUpdatedAt
                 ? ` · Synced ${new Date(fleetUpdatedAt).toLocaleTimeString()}`
@@ -663,10 +663,10 @@ export default function MeshNodePage() {
             type="button"
             onClick={() => void fetchFleet()}
             disabled={fleetLoading}
-            className="shrink-0 whitespace-nowrap min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-[11px] font-mono text-cyan-300 hover:border-slate-700 hover:text-cyan-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-xs font-mono text-cyan-300 hover:border-slate-700 hover:text-cyan-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw
-              size={12}
+              size={13}
               className={`shrink-0 ${
                 fleetLoading ? 'animate-spin motion-reduce:animate-none' : ''
               }`}
@@ -678,41 +678,41 @@ export default function MeshNodePage() {
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
           <div className="min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               Total Nodes
             </span>
-            <span className="text-sm font-semibold text-slate-100 block mt-0.5">
+            <span className="text-base font-semibold text-slate-100 block mt-0.5">
               {fleetSummary.totalNodes}
             </span>
           </div>
           <div className="min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               Online
             </span>
-            <span className="text-sm font-semibold text-emerald-300 block mt-0.5">
+            <span className="text-base font-semibold text-emerald-300 block mt-0.5">
               {fleetSummary.onlineNodes}
             </span>
           </div>
           <div className="min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               Cmd Centers
             </span>
-            <span className="text-sm font-semibold text-amber-300 block mt-0.5">
+            <span className="text-base font-semibold text-amber-300 block mt-0.5">
               {fleetSummary.commandCenters}
             </span>
           </div>
           <div className="min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 uppercase block truncate">
+            <span className="text-xs text-slate-400 uppercase block truncate">
               Payout Ready
             </span>
-            <span className="text-sm font-semibold text-cyan-300 block mt-0.5">
+            <span className="text-base font-semibold text-cyan-300 block mt-0.5">
               {fleetSummary.payoutEligibleNodes}
             </span>
           </div>
         </div>
 
         {fleetError && (
-          <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/70 text-rose-200 font-mono text-[11px] break-words">
+          <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/70 text-rose-200 font-mono text-xs break-words">
             {fleetError}
           </div>
         )}
@@ -745,8 +745,8 @@ export default function MeshNodePage() {
                   }`}
                 >
                   {/* Node Identity & Tier Header */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           aria-hidden="true"
@@ -754,17 +754,17 @@ export default function MeshNodePage() {
                             node.isOnline ? 'bg-emerald-400' : 'bg-slate-600'
                           }`}
                         />
-                        <span className="font-semibold text-slate-100 break-all">
+                        <span className="text-sm font-semibold text-slate-100 break-all">
                           {node.nodeId}
                         </span>
                         {isLocal && (
-                          <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-800/70 text-[9px] text-cyan-300 font-semibold">
+                          <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-800/70 text-xs text-cyan-300 font-semibold">
                             THIS HOST
                           </span>
                         )}
                       </div>
                       {node.nodeLabel && node.nodeLabel !== node.nodeId && (
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-xs text-slate-400 truncate">
                           {node.nodeLabel}
                         </p>
                       )}
@@ -772,17 +772,17 @@ export default function MeshNodePage() {
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <span
-                        className={`whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 ${
+                        className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1 ${
                           isCmdCenter
                             ? 'bg-amber-950/70 border-amber-700/80 text-amber-300'
                             : 'bg-cyan-950/60 border-cyan-800/70 text-cyan-300'
                         }`}
                       >
-                        {isCmdCenter && <Crown size={10} className="shrink-0" />}
+                        {isCmdCenter && <Crown size={12} className="shrink-0" />}
                         <span>{node.nodeTier}</span>
                       </span>
                       <span
-                        className={`text-[10px] font-semibold ${
+                        className={`text-xs font-semibold whitespace-nowrap ${
                           node.isOnline ? 'text-emerald-300' : 'text-slate-500'
                         }`}
                       >
@@ -794,7 +794,7 @@ export default function MeshNodePage() {
                   {/* Authoritative Badges: CENTRAL_NODE_REGISTRY + paymentEligible + binding */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                      className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-xs font-semibold ${
                         node.operatorSource === 'CENTRAL_NODE_REGISTRY'
                           ? 'bg-emerald-950/60 border-emerald-800/80 text-emerald-300'
                           : 'bg-slate-900 border-slate-700 text-slate-400'
@@ -805,13 +805,13 @@ export default function MeshNodePage() {
 
                     <span
                       title={node.paymentEligibilityReason || undefined}
-                      className={`whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 ${
+                      className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1 ${
                         node.paymentEligible
                           ? 'bg-emerald-950/60 border-emerald-700/80 text-emerald-300'
                           : 'bg-amber-950/40 border-amber-800/60 text-amber-300'
                       }`}
                     >
-                      <BadgeCheck size={10} className="shrink-0" />
+                      <BadgeCheck size={12} className="shrink-0" />
                       <span>
                         {node.paymentEligible
                           ? 'paymentEligible: true'
@@ -819,7 +819,7 @@ export default function MeshNodePage() {
                       </span>
                     </span>
 
-                    <span className="whitespace-nowrap px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900 text-[10px] text-slate-300">
+                    <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900 text-xs text-slate-300">
                       {node.bindingVerified
                         ? `VERIFIED · ${node.bindingStatus}`
                         : node.bindingStatus}
@@ -827,60 +827,60 @@ export default function MeshNodePage() {
                   </div>
 
                   {/* Operator & Canonical BZR-USR-... ID */}
-                  <div className="rounded-lg bg-slate-900/80 border border-slate-800/80 px-2.5 py-2 space-y-0.5 text-[11px]">
+                  <div className="rounded-lg bg-slate-900/80 border border-slate-800/80 px-2.5 py-2 space-y-0.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="text-slate-400">Operator</span>
-                      <span className="text-slate-100 font-semibold break-all text-right">
+                      <span className="text-slate-400 shrink-0">Operator</span>
+                      <span className="min-w-0 text-slate-100 font-semibold break-all text-right">
                         {node.operator}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="text-slate-400">Operator ID</span>
-                      <span className="text-cyan-300 break-all text-right">
+                      <span className="text-slate-400 shrink-0">Operator ID</span>
+                      <span className="min-w-0 text-cyan-300 break-all text-right">
                         {node.userId || 'UNBOUND'}
                       </span>
                     </div>
                   </div>
 
                   {/* 92% Uptime Shield, Trust & Last Heartbeat */}
-                  <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 tabular-nums">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums">
                     <div className="min-w-0 rounded-lg bg-slate-900/60 border border-slate-800/80 p-2">
-                      <span className="text-[9px] text-slate-400 uppercase block truncate">
+                      <span className="text-xs text-slate-400 uppercase block truncate">
                         92% Shield
                       </span>
                       <span
-                        className={`text-xs font-semibold flex items-center gap-1 mt-0.5 truncate ${
+                        className={`text-sm font-semibold flex items-center gap-1 mt-0.5 truncate ${
                           nodeShieldOk ? 'text-emerald-300' : 'text-amber-300'
                         }`}
                       >
-                        <ShieldCheck size={11} className="shrink-0" />
+                        <ShieldCheck size={13} className="shrink-0" />
                         <span>{node.uptimeShield.toFixed(1)}%</span>
                       </span>
-                      <span className="text-[9px] text-slate-500 block truncate">
+                      <span className="text-xs text-slate-500 block truncate">
                         {nodeShieldOk ? 'LOCKED ≥92%' : 'BELOW 92%'}
                       </span>
                     </div>
 
                     <div className="min-w-0 rounded-lg bg-slate-900/60 border border-slate-800/80 p-2">
-                      <span className="text-[9px] text-slate-400 uppercase block truncate">
+                      <span className="text-xs text-slate-400 uppercase block truncate">
                         Trust Score
                       </span>
-                      <span className="text-xs font-semibold text-cyan-300 block mt-0.5 truncate">
+                      <span className="text-sm font-semibold text-cyan-300 block mt-0.5 truncate">
                         {node.trustScore.toFixed(1)}
                       </span>
-                      <span className="text-[9px] text-slate-500 block truncate">
+                      <span className="text-xs text-slate-500 block truncate">
                         Proto v{node.protocol || '30'}
                       </span>
                     </div>
 
-                    <div className="min-w-0 col-span-2 min-[360px]:col-span-1 rounded-lg bg-slate-900/60 border border-slate-800/80 p-2">
-                      <span className="text-[9px] text-slate-400 uppercase block truncate">
+                    <div className="min-w-0 col-span-2 sm:col-span-1 rounded-lg bg-slate-900/60 border border-slate-800/80 p-2">
+                      <span className="text-xs text-slate-400 uppercase block truncate">
                         Heartbeat
                       </span>
-                      <span className="text-xs font-semibold text-slate-200 block mt-0.5 truncate">
+                      <span className="text-sm font-semibold text-slate-200 block mt-0.5 truncate">
                         {formatHeartbeatRelative(node.lastHeartbeat)}
                       </span>
-                      <span className="text-[9px] text-slate-500 block truncate">
+                      <span className="text-xs text-slate-500 block truncate">
                         {node.lastHeartbeat
                           ? new Date(node.lastHeartbeat).toLocaleTimeString()
                           : 'No pulse'}
@@ -901,36 +901,36 @@ export default function MeshNodePage() {
             <Coins size={15} className="text-amber-400 shrink-0" />
             <span className="truncate">PoCS Yield &amp; Staking</span>
           </span>
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-mono text-slate-400 tabular-nums">
+          <span className="shrink-0 whitespace-nowrap text-xs font-mono text-slate-400 tabular-nums">
             Trust: {heartbeat.trustScore}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block truncate">
+            <span className="text-xs font-mono text-slate-400 uppercase block truncate">
               Staked Collateral
             </span>
-            <span className="text-sm font-semibold font-mono tabular-nums text-cyan-300 flex items-center gap-1 truncate">
-              <Lock size={12} className="shrink-0" />
+            <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-cyan-300 flex items-center gap-1 truncate">
+              <Lock size={13} className="shrink-0" />
               <span className="truncate">
                 {stakedCollateral.toLocaleString()} mBZR
               </span>
             </span>
-            <span className="text-[10px] font-mono text-emerald-300 block truncate">
+            <span className="text-xs font-mono text-emerald-300 block truncate">
               Adjudicator Active
             </span>
           </div>
 
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-slate-400 uppercase block truncate">
+            <span className="text-xs font-mono text-slate-400 uppercase block truncate">
               Unclaimed Yield
             </span>
-            <span className="text-sm font-semibold font-mono tabular-nums text-amber-300 flex items-center gap-1 truncate">
-              <TrendingUp size={12} className="shrink-0" />
+            <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-amber-300 flex items-center gap-1 truncate">
+              <TrendingUp size={13} className="shrink-0" />
               <span className="truncate">{unclaimedYield.toFixed(2)} mBZR</span>
             </span>
-            <span className="text-[10px] font-mono text-slate-400 block truncate">
+            <span className="text-xs font-mono text-slate-400 block truncate">
               Relayer APY ~18.4%
             </span>
           </div>
@@ -940,7 +940,7 @@ export default function MeshNodePage() {
           type="button"
           onClick={handleClaimYield}
           disabled={isClaiming || unclaimedYield <= 0 || !isOnline}
-          className={`w-full min-h-[46px] py-3 px-4 rounded-xl font-semibold font-mono text-xs uppercase tracking-wider transition-colors duration-150 flex items-center justify-center gap-2 whitespace-nowrap ${
+          className={`w-full min-h-12 py-3 px-4 rounded-xl font-semibold font-mono text-xs sm:text-sm uppercase tracking-wider tabular-nums transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap ${
             isClaiming
               ? 'bg-amber-950/70 border border-amber-800/70 text-amber-300 cursor-wait'
               : unclaimedYield <= 0 || !isOnline
@@ -972,7 +972,7 @@ export default function MeshNodePage() {
             <Activity size={15} className="text-cyan-400 shrink-0" />
             <span className="truncate">Active Relayer Jobs</span>
           </span>
-          <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-md border border-cyan-800/70">
+          <span className="shrink-0 whitespace-nowrap text-xs font-mono text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-md border border-cyan-800/70 tabular-nums">
             {jobs.length} Active Queues
           </span>
         </div>
@@ -985,24 +985,24 @@ export default function MeshNodePage() {
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-slate-100 truncate">
+                  <span className="text-sm font-semibold text-slate-100 truncate">
                     {job.id}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-[10px] bg-slate-900 border border-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
+                  <span className="shrink-0 whitespace-nowrap text-xs bg-slate-900 border border-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
                     {job.type}
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-500 block mt-0.5">
+                <span className="text-xs text-slate-500 block mt-0.5">
                   {job.time}
                 </span>
               </div>
 
               <div className="text-right shrink-0 tabular-nums">
-                <span className="text-amber-300 font-semibold block">
+                <span className="text-sm text-amber-300 font-semibold block whitespace-nowrap">
                   +{job.reward} mBZR
                 </span>
                 <span
-                  className={`text-[10px] font-semibold ${
+                  className={`text-xs font-semibold whitespace-nowrap ${
                     job.status === 'PROCESSING'
                       ? 'text-cyan-300'
                       : 'text-emerald-300'
@@ -1017,7 +1017,7 @@ export default function MeshNodePage() {
       </section>
 
       {/* DePIN Node Terminal */}
-      <section className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 font-mono text-[11px] space-y-2">
+      <section className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 font-mono text-xs space-y-2">
         <div className="flex justify-between items-center gap-2 pb-2 border-b border-slate-800 text-slate-400">
           <span className="flex items-center gap-1.5 font-semibold text-slate-300 min-w-0 truncate">
             <Terminal size={13} className="text-emerald-400 shrink-0" />
@@ -1026,17 +1026,17 @@ export default function MeshNodePage() {
           <button
             type="button"
             onClick={() => setLogs(['[RESET] Terminal output cleared.'])}
-            className="shrink-0 whitespace-nowrap min-h-[30px] px-2.5 py-0.5 rounded-lg border border-slate-800 bg-slate-900 text-[10px] text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900 text-xs text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
             Clear
           </button>
         </div>
 
-        <div className="space-y-1 max-h-40 overflow-y-auto overscroll-contain pr-1">
+        <div className="space-y-1 max-h-48 overflow-y-auto overscroll-contain pr-1">
           {logs.map((line, idx) => (
             <div
               key={idx}
-              className="text-slate-300 leading-snug break-all text-[10px]"
+              className="text-slate-300 leading-relaxed break-all text-xs"
             >
               {line}
             </div>

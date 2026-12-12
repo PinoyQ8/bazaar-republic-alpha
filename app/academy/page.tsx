@@ -399,7 +399,7 @@ export default function AcademyPage() {
               <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="truncate">Pioneer Academy</span>
             </h1>
-            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+            <p className="text-xs text-slate-400 truncate mt-0.5">
               4 steps to unlock member, builder &amp; steward tools
             </p>
           </div>
@@ -426,7 +426,7 @@ export default function AcademyPage() {
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <span className="block text-xs font-mono uppercase tracking-wider text-slate-400">
               Your Current Level
             </span>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -436,12 +436,12 @@ export default function AcademyPage() {
                 {activeUid ? tierMeta.badgeLabel : 'Lvl 1 · Getting Started'}
               </span>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${statusBadgeClass}`}
+                className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-mono font-semibold ${statusBadgeClass}`}
               >
                 {sortingBadgeLabel}
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-slate-300 truncate">
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-300 truncate">
               Role: <span className="text-slate-100 font-medium">{roleLabel}</span>
               <span className="text-slate-600"> · </span>
               <span className="text-cyan-300">{chamberLabel}</span>
@@ -452,7 +452,7 @@ export default function AcademyPage() {
         {/* Key Pioneer Stats (tabular-nums) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
-            <span className="block text-[10px] font-mono text-slate-400 truncate">
+            <span className="block text-xs font-mono text-slate-400 truncate">
               STEPS DONE
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
@@ -460,7 +460,7 @@ export default function AcademyPage() {
             </span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
-            <span className="block text-[10px] font-mono text-slate-400 truncate">
+            <span className="block text-xs font-mono text-slate-400 truncate">
               TRUST SCORE
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
@@ -468,7 +468,7 @@ export default function AcademyPage() {
             </span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
-            <span className="block text-[10px] font-mono text-slate-400 truncate">
+            <span className="block text-xs font-mono text-slate-400 truncate">
               NODE UPTIME
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
@@ -476,7 +476,7 @@ export default function AcademyPage() {
             </span>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
-            <span className="block text-[10px] font-mono text-slate-400 truncate">
+            <span className="block text-xs font-mono text-slate-400 truncate">
               STAKED PI
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
@@ -486,12 +486,12 @@ export default function AcademyPage() {
         </div>
 
         {activeUid && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono text-slate-400 truncate">
+              <span className="text-xs font-mono text-slate-400 truncate">
                 mBZR BALANCE
               </span>
-              <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums shrink-0 whitespace-nowrap">
+              <span className="text-sm font-mono font-semibold text-cyan-300 tabular-nums shrink-0 whitespace-nowrap">
                 {Number(progressRemote?.mbzrBalance ?? 0).toLocaleString(undefined, {
                   maximumFractionDigits: 2,
                 })}{' '}
@@ -499,10 +499,10 @@ export default function AcademyPage() {
               </span>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono text-slate-400 truncate">
+              <span className="text-xs font-mono text-slate-400 truncate">
                 RETURNED TEST-PI
               </span>
-              <span className="text-xs font-mono font-semibold text-amber-300 tabular-nums shrink-0 whitespace-nowrap">
+              <span className="text-sm font-mono font-semibold text-amber-300 tabular-nums shrink-0 whitespace-nowrap">
                 {Number(progressRemote?.dormancyPiBalance ?? 0).toLocaleString(undefined, {
                   maximumFractionDigits: 4,
                 })}{' '}
@@ -514,18 +514,18 @@ export default function AcademyPage() {
 
         {/* Progress Bar */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-slate-200 truncate">
+          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="font-medium text-slate-200 truncate tabular-nums">
               {completedCount} of {TOTAL_ACADEMY_PHASES} Steps Cleared
             </span>
             {activeUid ? (
-              <span className="font-mono text-[11px] font-semibold text-emerald-300 tabular-nums shrink-0 whitespace-nowrap">
+              <span className="font-mono text-xs font-semibold text-emerald-300 tabular-nums shrink-0 whitespace-nowrap">
                 {progressPct}%
               </span>
             ) : (
               <Link
                 href="/scan"
-                className="shrink-0 whitespace-nowrap text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline"
+                className="shrink-0 whitespace-nowrap min-h-10 inline-flex items-center text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline"
               >
                 Sign In to Save
               </Link>
@@ -544,7 +544,7 @@ export default function AcademyPage() {
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed pt-0.5">
+          <p className="text-sm text-slate-400 leading-relaxed pt-0.5">
             {guidance.nextAction}
           </p>
         </div>
@@ -552,14 +552,14 @@ export default function AcademyPage() {
 
       {/* Feedback Banners */}
       {statusNotice && (
-        <div className="p-3 rounded-2xl border border-emerald-800/70 bg-emerald-950/40 text-xs text-emerald-200 flex items-start gap-2">
+        <div className="p-3 rounded-2xl border border-emerald-800/70 bg-emerald-950/40 text-sm text-emerald-200 flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <span className="min-w-0 wrap-break-word">{statusNotice}</span>
         </div>
       )}
 
       {error && (
-        <div className="p-3 rounded-2xl border border-rose-800/70 bg-rose-950/40 text-xs text-rose-200 flex items-start gap-2">
+        <div className="p-3 rounded-2xl border border-rose-800/70 bg-rose-950/40 text-sm text-rose-200 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <span className="min-w-0 wrap-break-word">{error}</span>
         </div>
@@ -571,7 +571,7 @@ export default function AcademyPage() {
           <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 truncate">
             4-Step Progress Path
           </h2>
-          <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-slate-400 tabular-nums">
+          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400 tabular-nums">
             Step {activePhase.phaseNumber} of {TOTAL_ACADEMY_PHASES}
           </span>
         </div>
@@ -604,7 +604,7 @@ export default function AcademyPage() {
                     : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
                 }`}
               >
-                <span className="inline-flex items-center gap-1 text-[11px] font-mono shrink-0 whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 text-xs font-mono tabular-nums shrink-0 whitespace-nowrap">
                   {isDone ? (
                     <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                   ) : stepStatus === 'LOCKED' ? (
@@ -614,7 +614,7 @@ export default function AcademyPage() {
                   )}
                   <span>S{phase.phaseNumber}</span>
                 </span>
-                <span className="text-[10px] truncate max-w-full">
+                <span className="text-xs truncate max-w-full">
                   {isDone ? 'Done' : isCurrent ? 'Next' : 'Locked'}
                 </span>
               </button>
@@ -626,46 +626,46 @@ export default function AcademyPage() {
         <article className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-mono font-semibold text-emerald-300 uppercase tracking-wider">
+              <div className="text-xs font-mono font-semibold text-emerald-300 uppercase tracking-wider tabular-nums">
                 {activePhase.shortStepLabel} of {TOTAL_ACADEMY_PHASES}
               </div>
               <h3 className="mt-0.5 text-base font-semibold text-slate-50 leading-snug">
                 {activePhase.title}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-sm text-slate-400">
                 {activePhase.subtitle}
               </p>
             </div>
             <span
-              className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-mono font-semibold ${activeStepBadgeClass}`}
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-mono font-semibold ${activeStepBadgeClass}`}
             >
               {getLaymanStepStatusLabel(activeStepStatus)}
             </span>
           </div>
 
           {/* What to do */}
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-sm text-slate-300 leading-relaxed">
             {activePhase.taskSummary}
           </p>
 
           {/* What this unlocks */}
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
                 Unlocks
               </span>
-              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-cyan-300">
+              <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-cyan-300 tabular-nums">
                 Lvl {activePhase.unlocksTierLevel} · {activePhase.unlocksTierLabel}
               </span>
             </div>
-            <p className="text-xs text-slate-300 leading-snug">
+            <p className="text-sm text-slate-300 leading-snug">
               {activePhase.unlocksBenefit}
             </p>
           </div>
 
           {/* Locked Requirement Notice */}
           {activeStepStatus === 'LOCKED' && (
-            <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 flex items-start gap-2 text-xs text-amber-200">
+            <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 flex items-start gap-2 text-sm text-amber-200">
               <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span className="min-w-0 leading-snug">
                 {activePhase.lockRequirement}
@@ -678,7 +678,7 @@ export default function AcademyPage() {
             {activeStepStatus === 'COMPLETED' ? (
               <Link
                 href={activePhase.primaryRoute}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Completed — Review Step</span>
@@ -690,7 +690,7 @@ export default function AcademyPage() {
                   setHasUserPickedStep(false);
                   setSelectedPhaseNum(currentPhaseNumber);
                 }}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 <span>Go to Current Step (Step {currentPhaseNumber})</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -698,7 +698,7 @@ export default function AcademyPage() {
             ) : !activeUid ? (
               <Link
                 href="/scan"
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <span>Sign In to Start Step</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -708,7 +708,7 @@ export default function AcademyPage() {
                 type="button"
                 onClick={handleStep1QuickUpgrade}
                 disabled={isUpgrading}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
               >
                 {isUpgrading ? (
                   <>
@@ -725,7 +725,7 @@ export default function AcademyPage() {
             ) : (
               <Link
                 href={activePhase.primaryRoute}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
                 <span>Start Step</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
@@ -733,7 +733,7 @@ export default function AcademyPage() {
             )}
 
             {/* Compact Practice Tool Link (only where helpful) */}
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               {activePhase.phaseNumber === 1 && activeStepStatus === 'CURRENT' && activeUid ? (
                 <Link
                   href={activePhase.primaryRoute}
@@ -762,7 +762,7 @@ export default function AcademyPage() {
             All 4 Academy Steps
           </h2>
           {allCompleted && (
-            <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-300">
+            <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-300">
               All Steps Cleared
             </span>
           )}
@@ -797,7 +797,7 @@ export default function AcademyPage() {
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 text-xs font-mono font-semibold ${
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 text-xs font-mono font-semibold tabular-nums ${
                       isDone
                         ? 'border-emerald-800/70 bg-emerald-950/60 text-emerald-300'
                         : isCurrent
@@ -814,17 +814,17 @@ export default function AcademyPage() {
                     )}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-semibold text-slate-100 truncate">
+                    <div className="text-sm font-semibold text-slate-100 truncate">
                       {phase.shortStepLabel}: {phase.title}
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-xs text-slate-400 truncate">
                       Unlocks {phase.unlocksTierLabel}
                     </div>
                   </div>
                 </div>
 
                 <span
-                  className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] font-mono font-semibold ${badgeClass}`}
+                  className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-mono font-semibold ${badgeClass}`}
                 >
                   {getLaymanStepStatusLabel(stepStatus)}
                 </span>
@@ -841,18 +841,18 @@ export default function AcademyPage() {
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-cyan-300">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300">
               <Compass className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
               <span>{NEW_AND_NON_PIONEER_MODULE.badge}</span>
             </span>
             <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
               {NEW_AND_NON_PIONEER_MODULE.title}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-0.5 text-sm text-slate-400 leading-relaxed">
               {NEW_AND_NON_PIONEER_MODULE.intro}
             </p>
           </div>
-          <span className="shrink-0 whitespace-nowrap rounded-md border border-cyan-800/70 bg-cyan-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-cyan-300">
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-cyan-800/70 bg-cyan-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-cyan-300">
             Start Here
           </span>
         </div>
@@ -864,13 +864,13 @@ export default function AcademyPage() {
               key={item.id}
               className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-1 min-w-0"
             >
-              <span className="inline-block text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+              <span className="inline-block text-xs font-mono font-semibold uppercase tracking-wider text-emerald-300">
                 {item.tag}
               </span>
-              <h3 className="text-xs font-semibold text-slate-100 leading-snug">
+              <h3 className="text-sm font-semibold text-slate-100 leading-snug">
                 {item.title}
               </h3>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-400 leading-relaxed">
                 {item.summary}
               </p>
             </div>
@@ -881,17 +881,17 @@ export default function AcademyPage() {
         <div className="rounded-xl border border-emerald-800/60 bg-emerald-950/25 p-3.5 space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-xs sm:text-sm font-semibold text-emerald-200 flex items-center gap-1.5">
+              <h3 className="text-sm font-semibold text-emerald-200 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>{NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.title}</span>
               </h3>
-              <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+              <p className="mt-1 text-sm text-slate-300 leading-relaxed">
                 {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.summary}
               </p>
             </div>
           </div>
 
-          <ul className="space-y-1.5 text-[11px] text-slate-200 leading-relaxed">
+          <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
             {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.highlights.map(
               (highlight) => (
                 <li key={highlight} className="flex items-start gap-2">
@@ -902,7 +902,7 @@ export default function AcademyPage() {
             )}
           </ul>
 
-          <div className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-rose-200">
+          <div className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 flex items-start gap-2 text-xs text-rose-200">
             <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span className="min-w-0 leading-snug font-medium">
               {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.antiScamNote}
@@ -916,7 +916,7 @@ export default function AcademyPage() {
               const target = document.getElementById('pi-network-curriculum');
               target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="w-full min-h-11 px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
+            className="w-full min-h-11 px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 text-center transition-colors duration-150 cursor-pointer"
           >
             <span>Read Full KYC &amp; Mainnet Migration Lesson</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -932,18 +932,18 @@ export default function AcademyPage() {
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-300">
               <BookOpen className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
               <span>Pi Network Curriculum</span>
             </span>
             <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
               Core Ecosystem Pillars &amp; Mainnet Readiness
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-0.5 text-sm text-slate-400 leading-relaxed">
               Explore Mining, Security Circles, KYC &amp; Mainnet Migration, Pi Node, Fireside, and DataLab.
             </p>
           </div>
-          <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 text-[10px] font-mono font-semibold text-slate-300 tabular-nums">
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 text-xs font-mono font-semibold text-slate-300 tabular-nums">
             {PI_NETWORK_CURRICULUM.length} Lessons
           </span>
         </div>
@@ -991,40 +991,40 @@ export default function AcademyPage() {
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-300">
+              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-emerald-300">
                 {activeCurriculumLesson.badge}
               </span>
               <h3 className="mt-0.5 text-base font-semibold text-slate-50 leading-snug">
                 {activeCurriculumLesson.title}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-sm text-slate-400">
                 {activeCurriculumLesson.subtitle}
               </p>
             </div>
             {activeCurriculumLesson.featured && (
-              <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-mono font-semibold text-emerald-300">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-300">
                 Priority Track
               </span>
             )}
           </div>
 
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-sm text-slate-300 leading-relaxed">
             {activeCurriculumLesson.summary}
           </p>
 
           {/* Off-Chain Mobile Mining Balance vs. Migrated Mainnet Wallet Balance */}
           {activeCurriculumLesson.balanceComparison && (
             <div className="space-y-2">
-              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 <span>Off-Chain Mining vs. Migrated Mainnet Wallet</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-amber-800/50 bg-amber-950/20 p-3 space-y-1.5">
-                  <div className="text-xs font-semibold text-amber-200">
+                  <div className="text-sm font-semibold text-amber-200">
                     {activeCurriculumLesson.balanceComparison.offChainTitle}
                   </div>
-                  <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
                     {activeCurriculumLesson.balanceComparison.offChainPoints.map(
                       (point) => (
                         <li key={point}>{point}</li>
@@ -1033,10 +1033,10 @@ export default function AcademyPage() {
                   </ul>
                 </div>
                 <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3 space-y-1.5">
-                  <div className="text-xs font-semibold text-emerald-200">
+                  <div className="text-sm font-semibold text-emerald-200">
                     {activeCurriculumLesson.balanceComparison.mainnetTitle}
                   </div>
-                  <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
                     {activeCurriculumLesson.balanceComparison.mainnetPoints.map(
                       (point) => (
                         <li key={point}>{point}</li>
@@ -1051,7 +1051,7 @@ export default function AcademyPage() {
           {/* Standard KYC vs. Fast Track KYC */}
           {activeCurriculumLesson.kycPathways && (
             <div className="space-y-2">
-              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>Standard KYC vs. Fast Track KYC</span>
               </h4>
@@ -1061,18 +1061,18 @@ export default function AcademyPage() {
                     key={pathway.name}
                     className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1.5 min-w-0"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-100">
                         {pathway.name}
                       </span>
-                      <span className="shrink-0 whitespace-nowrap rounded border border-cyan-800/70 bg-cyan-950/50 px-1.5 py-0.5 text-[10px] font-mono text-cyan-300">
+                      <span className="shrink-0 whitespace-nowrap rounded border border-cyan-800/70 bg-cyan-950/50 px-1.5 py-0.5 text-xs font-mono text-cyan-300">
                         {pathway.appLocation}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <p className="text-xs text-slate-300 leading-relaxed">
                       {pathway.summary}
                     </p>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                    <p className="text-xs text-slate-400 leading-relaxed">
                       <span className="font-semibold text-slate-200">Best for:</span>{' '}
                       {pathway.bestFor}
                     </p>
@@ -1085,7 +1085,7 @@ export default function AcademyPage() {
           {/* KYC Statuses */}
           {activeCurriculumLesson.kycStatuses && (
             <div className="space-y-2">
-              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>Understanding Your KYC Status</span>
               </h4>
@@ -1105,15 +1105,15 @@ export default function AcademyPage() {
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-mono font-semibold ${statusToneClass}`}
+                          className={`shrink-0 whitespace-nowrap inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-mono font-semibold ${statusToneClass}`}
                         >
                           {item.status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                      <p className="text-xs text-slate-300 leading-relaxed">
                         {item.meaning}
                       </p>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-400 leading-relaxed">
                         <span className="font-semibold text-slate-200">Next step:</span>{' '}
                         {item.nextStep}
                       </p>
@@ -1127,7 +1127,7 @@ export default function AcademyPage() {
           {/* Mainnet Checklist Essentials */}
           {activeCurriculumLesson.mainnetChecklist && (
             <div className="space-y-2">
-              <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>Mainnet Checklist Essentials</span>
               </h4>
@@ -1135,9 +1135,9 @@ export default function AcademyPage() {
                 {activeCurriculumLesson.mainnetChecklist.map((step, index) => (
                   <li
                     key={step}
-                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed"
+                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 flex items-start gap-2.5 text-xs text-slate-200 leading-relaxed"
                   >
-                    <span className="w-5 h-5 rounded-md border border-emerald-800/70 bg-emerald-950/60 text-emerald-300 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-md border border-emerald-800/70 bg-emerald-950/60 text-emerald-300 font-mono text-xs font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       {index + 1}
                     </span>
                     <span className="min-w-0 wrap-break-word">{step}</span>
@@ -1154,10 +1154,10 @@ export default function AcademyPage() {
                 key={section.heading}
                 className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1.5"
               >
-                <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-cyan-300">
+                <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300">
                   {section.heading}
                 </h4>
-                <ul className="space-y-1 text-[11px] text-slate-300 leading-relaxed list-disc pl-4">
+                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
                   {section.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -1167,10 +1167,10 @@ export default function AcademyPage() {
 
           {/* Key Takeaways */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
-            <h4 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
+            <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
               Key Takeaways
             </h4>
-            <ul className="space-y-1 text-[11px] text-slate-200 leading-relaxed">
+            <ul className="space-y-1 text-xs text-slate-200 leading-relaxed">
               {activeCurriculumLesson.keyTakeaways.map((takeaway) => (
                 <li key={takeaway} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
@@ -1186,11 +1186,11 @@ export default function AcademyPage() {
               role="alert"
               className="rounded-xl border border-rose-700/80 bg-rose-950/45 p-3.5 space-y-2"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-rose-200">
+              <div className="flex items-center gap-2 text-sm font-semibold text-rose-200">
                 <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>{activeCurriculumLesson.antiScamWarning.title}</span>
               </div>
-              <ul className="space-y-1.5 text-[11px] text-rose-100 leading-relaxed list-disc pl-4">
+              <ul className="space-y-1.5 text-xs text-rose-100 leading-relaxed list-disc pl-4">
                 {activeCurriculumLesson.antiScamWarning.points.map((point) => (
                   <li key={point}>{point}</li>
                 ))}
@@ -1213,15 +1213,15 @@ export default function AcademyPage() {
       {/* 5. Community Support Note */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold flex items-center gap-1.5 text-emerald-300 min-w-0 truncate">
+          <span className="text-sm font-semibold flex items-center gap-1.5 text-emerald-300 min-w-0 truncate">
             <HeartHandshake className="w-4 h-4 shrink-0 text-emerald-400" />
             <span className="truncate">Community Support &amp; Open Guides</span>
           </span>
-          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-400">
+          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400">
             Open Access
           </span>
         </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
+        <p className="text-sm text-slate-400 leading-relaxed">
           All learning guides stay free for every Pioneer. Completing steps saves your progress and upgrades your level automatically.
         </p>
       </section>

@@ -266,22 +266,22 @@ export default function PosInventoryPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold text-slate-50">
             Store Inventory &amp; Low-Stock Tracking
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-400">
             Manage SKUs, pricing, guest menu visibility, and audited stock movements.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => void fetchInventory()}
-            className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${loading ? "animate-spin" : ""}`} />
             <span>Refresh</span>
           </button>
 
@@ -289,9 +289,9 @@ export default function PosInventoryPage() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="shrink-0 whitespace-nowrap min-h-10 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               <span>Add Product</span>
             </button>
           )}
@@ -301,7 +301,7 @@ export default function PosInventoryPage() {
       {notice && (
         <div
           role="status"
-          className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+          className={`rounded-xl border px-3.5 py-2.5 text-xs wrap-break-word ${
             notice.tone === "ok"
               ? "border-emerald-800/70 bg-emerald-950/40 text-emerald-200"
               : "border-rose-800/70 bg-rose-950/40 text-rose-200"
@@ -314,19 +314,19 @@ export default function PosInventoryPage() {
       {/* Low Stock Alert Strip */}
       {lowStockItems.length > 0 && (
         <section className="rounded-2xl border border-amber-700/70 bg-amber-950/25 p-4 space-y-2.5">
-          <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-amber-300">
-            <AlertTriangle className="h-4 w-4" />
+          <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-amber-300 tabular-nums">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>Low Stock Alerts ({lowStockItems.length})</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {lowStockItems.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border border-amber-800/70 bg-slate-950/80 px-3 py-2 flex items-center gap-3 text-xs"
+                className="rounded-xl border border-amber-800/70 bg-slate-950/80 px-3 py-2 flex items-center justify-between gap-3 text-xs min-w-0 max-w-full"
               >
-                <div>
-                  <span className="font-semibold text-slate-100">{item.name}</span>{" "}
-                  <span className="font-mono text-[10px] text-amber-300 tabular-nums">
+                <div className="min-w-0">
+                  <span className="font-semibold text-slate-100 wrap-break-word">{item.name}</span>{" "}
+                  <span className="font-mono text-xs text-amber-300 tabular-nums whitespace-nowrap">
                     ({item.availableQty}/{item.lowStockThreshold} min)
                   </span>
                 </div>
@@ -338,7 +338,7 @@ export default function PosInventoryPage() {
                       setAdjustDelta("10");
                       setAdjustReason("RESTOCK");
                     }}
-                    className="rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-[10px] font-semibold px-2 py-1 cursor-pointer"
+                    className="shrink-0 whitespace-nowrap min-h-10 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold px-3 py-1.5 cursor-pointer"
                   >
                     Restock
                   </button>
@@ -353,14 +353,14 @@ export default function PosInventoryPage() {
       <div className="rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/70 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <thead className="border-b border-slate-800 bg-slate-950/70 font-mono text-xs uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-4 py-3">SKU / Product</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3 text-right">Price</th>
-                <th className="px-4 py-3 text-right">On Hand / Rsv</th>
-                <th className="px-4 py-3">Visibility</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3 whitespace-nowrap">SKU / Product</th>
+                <th className="px-4 py-3 whitespace-nowrap">Category</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Price</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">On Hand / Rsv</th>
+                <th className="px-4 py-3 whitespace-nowrap">Visibility</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
@@ -380,20 +380,20 @@ export default function PosInventoryPage() {
                     className={!prod.isActive ? "opacity-50" : "hover:bg-slate-950/40"}
                   >
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-100">{prod.name}</div>
-                      <div className="font-mono text-[10px] text-slate-400">
+                      <div className="text-sm font-semibold text-slate-100">{prod.name}</div>
+                      <div className="font-mono text-xs text-slate-400 break-all">
                         {prod.sku}
                         {prod.barcode ? ` · Barcode: ${prod.barcode}` : ""}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-slate-300">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-300 whitespace-nowrap">
                       {prod.category}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      <div className="font-semibold text-amber-300">
+                      <div className="text-sm font-semibold text-amber-300">
                         {formatStroopsToPi(prod.pricePiStroops)} π
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-xs text-slate-400">
                         {formatFiatMinor(prod.priceFiatMinor, displayCurrency)}
                       </div>
                     </td>
@@ -401,7 +401,7 @@ export default function PosInventoryPage() {
                       {prod.trackInventory ? (
                         <>
                           <span
-                            className={`font-semibold ${
+                            className={`text-sm font-semibold ${
                               prod.availableQty <= 0
                                 ? "text-rose-400"
                                 : prod.isLowStock
@@ -417,7 +417,7 @@ export default function PosInventoryPage() {
                               ({prod.reservedQty} rsv)
                             </span>
                           )}
-                          <div className="text-[10px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             min {prod.lowStockThreshold}
                           </div>
                         </>
@@ -425,9 +425,9 @@ export default function PosInventoryPage() {
                         <span className="text-cyan-400">Untracked</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[10px] whitespace-nowrap">
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
                       <span
-                        className={`rounded-md border px-2 py-0.5 ${
+                        className={`inline-block shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 ${
                           prod.isGuestVisible && prod.isActive
                             ? "border-emerald-800/70 bg-emerald-950/50 text-emerald-300"
                             : "border-slate-700 bg-slate-950 text-slate-400"
@@ -446,9 +446,9 @@ export default function PosInventoryPage() {
                           <button
                             type="button"
                             onClick={() => openEditModal(prod)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200 font-mono text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:border-slate-500 text-slate-200 font-mono text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Edit3 className="h-3 w-3" />
+                            <Edit3 className="h-3.5 w-3.5 shrink-0" />
                             <span>Edit</span>
                           </button>
                           <button
@@ -458,14 +458,14 @@ export default function PosInventoryPage() {
                               setAdjustDelta("10");
                               setAdjustReason("RESTOCK");
                             }}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-emerald-800/70 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-200 font-mono text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 rounded-lg border border-emerald-800/70 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-200 font-mono text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <ArrowUpDown className="h-3 w-3" />
+                            <ArrowUpDown className="h-3.5 w-3.5 shrink-0" />
                             <span>Stock</span>
                           </button>
                         </div>
                       ) : (
-                        <span className="font-mono text-[10px] text-slate-500">
+                        <span className="font-mono text-xs text-slate-500">
                           Read-only
                         </span>
                       )}
@@ -492,7 +492,7 @@ export default function PosInventoryPage() {
           >
             <h2
               id="product-modal-title"
-              className="text-base font-semibold text-slate-50"
+              className="text-base font-semibold text-slate-50 break-all"
             >
               {editingProduct
                 ? `Edit Product (${editingProduct.sku})`
@@ -500,8 +500,8 @@ export default function PosInventoryPage() {
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   SKU *
                 </span>
                 <input
@@ -510,12 +510,12 @@ export default function PosInventoryPage() {
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
                   placeholder="CAFE-LATTE-01"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Barcode (Optional)
                 </span>
                 <input
@@ -523,12 +523,12 @@ export default function PosInventoryPage() {
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
                   placeholder="EAN / UPC"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1 sm:col-span-2">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 sm:col-span-2 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Product Name *
                 </span>
                 <input
@@ -537,12 +537,12 @@ export default function PosInventoryPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Iced Spanish Latte"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Category
                 </span>
                 <select
@@ -550,7 +550,7 @@ export default function PosInventoryPage() {
                   onChange={(e) =>
                     setCategory(e.target.value as (typeof CATEGORIES)[number])
                   }
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -560,8 +560,8 @@ export default function PosInventoryPage() {
                 </select>
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Price in Pi (π) *
                 </span>
                 <input
@@ -571,12 +571,12 @@ export default function PosInventoryPage() {
                   required
                   value={pricePiInput}
                   onChange={(e) => setPricePiInput(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Price ({displayCurrency})
                 </span>
                 <input
@@ -585,12 +585,12 @@ export default function PosInventoryPage() {
                   min="0"
                   value={priceFiatInput}
                   onChange={(e) => setPriceFiatInput(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Unit Cost ({displayCurrency}, Private)
                 </span>
                 <input
@@ -600,13 +600,13 @@ export default function PosInventoryPage() {
                   value={costFiatInput}
                   onChange={(e) => setCostFiatInput(e.target.value)}
                   placeholder="Optional"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
                 />
               </label>
 
               {!editingProduct && (
-                <label className="space-y-1">
-                  <span className="font-mono text-[10px] uppercase text-slate-400">
+                <label className="space-y-1 min-w-0">
+                  <span className="block font-mono text-xs uppercase text-slate-400">
                     Opening Stock Qty
                   </span>
                   <input
@@ -614,13 +614,13 @@ export default function PosInventoryPage() {
                     min="0"
                     value={initialStockQty}
                     onChange={(e) => setInitialStockQty(e.target.value)}
-                    className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+                    className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
                   />
                 </label>
               )}
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Low-Stock Threshold
                 </span>
                 <input
@@ -628,55 +628,55 @@ export default function PosInventoryPage() {
                   min="0"
                   value={lowStockThreshold}
                   onChange={(e) => setLowStockThreshold(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
                 />
               </label>
             </div>
 
-            <div className="flex flex-wrap gap-4 text-xs pt-1">
-              <label className="inline-flex items-center gap-2 cursor-pointer">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs pt-1">
+              <label className="min-h-10 inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={trackInventory}
                   onChange={(e) => setTrackInventory(e.target.checked)}
-                  className="accent-emerald-500"
+                  className="accent-emerald-500 h-4 w-4 shrink-0"
                 />
                 <span>Track Inventory</span>
               </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
+              <label className="min-h-10 inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isGuestVisible}
                   onChange={(e) => setIsGuestVisible(e.target.checked)}
-                  className="accent-emerald-500"
+                  className="accent-emerald-500 h-4 w-4 shrink-0"
                 />
                 <span>Show on Guest LAN Menu (/store)</span>
               </label>
               {editingProduct && (
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="min-h-10 inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="accent-emerald-500"
+                    className="accent-emerald-500 h-4 w-4 shrink-0"
                   />
                   <span>Active</span>
                 </label>
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowProductForm(false)}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-300 cursor-pointer"
+                className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-xl border border-slate-700 bg-slate-950 text-xs sm:text-sm text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingProduct}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+                className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm cursor-pointer disabled:opacity-50"
               >
                 {savingProduct
                   ? "Saving..."
@@ -695,28 +695,28 @@ export default function PosInventoryPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="adjust-stock-title"
-          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto"
         >
           <form
             onSubmit={handleAdjustStock}
-            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4"
+            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4 my-auto"
           >
-            <div>
+            <div className="min-w-0">
               <h2
                 id="adjust-stock-title"
-                className="text-base font-semibold text-slate-50"
+                className="text-base font-semibold text-slate-50 wrap-break-word"
               >
                 Adjust Stock · {adjustTarget.name}
               </h2>
-              <p className="font-mono text-[11px] text-slate-400 mt-0.5">
+              <p className="font-mono text-xs text-slate-400 mt-0.5 tabular-nums">
                 Current on hand: {adjustTarget.stockQty} (available:{" "}
                 {adjustTarget.availableQty})
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Quantity Delta (+ / -)
                 </span>
                 <input
@@ -724,12 +724,12 @@ export default function PosInventoryPage() {
                   required
                   value={adjustDelta}
                   onChange={(e) => setAdjustDelta(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums text-slate-100"
                 />
               </label>
 
-              <label className="space-y-1">
-                <span className="font-mono text-[10px] uppercase text-slate-400">
+              <label className="space-y-1 min-w-0">
+                <span className="block font-mono text-xs uppercase text-slate-400">
                   Reason
                 </span>
                 <select
@@ -739,7 +739,7 @@ export default function PosInventoryPage() {
                       e.target.value as (typeof ADJUST_REASONS)[number]
                     )
                   }
-                  className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
+                  className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
                 >
                   {ADJUST_REASONS.map((r) => (
                     <option key={r} value={r}>
@@ -750,8 +750,8 @@ export default function PosInventoryPage() {
               </label>
             </div>
 
-            <label className="block space-y-1 text-xs">
-              <span className="font-mono text-[10px] uppercase text-slate-400">
+            <label className="block space-y-1 text-xs min-w-0">
+              <span className="block font-mono text-xs uppercase text-slate-400">
                 Audit Note (Optional)
               </span>
               <input
@@ -759,22 +759,22 @@ export default function PosInventoryPage() {
                 value={adjustNote}
                 onChange={(e) => setAdjustNote(e.target.value)}
                 placeholder="Supplier delivery # or count variance note"
-                className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
               />
             </label>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAdjustTarget(null)}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-700 bg-slate-950 text-xs text-slate-300 cursor-pointer"
+                className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-xl border border-slate-700 bg-slate-950 text-xs sm:text-sm text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={adjusting}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+                className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm cursor-pointer disabled:opacity-50"
               >
                 {adjusting ? "Recording..." : "Record Stock Movement"}
               </button>

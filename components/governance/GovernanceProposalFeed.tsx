@@ -106,14 +106,14 @@ export default function GovernanceProposalFeed({
   return (
     <section className="space-y-3 font-mono text-slate-100">
       {/* RBAC Capability Summary Bar */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-2.5 space-y-1.5 text-[10px]">
+      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-2 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-bold text-slate-300">
+          <span className="font-bold text-slate-300 min-w-0 truncate tabular-nums">
             Proposal Queue ({visibleProposals.length})
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+              className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-xs font-bold ${
                 GOVERNANCE_TIER_META[effectiveTier].badgeClass
               }`}
             >
@@ -124,38 +124,38 @@ export default function GovernanceProposalFeed({
               onClick={refreshProposals}
               disabled={refreshing}
               aria-label="Refresh proposals"
-              className="rounded border border-slate-800 bg-slate-950 p-1 text-cyan-400 hover:text-cyan-300 disabled:opacity-50 cursor-pointer"
+              className="shrink-0 min-h-10 min-w-10 inline-flex items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-cyan-400 hover:text-cyan-300 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw
-                className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
               />
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[9px] text-slate-400">
-          <span className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400">
+          <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
             {votePerm.allowed ? (
               <span className="text-emerald-400 font-bold">● Voting Enabled</span>
             ) : (
-              <span className="text-amber-400 font-bold flex items-center gap-0.5">
-                <Lock className="h-2.5 w-2.5" /> Vote Locked
+              <span className="text-amber-400 font-bold flex items-center gap-1">
+                <Lock className="h-3.5 w-3.5 shrink-0" /> Vote Locked
               </span>
             )}
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1 min-w-0">
             {elderAccess.allowed ? (
-              <span className="text-amber-300 font-bold">● Elder Adjudication</span>
+              <span className="text-amber-300 font-bold whitespace-nowrap">● Elder Adjudication</span>
             ) : (
-              <span className="text-slate-500 flex items-center gap-0.5">
-                <Lock className="h-2.5 w-2.5" /> Elder: {elderAccess.requiredTierLabel}
+              <span className="text-slate-500 flex items-center gap-1 truncate">
+                <Lock className="h-3.5 w-3.5 shrink-0" /> Elder: {elderAccess.requiredTierLabel}
               </span>
             )}
           </span>
         </div>
 
         {/* Filter Chips */}
-        <div className="grid grid-cols-4 gap-1 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
           {(
             [
               { key: "ALL", label: "All" },
@@ -168,7 +168,7 @@ export default function GovernanceProposalFeed({
               key={chip.key}
               type="button"
               onClick={() => setFilter(chip.key)}
-              className={`rounded border py-1 text-[10px] font-bold cursor-pointer ${
+              className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-bold cursor-pointer transition-colors duration-150 ${
                 filter === chip.key
                   ? "border-cyan-500 bg-cyan-950/70 text-cyan-300"
                   : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
@@ -181,7 +181,7 @@ export default function GovernanceProposalFeed({
       </div>
 
       {visibleProposals.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 p-5 text-center text-[11px] text-slate-500">
+        <div className="rounded-xl border border-dashed border-slate-800 p-5 text-center text-xs text-slate-500">
           No proposals in {filter} queue.
         </div>
       ) : (

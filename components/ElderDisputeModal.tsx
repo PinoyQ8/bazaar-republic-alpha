@@ -230,7 +230,7 @@ export default function ElderDisputeModal({
       >
         <div className="flex justify-between items-start gap-2">
           <div className="min-w-0 space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-amber-300 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded-md uppercase tracking-wider">
+            <div className="inline-flex items-center gap-1.5 max-w-full font-mono text-xs font-semibold text-amber-300 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded-md uppercase tracking-wider">
               <Award size={12} className="shrink-0" />
               <span className="truncate">
                 {readOnlyOversight
@@ -250,30 +250,30 @@ export default function ElderDisputeModal({
             type="button"
             onClick={onClose}
             aria-label="Close dispute modal"
-            className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
+            className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center bg-slate-950 border border-slate-800 rounded-xl text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 cursor-pointer"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl grid grid-cols-2 min-[380px]:grid-cols-3 gap-2.5 font-mono text-[11px] tabular-nums">
+        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs tabular-nums">
           <div className="min-w-0">
-            <span className="text-slate-400 text-[10px] block truncate">Vault Value</span>
-            <span className="font-semibold text-amber-300 block truncate mt-0.5">
+            <span className="text-slate-400 text-xs block truncate">Vault Value</span>
+            <span className="text-sm font-semibold text-amber-300 block truncate mt-0.5">
               {safeEscrowAmount.toFixed(1)} PI
             </span>
           </div>
           <div className="min-w-0">
-            <span className="text-slate-400 text-[10px] block truncate">Challenger Bond</span>
-            <span className="font-semibold text-cyan-300 block truncate mt-0.5">
+            <span className="text-slate-400 text-xs block truncate">Challenger Bond</span>
+            <span className="text-sm font-semibold text-cyan-300 block truncate mt-0.5">
               {safeBondAmount.toLocaleString()} mBZR
             </span>
           </div>
-          <div className="min-w-0 col-span-2 min-[380px]:col-span-1">
-            <span className="text-slate-400 text-[10px] block truncate">
+          <div className="min-w-0 col-span-2 sm:col-span-1">
+            <span className="text-slate-400 text-xs block truncate">
               {settledPerElder !== null ? 'Settled Elder Yield' : 'Est. Elder Yield'}
             </span>
-            <span className="font-semibold text-emerald-300 block truncate mt-0.5">
+            <span className="text-sm font-semibold text-emerald-300 block truncate mt-0.5">
               +{(settledPerElder ?? estYieldPerElder).toFixed(2)} mBZR
             </span>
           </div>
@@ -281,15 +281,15 @@ export default function ElderDisputeModal({
 
         <div className="space-y-2.5 text-xs">
           <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2">
-            <span className="font-mono text-[10px] text-slate-400 uppercase tracking-wider block">
+            <span className="font-mono text-xs text-slate-400 uppercase tracking-wider block">
               Service Contract
             </span>
-            <p className="text-slate-100 text-xs font-medium leading-snug">
+            <p className="text-slate-100 text-sm font-medium leading-snug wrap-break-word">
               {safeServiceDesc}
             </p>
-            <div className="space-y-1 pt-2 border-t border-slate-800 font-mono text-[10px]">
+            <div className="space-y-1 pt-2 border-t border-slate-800 font-mono text-xs">
               <div className="flex items-start gap-1.5 min-w-0 text-slate-300">
-                <User size={11} className="shrink-0 text-slate-400 mt-0.5" />
+                <User size={13} className="shrink-0 text-slate-400 mt-0.5" />
                 <span className="shrink-0 text-slate-400">Consumer:</span>
                 <span className="min-w-0 break-all text-slate-200">{safeConsumer}</span>
               </div>
@@ -301,23 +301,23 @@ export default function ElderDisputeModal({
           </div>
 
           <div className="bg-rose-950/25 border border-rose-800/60 p-3 rounded-xl space-y-1">
-            <span className="font-mono text-[10px] text-rose-300 font-semibold flex items-center gap-1.5 uppercase">
-              <AlertOctagon size={12} className="shrink-0 text-rose-400" />
+            <span className="font-mono text-xs text-rose-300 font-semibold flex items-center gap-1.5 uppercase">
+              <AlertOctagon size={13} className="shrink-0 text-rose-400" />
               <span>Consumer Claim Statement</span>
             </span>
-            <p className="text-slate-200 text-xs leading-relaxed">
+            <p className="text-slate-200 text-sm leading-relaxed wrap-break-word">
               &ldquo;{safeClaim}&rdquo;
             </p>
           </div>
 
           <div className="bg-cyan-950/25 border border-cyan-800/60 p-3 rounded-xl space-y-2">
             <div className="flex flex-wrap justify-between items-center gap-1.5">
-              <span className="font-mono text-[10px] text-cyan-300 font-semibold flex items-center gap-1.5 uppercase">
-                <FileCheck2 size={12} className="shrink-0 text-cyan-400" />
+              <span className="font-mono text-xs text-cyan-300 font-semibold flex items-center gap-1.5 uppercase">
+                <FileCheck2 size={13} className="shrink-0 text-cyan-400" />
                 <span>Merchant ZK Proof</span>
               </span>
               <span
-                className={`shrink-0 whitespace-nowrap font-mono text-[10px] px-1.5 py-0.5 rounded border ${
+                className={`shrink-0 whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded border ${
                   hasZkProof
                     ? 'text-emerald-300 bg-emerald-950/70 border-emerald-800/70'
                     : 'text-slate-400 bg-slate-950 border-slate-800'
@@ -326,16 +326,16 @@ export default function ElderDisputeModal({
                 {hasZkProof ? 'Proof Attached' : 'Pending Proof'}
               </span>
             </div>
-            <div className="font-mono text-[10px] text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 flex items-center justify-between gap-2 min-w-0">
+            <div className="font-mono text-xs text-slate-300 bg-slate-950 p-2 rounded-lg border border-slate-800 flex items-center justify-between gap-2 min-w-0">
               <span className="min-w-0 truncate" title={safeZkHash}>
                 {safeZkHash}
               </span>
-              <ExternalLink size={12} className="shrink-0 text-cyan-400" />
+              <ExternalLink size={13} className="shrink-0 text-cyan-400" />
             </div>
           </div>
         </div>
 
-        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2 font-mono text-[11px]">
+        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2 font-mono text-xs">
           <div className="flex justify-between items-center gap-2 text-slate-400">
             <span className="truncate">Elder Council Quorum</span>
             <span className="shrink-0 whitespace-nowrap text-cyan-300 font-semibold tabular-nums">
@@ -352,13 +352,13 @@ export default function ElderDisputeModal({
               style={{ width: `${Math.min(100, (safeVotesMerchant / safeQuorumTotal) * 100)}%` }}
             />
           </div>
-          <div className="flex flex-wrap justify-between gap-1 text-[10px]">
+          <div className="flex flex-wrap justify-between gap-1 text-xs tabular-nums">
             <span className="text-rose-300">Refund Consumer ({safeVotesConsumer})</span>
             <span className="text-emerald-300">Release Merchant ({safeVotesMerchant})</span>
           </div>
           {Array.isArray(disputeData?.selectedElders) &&
             disputeData.selectedElders.length > 0 && (
-              <div className="pt-2 border-t border-slate-800 text-[10px] text-slate-400 break-all">
+              <div className="pt-2 border-t border-slate-800 text-xs text-slate-400 break-all">
                 Seated 5-Elder VRF Panel:{' '}
                 <span className="text-slate-200">
                   {disputeData.selectedElders.join(', ')}
@@ -376,25 +376,25 @@ export default function ElderDisputeModal({
 
         {readOnlyOversight ? (
           <div className="rounded-xl border border-amber-800/70 bg-amber-950/25 p-3.5 space-y-3 text-xs">
-            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-amber-300 uppercase">
+            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-amber-300 uppercase">
               <ShieldCheck size={15} className="shrink-0 text-amber-400" />
               <span>Constitutional Separation (Chamber 1)</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-300 leading-relaxed">
               BAZAAR_FOUNDER has read-only visibility into active disputes, claims, and VRF Elder tallies, but is segregated from casting 5-Elder jury votes to preserve non-biased adjudication.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Link
                 href="/founder"
                 onClick={onClose}
-                className="min-h-11 px-3 py-2.5 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-center transition-colors"
+                className="min-h-11 px-3 py-2.5 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-center shrink-0 whitespace-nowrap transition-colors"
               >
                 Founder Console
               </Link>
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-11 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-100 font-mono text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-11 px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-100 font-mono text-xs font-semibold shrink-0 whitespace-nowrap transition-colors cursor-pointer"
               >
                 Close Oversight
               </button>
@@ -402,7 +402,7 @@ export default function ElderDisputeModal({
           </div>
         ) : !voteSubmitted ? (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={isSigning}
@@ -414,13 +414,13 @@ export default function ElderDisputeModal({
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <div className="font-mono text-[10px] uppercase font-semibold text-rose-300">
+                <div className="font-mono text-xs uppercase font-semibold text-rose-300">
                   Option A
                 </div>
-                <div className="text-xs font-semibold text-slate-50 mt-0.5">
+                <div className="text-sm font-semibold text-slate-50 mt-0.5">
                   Refund Consumer
                 </div>
-                <div className="text-[10px] text-slate-400 mt-1 leading-snug">
+                <div className="text-xs text-slate-400 mt-1 leading-snug">
                   Rule: SLA Breach Confirmed
                 </div>
               </button>
@@ -436,13 +436,13 @@ export default function ElderDisputeModal({
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                 }`}
               >
-                <div className="font-mono text-[10px] uppercase font-semibold text-emerald-300">
+                <div className="font-mono text-xs uppercase font-semibold text-emerald-300">
                   Option B
                 </div>
-                <div className="text-xs font-semibold text-slate-50 mt-0.5">
+                <div className="text-sm font-semibold text-slate-50 mt-0.5">
                   Release Merchant
                 </div>
-                <div className="text-[10px] text-slate-400 mt-1 leading-snug">
+                <div className="text-xs text-slate-400 mt-1 leading-snug">
                   Rule: ZK Proof Validated
                 </div>
               </button>
@@ -452,7 +452,7 @@ export default function ElderDisputeModal({
               type="button"
               onClick={handleExecuteVote}
               disabled={!selectedDecision || isSigning}
-              className={`w-full min-h-[46px] py-3 px-3.5 rounded-xl font-mono font-semibold text-[11px] sm:text-xs uppercase tracking-wider transition-colors duration-150 flex items-center justify-center gap-2 whitespace-nowrap ${
+              className={`w-full min-h-12 py-3 px-3.5 rounded-xl font-mono font-semibold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap ${
                 isSigning
                   ? 'bg-cyan-950 border border-cyan-800 text-cyan-300 cursor-wait'
                   : !selectedDecision
@@ -478,7 +478,7 @@ export default function ElderDisputeModal({
           </div>
         ) : (
           <div className="bg-emerald-950/40 border border-emerald-800/70 p-4 rounded-xl space-y-2.5 text-xs">
-            <div className="flex items-center gap-2 text-emerald-300 font-semibold">
+            <div className="flex items-center gap-2 text-sm text-emerald-300 font-semibold">
               <CheckCircle2 size={17} className="shrink-0" />
               <span>
                 {isPendingQuorum
@@ -486,32 +486,32 @@ export default function ElderDisputeModal({
                   : 'Dispute Settled (75/25 Split)'}
               </span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">{statusMessage}</p>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed wrap-break-word">{statusMessage}</p>
             {signedTxHash && (
-              <div className="font-mono text-[10px] text-slate-400 break-all bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <div className="font-mono text-xs text-slate-400 break-all bg-slate-950 p-2 rounded-lg border border-slate-800">
                 Tx Hash: <span className="text-emerald-300">{signedTxHash}</span>
               </div>
             )}
-            <div className="text-[11px] text-amber-300 pt-1 flex items-start gap-1.5">
-              <Coins size={13} className="shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-300 pt-1 flex items-start gap-1.5">
+              <Coins size={14} className="shrink-0 mt-0.5" />
               <span>Eligible for 25% Elder Pool split upon 3-of-5 majority settlement.</span>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-11 mt-1 py-2.5 px-4 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-100 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap"
+              className="w-full min-h-11 mt-1 py-2.5 px-4 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-100 rounded-xl text-xs sm:text-sm font-semibold transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
             >
               Return to Escrow Hub
             </button>
           </div>
         )}
 
-        <div className="pt-2.5 border-t border-slate-800 font-mono text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <div className="pt-2.5 border-t border-slate-800 font-mono text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 tabular-nums">
           <span className="flex items-center gap-1 text-cyan-300">
-            <ShieldCheck size={12} className="shrink-0" />
+            <ShieldCheck size={13} className="shrink-0" />
             <span>Schelling Point Protocol</span>
           </span>
-          <span className="whitespace-nowrap">75% Winner / 25% Elder</span>
+          <span className="shrink-0 whitespace-nowrap">75% Winner / 25% Elder</span>
         </div>
       </div>
     </dialog>

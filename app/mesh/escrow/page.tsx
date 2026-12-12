@@ -393,24 +393,24 @@ export default function MeshEscrowPage() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className={`shrink-0 whitespace-nowrap text-[10px] font-mono border px-2 py-0.5 rounded-md font-semibold uppercase ${tierMeta.badgeClass}`}
+              className={`shrink-0 whitespace-nowrap text-xs font-mono border px-2 py-0.5 rounded-md font-semibold uppercase ${tierMeta.badgeClass}`}
             >
               {tierMeta.shortLabel}
             </span>
-            <span className="shrink-0 whitespace-nowrap text-[10px] font-mono bg-cyan-950/60 text-cyan-300 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold uppercase tracking-wider inline-flex items-center gap-1">
-              <ShieldCheck size={11} className="shrink-0" />
+            <span className="shrink-0 whitespace-nowrap text-xs font-mono bg-cyan-950/60 text-cyan-300 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold uppercase tracking-wider inline-flex items-center gap-1">
+              <ShieldCheck size={12} className="shrink-0" />
               <span>Noir ZK</span>
             </span>
           </div>
         </header>
 
         {/* Pi Compliance Banner */}
-        <div className="bg-slate-900 border border-emerald-800/60 px-3.5 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-emerald-300">
+        <div className="bg-slate-900 border border-emerald-800/60 px-3.5 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-emerald-300">
           <span className="flex items-center gap-1.5 min-w-0 font-semibold">
             <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
             <span className="truncate">Pi Ecosystem Compliant</span>
           </span>
-          <span className="shrink-0 whitespace-nowrap bg-emerald-950/70 text-emerald-200 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border border-emerald-800/70">
+          <span className="shrink-0 whitespace-nowrap bg-emerald-950/70 text-emerald-200 px-2 py-0.5 rounded-md text-xs font-semibold uppercase border border-emerald-800/70">
             100% Settled in Pi (PI)
           </span>
         </div>
@@ -419,23 +419,23 @@ export default function MeshEscrowPage() {
         {webAuthnEnv && !webAuthnEnv.supported && (
           <div
             role="status"
-            className="bg-amber-950/30 border border-amber-800/70 p-3 rounded-2xl text-[11px] text-amber-200 space-y-1 font-mono"
+            className="bg-amber-950/30 border border-amber-800/70 p-3 rounded-2xl text-xs text-amber-200 space-y-1 font-mono"
           >
             <div className="flex flex-wrap items-center justify-between gap-1.5 font-semibold text-amber-300">
               <span className="flex items-center gap-1.5 min-w-0">
-                <AlertCircle size={13} className="shrink-0 text-amber-400" />
+                <AlertCircle size={14} className="shrink-0 text-amber-400" />
                 <span className="truncate">
                   Passkey Enclave Notice ({webAuthnEnv.code})
                 </span>
               </span>
               <Link
                 href="/mesh/harness"
-                className="shrink-0 whitespace-nowrap underline text-[10px] text-cyan-300 hover:text-cyan-200"
+                className="shrink-0 whitespace-nowrap min-h-10 inline-flex items-center underline text-xs text-cyan-300 hover:text-cyan-200"
               >
                 Check Harness
               </Link>
             </div>
-            <p className="text-[11px] font-sans text-slate-300 leading-snug break-words">
+            <p className="text-xs font-sans text-slate-300 leading-relaxed break-words">
               {webAuthnEnv.reason ||
                 'Biometric passkeys require an HTTPS tunnel or localhost. Vault inspection and QR approval handoff remain active without passphrases.'}
             </p>
@@ -446,17 +446,17 @@ export default function MeshEscrowPage() {
         {!executeAccess.allowed && (
           <div className="bg-amber-950/30 border border-amber-800/70 p-3.5 rounded-2xl text-xs text-amber-200 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-semibold text-amber-300">
-              <span className="flex items-center gap-1.5 min-w-0 text-[11px]">
-                <Lock size={13} className="shrink-0 text-amber-400" />
+              <span className="flex items-center gap-1.5 min-w-0 text-xs">
+                <Lock size={14} className="shrink-0 text-amber-400" />
                 <span className="truncate">
                   Escrow Ledger: {viewAccess.allowed ? 'View-Only Mode' : 'Restricted'}
                 </span>
               </span>
-              <span className="shrink-0 whitespace-nowrap bg-amber-950/80 border border-amber-800/70 px-2 py-0.5 rounded-md text-[10px]">
+              <span className="shrink-0 whitespace-nowrap bg-amber-950/80 border border-amber-800/70 px-2 py-0.5 rounded-md text-xs">
                 {executeAccess.requiredTierLabel}
               </span>
             </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-300 leading-relaxed">
               {executeAccess.reason ||
                 'Vault inspection is open; creating or executing escrow locks requires an active role/passport and Tier 2+.'}
             </p>
@@ -478,7 +478,7 @@ export default function MeshEscrowPage() {
                 <ShieldCheck size={17} className="shrink-0 text-cyan-400" />
                 <span className="truncate">E-Network Merchant Escrow</span>
               </h1>
-              <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+              <p className="text-xs text-slate-400 font-mono mt-0.5">
                 48-Hour Timelock · Passkey Vaults · 5-Elder Council
               </p>
             </div>
@@ -488,7 +488,7 @@ export default function MeshEscrowPage() {
               disabled={loading}
               aria-label="Refresh ledger and vault lookups"
               title="Refresh ledger and vault lookups"
-              className="shrink-0 min-h-11 min-w-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
+              className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center text-slate-400 hover:text-slate-100 hover:border-slate-700 bg-slate-950 border border-slate-800 rounded-xl transition-colors duration-150 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 size={14}
@@ -514,7 +514,7 @@ export default function MeshEscrowPage() {
               }`}
             >
               <Lock size={13} className="shrink-0" />
-              <span className="truncate">
+              <span className="truncate tabular-nums">
                 Vaults ({filteredVaults.length}/{vaults.length})
               </span>
             </button>
@@ -563,7 +563,7 @@ export default function MeshEscrowPage() {
                       type="button"
                       onClick={() => setStatusFilter(st)}
                       aria-pressed={statusFilter === st}
-                      className={`shrink-0 whitespace-nowrap min-h-11 px-3 py-1.5 rounded-lg border font-mono text-[11px] transition-colors duration-150 cursor-pointer ${
+                      className={`shrink-0 whitespace-nowrap min-h-11 px-3 py-1.5 rounded-lg border font-mono text-xs transition-colors duration-150 cursor-pointer ${
                         statusFilter === st
                           ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -613,7 +613,7 @@ export default function MeshEscrowPage() {
                   <button
                     type="button"
                     onClick={() => setStatusFilter('ALL')}
-                    className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
+                    className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs tabular-nums text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
                   >
                     Show All ({vaults.length})
                   </button>
@@ -649,14 +649,14 @@ export default function MeshEscrowPage() {
               <h2 className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider">
                 Create Merchant Escrow Lock
               </h2>
-              <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md">
+              <span className="shrink-0 whitespace-nowrap text-xs font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md">
                 {executeAccess.allowed ? 'T2+ Cleared' : executeAccess.requiredTierLabel}
               </span>
             </div>
 
             {!executeAccess.allowed && (
-              <div className="p-2.5 bg-amber-950/30 border border-amber-800/70 rounded-xl text-[11px] text-amber-200 flex items-start gap-2">
-                <Lock size={13} className="shrink-0 text-amber-400 mt-0.5" />
+              <div className="p-2.5 bg-amber-950/30 border border-amber-800/70 rounded-xl text-xs text-amber-200 flex items-start gap-2">
+                <Lock size={14} className="shrink-0 text-amber-400 mt-0.5" />
                 <span className="min-w-0 leading-snug">
                   {executeAccess.reason ||
                     `Locking new escrow vaults requires ${executeAccess.requiredTierLabel}.`}
@@ -665,8 +665,8 @@ export default function MeshEscrowPage() {
             )}
 
             {formError && (
-              <div className="p-2.5 bg-rose-950/40 border border-rose-800/70 rounded-xl text-[11px] text-rose-200 flex items-start gap-2">
-                <AlertCircle size={13} className="shrink-0 text-rose-400 mt-0.5" />
+              <div className="p-2.5 bg-rose-950/40 border border-rose-800/70 rounded-xl text-xs text-rose-200 flex items-start gap-2">
+                <AlertCircle size={14} className="shrink-0 text-rose-400 mt-0.5" />
                 <span className="min-w-0 break-words">{formError}</span>
               </div>
             )}
@@ -674,7 +674,7 @@ export default function MeshEscrowPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="escrow-provider-address"
-                className="text-[11px] font-mono text-slate-400 block"
+                className="text-xs font-mono text-slate-400 block"
               >
                 Service Provider Wallet / UID
               </label>
@@ -690,11 +690,11 @@ export default function MeshEscrowPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2 min-w-0 space-y-1.5">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
+              <div className="min-[360px]:col-span-2 min-w-0 space-y-1.5">
                 <label
                   htmlFor="escrow-amount-pi"
-                  className="text-[11px] font-mono text-slate-400 block"
+                  className="text-xs font-mono text-slate-400 block"
                 >
                   Escrow Amount (PI)
                 </label>
@@ -710,7 +710,7 @@ export default function MeshEscrowPage() {
                 />
               </div>
               <div className="min-w-0 space-y-1.5">
-                <span className="text-[11px] font-mono text-slate-400 block truncate">
+                <span className="text-xs font-mono text-slate-400 block truncate">
                   Settlement
                 </span>
                 <div className="w-full min-h-11 bg-emerald-950/50 border border-emerald-800/70 rounded-xl px-2 py-2.5 text-xs font-mono text-emerald-300 font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
@@ -721,10 +721,10 @@ export default function MeshEscrowPage() {
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-[11px] font-mono text-slate-400 block">
+              <span className="text-xs font-mono text-slate-400 block">
                 Auto-Release Timelock
               </span>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-xs">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 font-mono text-xs tabular-nums">
                 {['24', '48', '72'].map((hrs) => (
                   <button
                     type="button"
@@ -732,7 +732,7 @@ export default function MeshEscrowPage() {
                     disabled={!executeAccess.allowed || isCreating}
                     onClick={() => setTimelockHours(hrs)}
                     aria-pressed={timelockHours === hrs}
-                    className={`min-h-11 rounded-xl border transition-colors duration-150 text-center whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                    className={`min-h-11 rounded-xl border transition-colors duration-150 text-center shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                       timelockHours === hrs
                         ? 'bg-cyan-950/70 border-cyan-700/80 text-cyan-200 font-semibold'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -747,7 +747,7 @@ export default function MeshEscrowPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="escrow-service-scope"
-                className="text-[11px] font-mono text-slate-400 block"
+                className="text-xs font-mono text-slate-400 block"
               >
                 Service Scope Reference
               </label>
@@ -766,7 +766,7 @@ export default function MeshEscrowPage() {
               type="submit"
               disabled={!executeAccess.allowed || isCreating}
               title={executeAccess.allowed ? undefined : executeAccess.reason}
-              className="w-full min-h-[46px] px-4 py-3 bg-cyan-500 hover:bg-cyan-400 font-semibold rounded-xl text-slate-950 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+              className="w-full min-h-12 px-4 py-3 bg-cyan-500 hover:bg-cyan-400 font-semibold rounded-xl text-slate-950 text-xs sm:text-sm font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap"
             >
               {isCreating ? (
                 <>
@@ -795,11 +795,11 @@ export default function MeshEscrowPage() {
               <Scale size={14} className="shrink-0 text-amber-400" />
               <span className="truncate">Dispute Governance (5-Elder Panel)</span>
             </span>
-            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold">
+            <span className="shrink-0 whitespace-nowrap font-mono text-xs text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold">
               {isFounder ? 'Chamber 1 · Oversight' : GOVERNANCE_TIER_META[5].shortLabel}
             </span>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-sm text-slate-400 leading-relaxed">
             {isFounder ? (
               <>
                 Disputed locks draw 5 Genesis 100 Elders via VRF. As{' '}
@@ -837,7 +837,7 @@ export default function MeshEscrowPage() {
                   : 'Open Genesis 100 Adjudicator Portal'
                 : elderAdjudicatePerm.reason
             }
-            className="w-full min-h-11 px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap"
+            className="w-full min-h-11 px-3 py-2.5 bg-slate-950 hover:bg-slate-800/70 border border-slate-800 hover:border-amber-700/60 text-amber-300 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-mono font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap"
           >
             {elderAdjudicatePerm.allowed || canOpenFounderOversight ? (
               <Award size={15} className="shrink-0" />
@@ -860,7 +860,7 @@ export default function MeshEscrowPage() {
           {isFounder && (
             <Link
               href="/founder"
-              className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-cyan-700/70 text-cyan-300 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-cyan-700/70 text-cyan-300 font-mono text-xs font-semibold flex items-center justify-center gap-1.5 text-center transition-colors"
             >
               <span>Open Founder Console &amp; Role Switcher</span>
             </Link>
