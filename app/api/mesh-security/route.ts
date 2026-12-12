@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         status: "EMERGENCY_FREEZE",
         isolated: true,
-        actionRequired: "CRITICAL: Node isolated via Trust-Graph. All mBZR and BZR permissions revoked.",
+        actionRequired: "CRITICAL: Node isolated via Trust-Graph. All mBZR permissions revoked.",
         tsMetrics: { currentTrustScore }
       }, { status: 403 });
     }

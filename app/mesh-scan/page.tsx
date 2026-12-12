@@ -50,7 +50,7 @@ export default function MeshScanNode() {
         setMeshState('DISTRIBUTION_COMPLETE');
         setSummaryData(data.summary ?? null);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
-        console.log('[MESH-BRIDGE] TESTMBZR Queue Executed.');
+        console.log('[MESH-BRIDGE] TEST_mBZR Queue Executed.');
       } else {
         setMeshState('SYNC_FAILED');
         setSummaryData(
@@ -126,7 +126,7 @@ export default function MeshScanNode() {
             >
               {meshState === 'EXECUTING_QUEUE...'
                 ? 'Processing Ledger...'
-                : 'Fire TESTMBZR Queue'}
+                : 'Fire TEST_mBZR Queue'}
               <div className="absolute inset-0 bg-green-400 opacity-0 group-hover:opacity-20 pointer-events-none transition-opacity" />
             </button>
           </div>

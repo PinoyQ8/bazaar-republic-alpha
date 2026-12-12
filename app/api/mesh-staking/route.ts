@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'MESH ALERT: Node frozen. TS at absolute zero.' }, { status: 403 });
     }
 
-    // Calculate Final BZR Vault Weight
+    // Calculate Final mBZR Vault Weight
     const tsModifier = userTrustScore / 100;
     const bzrWeight = stakedPi * tier.multiplier * tsModifier;
 

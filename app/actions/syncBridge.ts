@@ -5,7 +5,7 @@ import { PI_TO_MBZR_RATIO, STROOP_PRECISION } from "@/lib/mesh/constants";
 
 /**
  * 🚀 GENESIS SYNC: THE FIRST HANDSHAKE
- * Directly establishes the 1:1 collateral peg between native Pi and synthetic mBZR.
+ * Directly establishes the 1:1,000 synthetic peg between native Pi and synthetic mBZR.
  */
 export async function executeGenesisSync() {
   const PI_API_KEY = process.env.PI_API_KEY;
@@ -24,7 +24,7 @@ export async function executeGenesisSync() {
      */
     const verifiedTestPi = 314.159; // 🧪 Verified from Testnet Horizon
 
-    // 🏛️ BAZAAR MATHEMATICS: 1 Pi = 1 mBZR (1:1 Peg)
+    // 🏛️ BAZAAR MATHEMATICS: 1 Pi = 1,000 mBZR Peg
     const mbzrBalance = verifiedTestPi * PI_TO_MBZR_RATIO;
     const stroopsAmount = BigInt(Math.floor(mbzrBalance * STROOP_PRECISION));
 
