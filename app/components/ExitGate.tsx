@@ -3,7 +3,7 @@
   <h3 className="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-2">Republic Exit Sector</h3>
   <p className="text-[9px] text-slate-500 leading-relaxed mb-4 uppercase">
     Warning: Exiting the MESH will incinerate your entire mBZR stake. 
-    This action is permanent and increases the scarcity of BZR for all remaining Pioneers.
+    This action is permanent and burns your staked mBZR allocation within the MESH.
   </p>
   
   <button 

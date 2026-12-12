@@ -16,7 +16,7 @@
   <div className="grid grid-cols-2 gap-2 mb-4">
     <div className="p-2 bg-black/40 border border-slate-800 rounded">
       <p className="text-[8px] text-slate-500 uppercase">Sovereign Ratio</p>
-      <p className="text-[11px] font-bold text-slate-200 font-mono italic">1 BZR : 1 TestPi</p>
+      <p className="text-[11px] font-bold text-slate-200 font-mono italic">1 Test-Pi : 1,000 mBZR</p>
     </div>
     <div className="p-2 bg-black/40 border border-slate-800 rounded">
       <p className="text-[8px] text-slate-500 uppercase">Utility Scale</p>

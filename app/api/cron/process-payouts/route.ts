@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import {
   Horizon,
   Networks,
@@ -60,7 +60,7 @@ async function resolveDestinationAddress(
           metadata: {
             domain: "Project Bazaar DAO",
             protocol: "MESH-A2U",
-            asset: "TESTMBZR",
+            asset: "TEST_mBZR",
           },
           uid: payout.uid,
         },
@@ -116,7 +116,7 @@ export async function GET() {
     const server = new Horizon.Server(horizonUrl);
     const sourceKeypair = Keypair.fromSecret(secretSeed);
     const sourcePublicKey = sourceKeypair.publicKey();
-    const testMbzrAsset = new Asset("TESTMBZR", sourcePublicKey);
+    const testMbzrAsset = new Asset("TEST_mBZR", sourcePublicKey);
 
     const prepStart = Date.now();
     const [baseFee, sourceAccount] = await Promise.all([

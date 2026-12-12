@@ -139,7 +139,7 @@ export default function NetworkPage() {
         {/* 🛡️ MASTER INDEX TELEMETRY INJECTION */}
         <section className="space-y-2 grow pt-4 border-t border-amber-900/40 mt-4">
           <h2 className="text-[10px] font-bold text-amber-500 uppercase tracking-widest px-1">
-            Live Master Index (TESTMBZR)
+            Live Master Index (TEST_mBZR)
           </h2>
           <LedgerTelemetry />
         </section>

@@ -132,7 +132,7 @@ export default function DaoArchitectureModule() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
             <h3 className="text-slate-100 font-semibold mb-1">Fixed Conversion Rate</h3>
-            <p className="text-amber-300 font-mono font-semibold mb-1">1 Pi = 1 BZR = 1,000 mBZR</p>
+            <p className="text-amber-300 font-mono font-semibold mb-1">1 Pi = 1,000 mBZR</p>
             <p className="text-slate-400 leading-relaxed">
               Predictable 1:1,000 unit accounting across marketplace and staking flows.
             </p>
