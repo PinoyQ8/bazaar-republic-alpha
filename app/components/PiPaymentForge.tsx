@@ -1,34 +1,35 @@
-"use client";
+'use client';
 
-import React, { useState } from "react";
-import { useAuth } from "@/context/AuthContext";
-import { safePiAuthenticate } from "@/app/utils/safePi";
-import { Loader2, Coins, AlertTriangle, CheckCircle2 } from "lucide-react";
+import React, { useMemo, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { Loader2, Coins, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 interface PiPaymentForgeProps {
-  amount: number;
+  amount?: number; // Optional override; defaults to 0.1 on Mainnet, 1 on Testnet
   memo: string;
   metadata?: Record<string, any>;
   onSuccess?: (txid: string) => void;
 }
 
-function extractErrorMessage(data: any, status: number, fallback: string): string {
-  if (typeof data?.error === "string" && data.error.trim()) {
-    return data.error;
+const MAINNET_HOSTS = new Set([
+  'bazaardao6650.pinet.com',
+  'project-bazaar-mainnet.vercel.app',
+]);
+
+function detectIsMainnet(): boolean {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (MAINNET_HOSTS.has(host)) return true;
+    if (
+      host === 'bazaarrepublic3496.pinet.com' ||
+      host === 'mesh-academy-alpha.vercel.app' ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    ) {
+      return false;
+    }
   }
-  if (typeof data?.details?.error_message === "string" && data.details.error_message.trim()) {
-    return data.details.error_message;
-  }
-  if (typeof data?.details?.error === "string" && data.details.error.trim()) {
-    return data.details.error;
-  }
-  if (typeof data?.details === "string" && data.details.trim()) {
-    return data.details;
-  }
-  if (data?.details && typeof data.details === "object") {
-    return JSON.stringify(data.details);
-  }
-  return `${fallback} (HTTP ${status})`;
+  return process.env.NEXT_PUBLIC_PI_SANDBOX === 'false';
 }
 
 export default function PiPaymentForge({
@@ -42,154 +43,117 @@ export default function PiPaymentForge({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const isMainnet = useMemo(() => detectIsMainnet(), []);
+  const resolvedAmount = useMemo(() => {
+    if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
+      return amount;
+    }
+    return isMainnet ? 0.1 : 1;
+  }, [amount, isMainnet]);
+
   const handleStake = async () => {
     setErrorMsg(null);
 
-    if (typeof window === "undefined" || !(window as any).Pi) {
-      setErrorMsg("Pi SDK gateway unavailable. Open in Pi Browser.");
+    if (typeof window === 'undefined' || !(window as any).Pi) {
+      setErrorMsg('Pi SDK gateway unavailable. Run inside Pi Browser.');
+      return;
+    }
+
+    if (!pioneer?.uid) {
+      setErrorMsg('Node Identity Unverified.');
       return;
     }
 
     setProcessing(true);
-    setStatusMsg("1/4: Initializing MESH & Scopes...");
+    setStatusMsg(`[INIT] Preparing ${resolvedAmount} Pi Ledger Payload...`);
 
-    const Pi = (window as any).Pi;
+    const networkTag = isMainnet ? 'mainnet' : 'testnet';
+
+    const paymentData = {
+      amount: resolvedAmount,
+      memo,
+      metadata: {
+        ...metadata,
+        network: isMainnet ? 'MESH_MAINNET' : 'MESH_TESTNET',
+        pioneer_uid: pioneer.uid,
+      },
+    };
+
+    const paymentCallbacks = {
+      onReadyForServerApproval: async (paymentId: string) => {
+        setStatusMsg('[SECURE] Awaiting API Key validation...');
+        try {
+          const res = await fetch('/api/payments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'approve',
+              paymentId,
+              network: networkTag,
+            }),
+          });
+
+          if (!res.ok) {
+            const errDetails = await res.json().catch(() => ({}));
+            throw new Error(errDetails.error || 'Server rejected approval.');
+          }
+        } catch (err: any) {
+          console.error('[PAYMENT_FAULT] Approval phase:', err);
+          setErrorMsg(`Approval Fault: ${err.message}`);
+          throw err;
+        }
+      },
+
+      onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+        setStatusMsg('[FORGE] TxHash captured. Broadcasting to Ledger...');
+        try {
+          const res = await fetch('/api/payments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'complete',
+              paymentId,
+              txid,
+              network: networkTag,
+              uid: pioneer.uid,
+              username: pioneer.username,
+            }),
+          });
+
+          if (!res.ok) {
+            const errDetails = await res.json().catch(() => ({}));
+            throw new Error(errDetails.error || 'Server completion failure.');
+          }
+
+          setStatusMsg('[VERIFIED] Stake Locked in MESH Vault.');
+          if (onSuccess) onSuccess(txid);
+        } catch (err: any) {
+          console.error('[PAYMENT_FAULT] Completion phase:', err);
+          setErrorMsg(`Completion Fault: ${err.message}`);
+        } finally {
+          setProcessing(false);
+        }
+      },
+
+      onCancel: (paymentId: string) => {
+        console.warn(`[PAYMENT_LOG] Cancelled by Pioneer: ${paymentId}`);
+        setErrorMsg('Action aborted by user.');
+        setStatusMsg(null);
+        setProcessing(false);
+      },
+
+      onError: (err: any) => {
+        console.error('[PAYMENT_FAULT] SDK error:', err);
+        setErrorMsg(`SDK Fault: ${err?.message || 'Unknown Pi SDK error'}`);
+        setProcessing(false);
+      },
+    };
 
     try {
-      const isPiBrowser =
-        typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
-      try {
-        Pi.init({ version: "2.0", sandbox: !isPiBrowser });
-      } catch {
-        // Ignore if already initialized
-      }
-
-      const auth = await safePiAuthenticate(["username", "payments"]);
-      const currentUid = auth?.user?.uid || pioneer?.uid;
-
-      if (!currentUid) {
-        throw new Error("Node Identity Unverified.");
-      }
-
-      setStatusMsg("2/4: Invoking Native Payment Modal...");
-
-      const paymentData = {
-        amount: Number(amount),
-        memo: String(memo),
-        metadata: {
-          network: "MESH_TESTNET",
-          pioneer_uid: currentUid,
-          ...metadata,
-        },
-      };
-
-      const paymentCallbacks = {
-        onReadyForServerApproval: async (paymentId: string) => {
-          setStatusMsg(`3/4: Authorizing Payment (${paymentId.slice(0, 8)}...)...`);
-          console.log("[PAYMENT_FLOW] onReadyForServerApproval:", paymentId);
-
-          try {
-            const res = await fetch("/api/payments", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "approve", paymentId }),
-            });
-
-            const rawText = await res.text();
-            let data: Record<string, any> = {};
-            try {
-              data = rawText ? JSON.parse(rawText) : {};
-            } catch {
-              data = { rawText };
-            }
-
-            if (!res.ok) {
-              const reason = extractErrorMessage(data, res.status, "Approval rejected");
-              console.error("[PAYMENT_FAULT] Approval rejected:", {
-                status: res.status,
-                reason,
-                data,
-              });
-              setErrorMsg(`Approval Fault: ${reason}`);
-              setProcessing(false);
-              return;
-            }
-
-            setStatusMsg("Awaiting Pioneer Signature in Pi Modal...");
-          } catch (err: any) {
-            console.error("[PAYMENT_FAULT] Approval network error:", err);
-            setErrorMsg(`Approval Network Fault: ${err?.message || "Unknown error"}`);
-            setProcessing(false);
-          }
-        },
-
-        onReadyForServerCompletion: async (paymentId: string, txid: string) => {
-          setStatusMsg("4/4: Signature captured! Finalizing ledger stake...");
-          console.log("[PAYMENT_FLOW] onReadyForServerCompletion:", { paymentId, txid });
-
-          try {
-            const res = await fetch("/api/payments", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "complete",
-                paymentId,
-                txid,
-                uid: currentUid,
-                username: auth?.user?.username || pioneer?.username,
-              }),
-            });
-
-            const rawText = await res.text();
-            let data: Record<string, any> = {};
-            try {
-              data = rawText ? JSON.parse(rawText) : {};
-            } catch {
-              data = { rawText };
-            }
-
-            if (!res.ok) {
-              const reason = extractErrorMessage(data, res.status, "Completion rejected");
-              console.error("[PAYMENT_FAULT] Completion rejected:", {
-                status: res.status,
-                reason,
-                data,
-              });
-              setErrorMsg(`Completion Fault: ${reason}`);
-              setProcessing(false);
-              return;
-            }
-
-            setStatusMsg("Verified: Stake Locked on MESH Ledger!");
-            if (onSuccess) onSuccess(txid);
-          } catch (err: any) {
-            console.error("[PAYMENT_FAULT] Completion network error:", err);
-            setErrorMsg(`Completion Fault: ${err?.message || "Unknown error"}`);
-          } finally {
-            setProcessing(false);
-          }
-        },
-
-        onCancel: (paymentId: string) => {
-          console.warn(`[PAYMENT_LOG] Cancelled by Pioneer: ${paymentId}`);
-          setErrorMsg("Payment cancelled by user.");
-          setStatusMsg(null);
-          setProcessing(false);
-        },
-
-        onError: (error: Error, payment?: any) => {
-          console.error("[PAYMENT_CRITICAL] SDK Runtime Fault:", error, payment);
-          setErrorMsg(error?.message || "Transaction execution failed in sandbox.");
-          setStatusMsg(null);
-          setProcessing(false);
-        },
-      };
-
-      console.log("[PAYMENT_INIT] Invoking Pi.createPayment:", paymentData);
-      Pi.createPayment(paymentData, paymentCallbacks);
+      (window as any).Pi.createPayment(paymentData, paymentCallbacks);
     } catch (err: any) {
-      console.error("[PAYMENT_FAULT] Execution crash:", err);
-      setErrorMsg(`SDK Bridge Crash: ${err?.message || "Check Pi Browser environment."}`);
+      console.error('[PAYMENT_FAULT] createPayment threw:', err);
+      setErrorMsg(`Initiation Fault: ${err?.message || 'Unable to start payment'}`);
       setProcessing(false);
     }
   };
@@ -199,18 +163,19 @@ export default function PiPaymentForge({
   return (
     <div className="w-full space-y-3 font-mono">
       <button
-        type="button"
         onClick={handleStake}
         disabled={processing}
-        className="w-full min-h-11 py-3 px-4 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-xs rounded-xl transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap cursor-pointer"
+        className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg flex items-center justify-center gap-2"
       >
         {processing ? (
-          <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none text-slate-950" />
+          <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
         ) : (
-          <Coins className="w-4 h-4 shrink-0 text-slate-950" />
+          <Coins className="w-4 h-4 text-slate-950" />
         )}
         <span>
-          {processing ? "Opening Pi Wallet..." : `Stake ${amount} Test-Pi`}
+          {processing
+            ? 'Connecting Native Modal...'
+            : `Execute ${resolvedAmount} ${isMainnet ? 'Pi' : 'Test-Pi'} Stake`}
         </span>
       </button>
 
@@ -218,8 +183,8 @@ export default function PiPaymentForge({
         <div
           className={`p-3 rounded-lg border text-[10px] tracking-wide flex flex-col gap-1 ${
             errorMsg
-              ? "bg-rose-950/40 border-rose-900/60"
-              : "bg-slate-950 border-slate-800/80"
+              ? 'bg-rose-950/40 border-rose-900/60'
+              : 'bg-slate-950 border-slate-800/80'
           }`}
         >
           {statusMsg && !errorMsg && (
@@ -228,7 +193,6 @@ export default function PiPaymentForge({
               <span>{statusMsg}</span>
             </p>
           )}
-
           {errorMsg && (
             <p className="text-rose-400 flex items-start gap-1.5 leading-relaxed">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
