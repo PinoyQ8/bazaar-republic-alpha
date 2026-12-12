@@ -141,7 +141,7 @@ function AccountRecoveryContent() {
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data?.success === false) {
-        throw new Error(data?.message || "Recovery verification failed.");
+        throw new Error(data?.error || data?.message || "Recovery verification failed.");
       }
 
       await syncSessionFromServer(data?.uid || resolvedUid);
