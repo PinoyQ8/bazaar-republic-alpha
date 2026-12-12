@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useState } from "react";
+import { Menu, X } from "lucide-react";
 import BazaarLogo from "./BazaarLogo";
 import MasterMeshSwitch from "./MasterMeshSwitch"; // 🛡️ Import the Master Control Grid
 
@@ -29,9 +30,9 @@ export default function MainNavigation() {
         <div className="flex items-center justify-between h-20">
           
           {/* 🛡️ LEFT: The Identity Anchor */}
-          <Link href="/" className="flex items-center gap-4 group transition-transform active:scale-95" onClick={handleLinkClick}>
+          <Link href="/" className="flex items-center gap-3 sm:gap-4 min-w-0 group transition-transform active:scale-95" onClick={handleLinkClick}>
             <BazaarLogo size="sm" />
-            <span className="font-bold text-xl tracking-widest text-slate-100 group-hover:text-blue-400 transition-colors">
+            <span className="font-bold text-xl tracking-widest text-slate-100 group-hover:text-blue-400 transition-colors truncate">
               BAZAAR<span className="text-blue-600">.DAO</span>
             </span>
           </Link>
@@ -56,15 +57,16 @@ export default function MainNavigation() {
             })}
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
             {/* 🛡️ DESKTOP CONTROL BUTTON: Toggles the Master Switch Panel */}
             <div className="hidden md:block relative">
               <button
+                type="button"
                 onClick={() => setIsSwitchOpen(!isSwitchOpen)}
-                className="px-3 py-1.5 bg-blue-950/40 border border-blue-800 text-blue-400 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-blue-900/40 transition-colors flex items-center gap-1.5"
+                className="min-h-10 px-3 py-1.5 bg-blue-950/40 border border-blue-800 text-blue-400 text-xs font-bold uppercase tracking-wider rounded hover:bg-blue-900/40 transition-colors flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
               >
-                <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                MESH GRID
+                <div className="w-2 h-2 shrink-0 rounded-full bg-blue-500 animate-pulse" />
+                <span>MESH GRID</span>
               </button>
 
               {/* Desktop Floating Control Panel */}
@@ -76,9 +78,9 @@ export default function MainNavigation() {
             </div>
 
             {/* 🛡️ NETWORK STATUS: Visible on all devices */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800">
-              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-              <span className="text-[10px] text-slate-400 uppercase tracking-widest">
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 shrink-0 whitespace-nowrap">
+              <div className="w-2 h-2 shrink-0 rounded-full bg-green-500 animate-pulse" />
+              <span className="text-xs text-slate-400 uppercase tracking-widest">
                 mBZR Active
               </span>
             </div>
@@ -86,19 +88,15 @@ export default function MainNavigation() {
             {/* 🛡️ THE HAMBURGER ICON: Visible ONLY on S23/Mobile */}
             <button
               type="button"
-              className="md:hidden inline-flex items-center justify-center p-2 rounded-md text-slate-400 hover:text-blue-400 hover:bg-slate-900 focus:outline-none transition-colors"
+              className="md:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-blue-400 hover:bg-slate-900 focus:outline-none transition-colors cursor-pointer"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-expanded={isMobileMenuOpen}
             >
               <span className="sr-only">Open Main Menu</span>
               {!isMobileMenuOpen ? (
-                <svg className="block h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-                </svg>
+                <Menu className="w-5 h-5 shrink-0" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <svg className="block h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X className="w-5 h-5 shrink-0" strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -129,7 +127,7 @@ export default function MainNavigation() {
             
             {/* 🎛️ EMBEDDED MASTER MESH SWITCH FOR S23 MOBILE NODES */}
             <div className="mt-4 pt-4 border-t border-slate-800 px-2">
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-2 px-1">Terminal Matrix Controls</p>
+              <p className="text-xs text-slate-500 uppercase tracking-widest mb-2 px-1">Terminal Matrix Controls</p>
               <MasterMeshSwitch />
             </div>
 
