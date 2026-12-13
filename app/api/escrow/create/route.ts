@@ -5,13 +5,44 @@ import { verifyNodeExecution } from "@/lib/rbac/guard";
 import { Permission } from "@/lib/rbac/permissions";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 import { normalizeEscrowSymbol, resolveVaultContractId } from "@/lib/soroban-config";
+import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "INVALID_JSON", details: "Request body must be valid JSON." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      body?.secretKey !== undefined &&
+      body?.secretKey !== null &&
+      String(body.secretKey).trim() !== ""
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Supplying raw secretKey in the HTTP request body is forbidden. Configure server signer env variables instead.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // 0. Enforce authenticated caller (Pi Bearer/session) or server worker (SYNC_WORKER_SECRET / HMAC)
+    const authRes = await verifyEscrowCallerOrWorker(req, body);
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { error: authRes.error },
+        { status: authRes.status }
+      );
+    }
+
     const {
-      consumerUid,
+      consumerUid: rawConsumerUid,
       providerId,
       amount,
       paymentId,
@@ -25,9 +56,40 @@ export async function POST(req: Request) {
       timelockHours = 48,
     } = body || {};
 
-    if (!consumerUid || !amount) {
+    const requestedConsumerUid =
+      typeof rawConsumerUid === "string" ? rawConsumerUid.trim() : "";
+
+    let consumerUid = "";
+    if (authRes.kind === "CALLER") {
+      if (
+        requestedConsumerUid &&
+        requestedConsumerUid !== authRes.caller.uid &&
+        !authRes.caller.isSteward
+      ) {
+        return NextResponse.json(
+          {
+            error: "UNAUTHORIZED_CONSUMER_UID",
+            details:
+              "Authenticated caller UID does not match consumerUid. Only a Founding Elder/Steward or server worker may create escrows for another Pioneer.",
+          },
+          { status: 403 }
+        );
+      }
+      consumerUid =
+        authRes.caller.isSteward && requestedConsumerUid
+          ? requestedConsumerUid
+          : authRes.caller.uid;
+    } else {
+      consumerUid = requestedConsumerUid;
+    }
+
+    const numericAmount = Number(amount);
+    if (!consumerUid || !Number.isFinite(numericAmount) || numericAmount <= 0) {
       return NextResponse.json(
-        { error: "MISSING_REQUIRED_FIELDS", details: "consumerUid and amount are mandatory." },
+        {
+          error: "MISSING_REQUIRED_FIELDS",
+          details: "consumerUid and a positive numeric amount are mandatory.",
+        },
         { status: 400 }
       );
     }

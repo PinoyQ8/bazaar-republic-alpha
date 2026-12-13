@@ -11,6 +11,11 @@ import {
 import { prisma } from "@/lib/prisma";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
+import {
+  verifyEscrowCallerOrWorker,
+  isBuyerOrSteward,
+  isPartyOrSteward,
+} from "@/lib/escrow/escrowAuth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -199,15 +204,104 @@ async function syncEscrowLockRecord(params: {
   }
 }
 
-export async function OPTIONS() {
+const STATIC_ALLOWED_ORIGINS = new Set([
+  "https://bazaarrepublic3496.pinet.com",
+  "https://bazaardao6650.pinet.com",
+  "https://mesh-academy-alpha.vercel.app",
+  "https://project-bazaar-mainnet.vercel.app",
+  "https://solohost.pinet.com",
+]);
+
+function resolveAllowedVaultOrigin(req: NextRequest): string | null {
+  const rawOrigin = (req.headers.get("origin") || "").trim();
+  if (!rawOrigin) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawOrigin);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return null;
+  }
+
+  const normalizedOrigin = parsed.origin.toLowerCase();
+
+  if (STATIC_ALLOWED_ORIGINS.has(normalizedOrigin)) {
+    return parsed.origin;
+  }
+
+  // Same-origin match against request host
+  const reqHost = (
+    req.headers.get("x-forwarded-host")?.split(",")[0] ||
+    req.headers.get("host") ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  if (reqHost && parsed.host.toLowerCase() === reqHost) {
+    return parsed.origin;
+  }
+
+  // Configured public app domain
+  const appDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN || "").trim().toLowerCase();
+  if (appDomain) {
+    const domainOrigin = appDomain.startsWith("http")
+      ? appDomain.replace(/\/+$/, "")
+      : `https://${appDomain.replace(/\/+$/, "")}`;
+    if (normalizedOrigin === domainOrigin) {
+      return parsed.origin;
+    }
+  }
+
+  // Explicit operator allowlist (comma-separated origins)
+  const extraOrigins = (process.env.ALLOWED_BRIDGE_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim().toLowerCase().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (extraOrigins.includes(normalizedOrigin)) {
+    return parsed.origin;
+  }
+
+  // Localhost / loopback in non-production environments only
+  if (
+    process.env.NODE_ENV !== "production" &&
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return parsed.origin;
+  }
+
+  return null;
+}
+
+export async function OPTIONS(req: NextRequest) {
+  const rawOrigin = (req.headers.get("origin") || "").trim();
+  const allowedOrigin = resolveAllowedVaultOrigin(req);
+
+  if (rawOrigin && !allowedOrigin) {
+    return NextResponse.json(
+      { success: false, error: "CORS_ORIGIN_NOT_ALLOWED" },
+      { status: 403, headers: { Vary: "Origin" } }
+    );
+  }
+
   return new NextResponse(null, {
     status: 204,
     headers: {
       Allow: "GET, POST, OPTIONS",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization, x-pioneer-uid",
-      "Access-Control-Allow-Origin": "*",
+        "Content-Type, Authorization, x-pioneer-uid, x-sync-worker-secret, x-mesh-signature",
+      Vary: "Origin",
+      ...(allowedOrigin
+        ? {
+            "Access-Control-Allow-Origin": allowedOrigin,
+            "Access-Control-Allow-Credentials": "true",
+          }
+        : {}),
     },
   });
 }
@@ -406,6 +500,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Reject disallowed cross-origin browser requests explicitly
+    const requestOrigin = (req.headers.get("origin") || "").trim();
+    if (requestOrigin && !resolveAllowedVaultOrigin(req)) {
+      return NextResponse.json(
+        { success: false, error: "CORS_ORIGIN_NOT_ALLOWED" },
+        { status: 403, headers: { Vary: "Origin" } }
+      );
+    }
+
+    // Enforce authenticated Pioneer caller (Pi Bearer/session) or verified server worker
+    const authRes = await verifyEscrowCallerOrWorker(req, body);
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { success: false, error: authRes.error },
+        { status: authRes.status }
+      );
+    }
+
     const normalizedAction = String(action || "").trim().toUpperCase();
     const rawEscrowId = String(escrowId || "").trim();
 
@@ -447,9 +559,28 @@ export async function POST(req: NextRequest) {
     }
 
     const db = prisma as any;
-    const callerUid = String(
+    const requestedCallerUid = String(
       pioneerUid || req.headers.get("x-pioneer-uid") || ""
     ).trim();
+
+    if (
+      authRes.kind === "CALLER" &&
+      requestedCallerUid &&
+      requestedCallerUid !== authRes.caller.uid &&
+      !authRes.caller.isSteward
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "UNAUTHORIZED_CALLER_UID: Authenticated caller UID does not match pioneerUid.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const callerUid =
+      authRes.kind === "CALLER" ? authRes.caller.uid : requestedCallerUid;
 
     const node = db?.pioneerNode
       ? await db.pioneerNode
@@ -519,6 +650,22 @@ export async function POST(req: NextRequest) {
               error: "consumerAddress and providerAddress must be distinct.",
             },
             { status: 400 }
+          );
+        }
+
+        if (
+          authRes.kind === "CALLER" &&
+          !authRes.caller.isSteward &&
+          (!authRes.caller.walletAddress ||
+            authRes.caller.walletAddress !== consumerAddress.trim())
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "UNAUTHORIZED_CALLER: Only the consumer wallet owner or a Founding Elder/Steward may lock funds.",
+            },
+            { status: 403 }
           );
         }
 
@@ -653,6 +800,23 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        if (
+          authRes.kind === "CALLER" &&
+          !isBuyerOrSteward(authRes.caller, {
+            dbConsumerUid: dbEscrow?.consumerUid ?? null,
+            onChainConsumer: liveVault.consumer ?? null,
+          })
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "UNAUTHORIZED_CALLER: Only the escrow buyer or a Founding Elder/Steward may release or refund funds.",
+            },
+            { status: 403 }
+          );
+        }
+
         const expectedConsumer = String(
           liveVault.consumer ||
             (isValidAddress(dbEscrow?.consumerUid) ? dbEscrow.consumerUid : "") ||
@@ -769,6 +933,25 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        if (
+          authRes.kind === "CALLER" &&
+          !(await isPartyOrSteward(authRes.caller, {
+            dbConsumerUid: dbEscrow?.consumerUid ?? null,
+            dbProviderId: dbEscrow?.providerId ?? null,
+            onChainConsumer: liveVault.consumer ?? null,
+            onChainProvider: liveVault.provider ?? null,
+          }))
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "UNAUTHORIZED_CALLER: Only the buyer, merchant, or a Founding Elder/Steward may open a dispute.",
+            },
+            { status: 403 }
+          );
+        }
+
         const claimant = String(
           consumerAddress || liveVault.consumer || signer.publicKey()
         ).trim();
@@ -852,6 +1035,17 @@ export async function POST(req: NextRequest) {
       }
 
       case "RESOLVE": {
+        if (authRes.kind === "CALLER" && !authRes.caller.isSteward) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "UNAUTHORIZED_RESOLVER: Only a Founding Elder/Steward or verified server worker may invoke vault RESOLVE.",
+            },
+            { status: 403 }
+          );
+        }
+
         if (!isValidAddress(adminAddress) || !isValidAddress(payoutToAddress)) {
           return NextResponse.json(
             {

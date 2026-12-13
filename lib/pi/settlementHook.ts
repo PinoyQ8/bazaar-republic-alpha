@@ -89,6 +89,87 @@ function normalizePositiveAmount(amount: number | string | null | undefined): nu
   return numeric;
 }
 
+const SANCTIONED_NODE_STATUSES = new Set([
+  "FROZEN",
+  "SUSPENDED",
+  "QUARANTINED",
+  "REVOKED",
+]);
+
+export interface PioneerPaymentStandingResult {
+  allowed: boolean;
+  nodeFrozen: boolean;
+  reason?: string;
+  status?: string;
+  warning?: string;
+}
+
+/**
+ * Checks PioneerNode sanction/freeze standing BEFORE calling Pi Platform approve/complete
+ * so funds are never captured on Pi Servers for frozen, suspended, or quarantined accounts.
+ */
+export async function checkPioneerPaymentStanding(
+  pioneerUid: string | null | undefined
+): Promise<PioneerPaymentStandingResult> {
+  const cleanUid = typeof pioneerUid === "string" ? pioneerUid.trim() : "";
+  if (!cleanUid) {
+    return { allowed: true, nodeFrozen: false };
+  }
+
+  const prisma = getSettlementPrisma();
+  if (!prisma?.pioneerNode?.findUnique) {
+    return {
+      allowed: true,
+      nodeFrozen: false,
+      warning: "PRISMA_CLIENT_UNAVAILABLE_FOR_STANDING_CHECK",
+    };
+  }
+
+  try {
+    const node = await prisma.pioneerNode.findUnique({
+      where: { uid: cleanUid },
+      select: {
+        uid: true,
+        status: true,
+        isFrozen: true,
+        isUnderRemoteRescue: true,
+        quarantineStatus: true,
+      },
+    });
+
+    if (!node) {
+      return { allowed: true, nodeFrozen: false };
+    }
+
+    const statusUpper = String(node.status || "").trim().toUpperCase();
+    const quarantineUpper = String(node.quarantineStatus || "NONE")
+      .trim()
+      .toUpperCase();
+
+    if (
+      node.isFrozen ||
+      node.isUnderRemoteRescue ||
+      SANCTIONED_NODE_STATUSES.has(statusUpper) ||
+      SANCTIONED_NODE_STATUSES.has(quarantineUpper)
+    ) {
+      return {
+        allowed: false,
+        nodeFrozen: true,
+        status: statusUpper || "FROZEN",
+        reason: `NODE_FROZEN:${cleanUid}`,
+      };
+    }
+
+    return { allowed: true, nodeFrozen: false, status: statusUpper || "ACTIVE" };
+  } catch (err) {
+    return {
+      allowed: true,
+      nodeFrozen: false,
+      warning: `NODE_SANCTION_CHECK_FAILED:${(err as Error)?.message || "unknown"}`,
+    };
+  }
+}
+
 export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
   const paymentId = String(input.paymentId || "").trim();
   const txid = String(input.txid || "").trim();
@@ -97,14 +178,35 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     throw new Error("[SETTLEMENT_HOOK] Both paymentId and txid are required.");
   }
 
-  const numericAmount = normalizePositiveAmount(input.amount);
+  const rawPayment = input.rawPayment;
+  const rawMeta =
+    rawPayment?.metadata && typeof rawPayment.metadata === "object"
+      ? (rawPayment.metadata as Record<string, unknown>)
+      : null;
+
+  const fallbackAmount =
+    input.amount ??
+    (typeof rawPayment?.amount === "number" ||
+    typeof rawPayment?.amount === "string"
+      ? rawPayment.amount
+      : null);
+
+  const numericAmount = normalizePositiveAmount(fallbackAmount);
   const prisma = getSettlementPrisma();
-  const cleanPioneerUid = input.pioneerUid?.trim() || null;
+  const cleanPioneerUid =
+    input.pioneerUid?.trim() ||
+    (typeof rawPayment?.user_uid === "string" ? rawPayment.user_uid.trim() : "") ||
+    (typeof rawMeta?.pioneer_uid === "string" ? rawMeta.pioneer_uid.trim() : "") ||
+    null;
   const merchantUid =
     input.merchantUid?.trim() ||
+    (typeof rawMeta?.merchantUid === "string" ? rawMeta.merchantUid.trim() : "") ||
     process.env.PI_MERCHANT_UID?.trim() ||
     "bazaar_merchant";
-  const cleanEscrowId = input.escrowId?.trim() || null;
+  const cleanEscrowId =
+    input.escrowId?.trim() ||
+    (typeof rawMeta?.escrowId === "string" ? rawMeta.escrowId.trim() : "") ||
+    null;
 
   let paymentRecorded = false;
   let escrowUpdated = false;
@@ -117,26 +219,17 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     warnings.push("PRISMA_CLIENT_UNAVAILABLE");
   }
 
-  if (cleanPioneerUid && prisma?.pioneerNode?.findUnique) {
-    try {
-      const node = await prisma.pioneerNode.findUnique({
-        where: { uid: cleanPioneerUid },
-      });
-      if (
-        node?.isFrozen ||
-        String(node?.status || "").toUpperCase() === "FROZEN"
-      ) {
-        nodeFrozen = true;
-        warnings.push(`NODE_FROZEN:${cleanPioneerUid}`);
-      }
-    } catch (err) {
-      warnings.push(
-        `NODE_SANCTION_CHECK_FAILED:${(err as Error)?.message || "unknown"}`
-      );
-    }
+  const standing = await checkPioneerPaymentStanding(cleanPioneerUid);
+  if (standing.warning) {
+    warnings.push(standing.warning);
+  }
+  if (!standing.allowed || standing.nodeFrozen) {
+    nodeFrozen = true;
+    warnings.push(standing.reason || `NODE_FROZEN:${cleanPioneerUid || "UNKNOWN"}`);
   }
 
-  if (prisma?.payment?.upsert) {
+  // Block settlement ledger/payment/escrow mutations when node is frozen/sanctioned
+  if (!nodeFrozen && prisma?.payment?.upsert) {
     if (!cleanPioneerUid) {
       warnings.push("MISSING_PIONEER_UID_FOR_PAYMENT_UPSERT");
     } else {
@@ -166,7 +259,7 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     }
   }
 
-  if (cleanEscrowId && prisma?.escrowLock?.updateMany) {
+  if (!nodeFrozen && cleanEscrowId && prisma?.escrowLock?.updateMany) {
     try {
       const updateResult = await prisma.escrowLock.updateMany({
         where: {
@@ -190,7 +283,7 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     }
   }
 
-  if (prisma?.meshLedger?.findFirst && prisma?.meshLedger?.create) {
+  if (!nodeFrozen && prisma?.meshLedger?.findFirst && prisma?.meshLedger?.create) {
     try {
       const existing = await prisma.meshLedger.findFirst({
         where: {

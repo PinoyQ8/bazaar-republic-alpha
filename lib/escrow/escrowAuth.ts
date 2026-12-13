@@ -1,4 +1,5 @@
 // Location: lib/escrow/escrowAuth.ts
+import crypto from "crypto";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -7,6 +8,8 @@ import {
   type GovernanceTierLevel,
 } from "@/app/lib/governance/tierRbac";
 import { isVerifiedFounderUid } from "@/lib/founder-auth";
+import { verifySyncWorkerSecret } from "@/lib/pos/staff-auth";
+import { verifyMeshHmac } from "@/lib/crypto/hmac";
 
 export interface VerifiedEscrowCaller {
   uid: string;
@@ -20,6 +23,111 @@ export interface VerifiedEscrowCaller {
 export type VerifyEscrowCallerResult =
   | { ok: true; caller: VerifiedEscrowCaller }
   | { ok: false; status: number; error: string };
+
+export type WorkerAuthMechanism = "SYNC_WORKER_SECRET" | "ADMIN_SECRET" | "MESH_HMAC";
+
+export type VerifyEscrowCallerOrWorkerResult =
+  | { ok: true; kind: "CALLER"; caller: VerifiedEscrowCaller }
+  | { ok: true; kind: "WORKER"; mechanism: WorkerAuthMechanism }
+  | { ok: false; status: number; error: string };
+
+function timingSafeEquals(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function resolveConfiguredHmacSecret(): string {
+  return (
+    process.env.MESH_HMAC_SECRET ||
+    process.env.SYNC_WORKER_SECRET ||
+    process.env.ADMIN_SECRET ||
+    ""
+  ).trim();
+}
+
+/**
+ * Verifies server-to-server worker authentication using timing-safe comparison:
+ *  1. `SYNC_WORKER_SECRET` via `Authorization: Bearer` or `x-sync-worker-secret`
+ *  2. Optional `ADMIN_SECRET` via `x-admin-secret` (or `body.adminSecret` when allowed)
+ *  3. Explicit HMAC-SHA256 signature via `x-mesh-signature` or `body.signature`
+ *     (fail-closed: never uses hardcoded fallback secrets)
+ */
+export function verifyWorkerOrHmacRequest(
+  req: NextRequest | Request,
+  body?: Record<string, unknown> | null,
+  options?: {
+    allowAdminSecret?: boolean;
+    hmacPayload?: unknown;
+  }
+): { ok: true; mechanism: WorkerAuthMechanism } | { ok: false } {
+  if (verifySyncWorkerSecret(req)) {
+    return { ok: true, mechanism: "SYNC_WORKER_SECRET" };
+  }
+
+  if (options?.allowAdminSecret) {
+    const expectedAdmin = (process.env.ADMIN_SECRET || "").trim();
+    const suppliedAdmin = (
+      req.headers.get("x-admin-secret") ||
+      (typeof body?.adminSecret === "string" ? body.adminSecret : "")
+    ).trim();
+    if (expectedAdmin && suppliedAdmin && timingSafeEquals(suppliedAdmin, expectedAdmin)) {
+      return { ok: true, mechanism: "ADMIN_SECRET" };
+    }
+  }
+
+  const configuredHmacSecret = resolveConfiguredHmacSecret();
+  if (configuredHmacSecret) {
+    const providedSig = (
+      req.headers.get("x-mesh-signature") ||
+      (typeof body?.signature === "string" ? body.signature : "")
+    ).trim();
+
+    if (providedSig) {
+      let payloadToVerify: unknown = options?.hmacPayload;
+      if (payloadToVerify === undefined && body && typeof body === "object") {
+        const { signature: _sig, adminSecret: _admin, ...rest } = body;
+        payloadToVerify = rest;
+      }
+      if (
+        payloadToVerify !== undefined &&
+        verifyMeshHmac(payloadToVerify, providedSig, configuredHmacSecret)
+      ) {
+        return { ok: true, mechanism: "MESH_HMAC" };
+      }
+    }
+  }
+
+  return { ok: false };
+}
+
+/**
+ * Unified authentication gate for escrow, vault, and settlement routes.
+ * Accepts either a verified server-to-server worker (`SYNC_WORKER_SECRET` / explicit HMAC)
+ * OR a live Pi Browser / Pioneer caller verified by `verifyEscrowCaller()`.
+ */
+export async function verifyEscrowCallerOrWorker(
+  req: NextRequest | Request,
+  body?: Record<string, unknown> | null,
+  options?: {
+    allowAdminSecret?: boolean;
+    hmacPayload?: unknown;
+  }
+): Promise<VerifyEscrowCallerOrWorkerResult> {
+  const worker = verifyWorkerOrHmacRequest(req, body, options);
+  if (worker.ok) {
+    return { ok: true, kind: "WORKER", mechanism: worker.mechanism };
+  }
+
+  const callerRes = await verifyEscrowCaller(req, body);
+  if (!callerRes.ok) {
+    return callerRes;
+  }
+
+  return { ok: true, kind: "CALLER", caller: callerRes.caller };
+}
 
 const SANCTIONED_STATUSES = new Set([
   "FROZEN",

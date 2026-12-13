@@ -4,7 +4,10 @@ import {
   completePiPayment,
   fetchAndAssertPiPaymentNetwork,
 } from "@/lib/pi/piPlatform";
-import { settleConfirmedPiPayment } from "@/lib/pi/settlementHook";
+import {
+  checkPioneerPaymentStanding,
+  settleConfirmedPiPayment,
+} from "@/lib/pi/settlementHook";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +71,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const piReportedUid =
+      typeof check.payment?.user_uid === "string" && check.payment.user_uid.trim()
+        ? check.payment.user_uid.trim()
+        : null;
+    const authoritativeUid = piReportedUid || rawUid;
+
+    // Verify PioneerNode standing BEFORE capturing/completing payment on Pi Servers
+    const preCheck = await checkPioneerPaymentStanding(authoritativeUid);
+    if (!preCheck.allowed || preCheck.nodeFrozen) {
+      console.warn(
+        "[API_PAYMENTS_COMPLETE] Pre-completion blocked for frozen/sanctioned node:",
+        {
+          paymentId,
+          txid,
+          pioneerUid: authoritativeUid,
+          reason: preCheck.reason,
+        }
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          networkLabel: env.networkLabel,
+          txid,
+          nodeFrozen: true,
+          error:
+            "Payment completion blocked: Pioneer node is frozen or sanctioned.",
+          reason: preCheck.reason,
+        },
+        { status: 403 }
+      );
+    }
+
     const completed = await completePiPayment(env, paymentId, txid);
     if (!completed.ok) {
       return NextResponse.json(
@@ -102,13 +139,29 @@ export async function POST(req: NextRequest) {
         ? body.amount
         : null;
 
+    const metaObj =
+      paymentObj?.metadata && typeof paymentObj.metadata === "object"
+        ? (paymentObj.metadata as Record<string, unknown>)
+        : check.payment?.metadata && typeof check.payment.metadata === "object"
+        ? (check.payment.metadata as Record<string, unknown>)
+        : null;
+    const resolvedEscrowId =
+      escrowId ||
+      (typeof metaObj?.escrowId === "string" && metaObj.escrowId.trim()
+        ? metaObj.escrowId.trim()
+        : null);
+    const resolvedUid =
+      (typeof paymentObj?.user_uid === "string" && paymentObj.user_uid.trim()
+        ? paymentObj.user_uid.trim()
+        : null) || authoritativeUid;
+
     const settlement = await settleConfirmedPiPayment({
       paymentId,
       txid,
       network: env.network,
       realm: env.realm,
-      escrowId,
-      pioneerUid: rawUid,
+      escrowId: resolvedEscrowId,
+      pioneerUid: resolvedUid,
       merchantUid,
       amount: rawAmount,
       rawPayment: paymentObj,

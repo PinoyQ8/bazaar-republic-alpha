@@ -8,6 +8,7 @@ import {
   resolveVaultContractId,
 } from "@/lib/soroban-config";
 import { isValidSorobanAddress } from "@/lib/protocol30";
+import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -434,6 +435,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Enforce authenticated Elder/Steward caller (Pi Bearer/session) or verified server worker
+    const authRes = await verifyEscrowCallerOrWorker(req, body);
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { success: false, error: authRes.error },
+        { status: authRes.status }
+      );
+    }
+
     const {
       disputeId,
       escrowId,
@@ -554,7 +564,41 @@ export async function POST(req: NextRequest) {
     let votesForMerchant = Number(rawDispute?.votesForMerchant ?? 0);
     const finalRuling = resolveRuling(ruling, votesForConsumer, votesForMerchant);
     const isFavorConsumer = finalRuling === "FAVOR_CONSUMER";
-    const cleanElderUid = String(elderUid || "").trim();
+    const requestedElderUid = String(elderUid || "").trim();
+
+    let cleanElderUid = "";
+    if (authRes.kind === "CALLER") {
+      if (requestedElderUid && requestedElderUid !== authRes.caller.uid) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "FORBIDDEN_ELDER_IMPERSONATION: Authenticated caller UID does not match elderUid.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (authRes.caller.isFounder) {
+        if (requestedElderUid) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Founder node '${authRes.caller.uid}' is segregated from 5-Elder dispute adjudication.`,
+            },
+            { status: 403 }
+          );
+        }
+        // Founder may only trigger finalization if 3/5 quorum is already recorded (cannot vote)
+        cleanElderUid = "";
+      } else {
+        // Bind vote strictly to the verified caller's UID (never trust spoofed body.elderUid)
+        cleanElderUid = authRes.caller.uid;
+      }
+    } else {
+      // Verified server-to-server worker (SYNC_WORKER_SECRET / explicit HMAC)
+      cleanElderUid = requestedElderUid;
+    }
 
     // Load existing individual vote records for this dispute (matching both ObjectId & legacy string disputeId)
     const existingVotes: Array<{ voterUid: string; decision: "FAVOR_CONSUMER" | "FAVOR_MERCHANT" }> = [];

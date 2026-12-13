@@ -2,6 +2,10 @@ import type { ResolvedMeshEnv } from "@/lib/pi/paymentEnv";
 
 export interface PiPaymentNetworkInfo {
   identifier?: string;
+  user_uid?: string;
+  amount?: number;
+  memo?: string;
+  metadata?: Record<string, unknown>;
   network?: string;
   transaction?: {
     txid?: string;

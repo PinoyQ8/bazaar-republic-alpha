@@ -4,7 +4,10 @@ import {
   completePiPayment,
   fetchAndAssertPiPaymentNetwork,
 } from "@/lib/pi/piPlatform";
-import { settleConfirmedPiPayment } from "@/lib/pi/settlementHook";
+import {
+  checkPioneerPaymentStanding,
+  settleConfirmedPiPayment,
+} from "@/lib/pi/settlementHook";
 
 export async function POST(req: NextRequest) {
   try {
@@ -50,6 +53,43 @@ export async function POST(req: NextRequest) {
         : "";
     const alreadyCompleted = Boolean(payment.status?.developer_completed);
 
+    const paymentMeta =
+      payment.metadata && typeof payment.metadata === "object"
+        ? (payment.metadata as Record<string, unknown>)
+        : null;
+    const resolvedUid =
+      (typeof payment.user_uid === "string" && payment.user_uid.trim()
+        ? payment.user_uid.trim()
+        : null) ||
+      (typeof paymentMeta?.pioneer_uid === "string" &&
+      paymentMeta.pioneer_uid.trim()
+        ? paymentMeta.pioneer_uid.trim()
+        : null) ||
+      (typeof body?.uid === "string" && body.uid.trim()
+        ? body.uid.trim()
+        : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+        ? body.pioneerUid.trim()
+        : null);
+    const resolvedEscrowId =
+      (typeof paymentMeta?.escrowId === "string" && paymentMeta.escrowId.trim()
+        ? paymentMeta.escrowId.trim()
+        : null) ||
+      (typeof body?.escrowId === "string" && body.escrowId.trim()
+        ? body.escrowId.trim()
+        : null);
+    const resolvedMerchantUid =
+      (typeof paymentMeta?.merchantUid === "string" &&
+      paymentMeta.merchantUid.trim()
+        ? paymentMeta.merchantUid.trim()
+        : null) ||
+      (typeof body?.merchantUid === "string" && body.merchantUid.trim()
+        ? body.merchantUid.trim()
+        : null);
+    const resolvedAmount =
+      typeof payment.amount === "number" || typeof payment.amount === "string"
+        ? payment.amount
+        : null;
+
     if (!txid) {
       return NextResponse.json({
         success: true,
@@ -58,6 +98,24 @@ export async function POST(req: NextRequest) {
         realm: env.realm,
         payment,
       });
+    }
+
+    // Verify PioneerNode standing BEFORE completing an uncompleted payment on Pi Servers
+    const preCheck = await checkPioneerPaymentStanding(resolvedUid);
+    if (!preCheck.allowed || preCheck.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          nodeFrozen: true,
+          error:
+            "Incomplete payment recovery blocked: Pioneer node is frozen or sanctioned.",
+          reason: preCheck.reason,
+        },
+        { status: 403 }
+      );
     }
 
     if (!alreadyCompleted) {
@@ -88,6 +146,10 @@ export async function POST(req: NextRequest) {
       txid,
       network: env.network,
       realm: env.realm,
+      escrowId: resolvedEscrowId,
+      pioneerUid: resolvedUid,
+      merchantUid: resolvedMerchantUid,
+      amount: resolvedAmount,
       rawPayment: payment as Record<string, unknown>,
     });
 
