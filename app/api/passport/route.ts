@@ -1,15 +1,61 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateToken } from "@/lib/auth/token-validation";
-import { attachPassportCookie, isFounderUid } from "@/lib/auth/founderPassport";
+import {
+  attachPassportCookie,
+  isFounderUid,
+  PASSPORT_COOKIE_NAME,
+  PassportCookiePayload,
+  verifyPassportToken,
+} from "@/lib/auth/founderPassport";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const PIONEER_SELECT = {
+  id: true,
+  uid: true,
+  username: true,
+  walletAddress: true,
+  tier: true,
+  assignedChamber: true,
+  status: true,
+  isFrozen: true,
+  trustScore: true,
+  uptimeShield: true,
+  stakedPi: true,
+  mintedPiTotal: true,
+  dormancyPiBalance: true,
+  mbzrBalance: true,
+  mbzrBalanceSubunits: true,
+  mbzrBalanceFormatted: true,
+  syncState: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const wallet = (searchParams.get("wallet") || "").trim();
-  const uid = (searchParams.get("uid") || "").trim();
+  const queryWallet = (searchParams.get("wallet") || "").trim();
+  const queryUid = (searchParams.get("uid") || "").trim();
+
+  let wallet = queryWallet;
+  let uid = queryUid;
+  let cookiePayload: PassportCookiePayload | null = null;
+
+  if (!wallet && !uid) {
+    try {
+      const cookieStore = await cookies();
+      const rawCookie = cookieStore.get(PASSPORT_COOKIE_NAME)?.value;
+      cookiePayload = verifyPassportToken(rawCookie);
+      if (cookiePayload?.uid) {
+        uid = cookiePayload.uid.trim();
+      }
+    } catch {
+      cookiePayload = null;
+    }
+  }
 
   if (!wallet && !uid) {
     return NextResponse.json(
@@ -32,30 +78,43 @@ export async function GET(req: Request) {
 
     const pioneer = await prisma.pioneerNode.findFirst({
       where: whereClause,
-      select: {
-        id: true,
-        uid: true,
-        username: true,
-        walletAddress: true,
-        tier: true,
-        assignedChamber: true,
-        status: true,
-        isFrozen: true,
-        trustScore: true,
-        uptimeShield: true,
-        stakedPi: true,
-        mintedPiTotal: true,
-        dormancyPiBalance: true,
-        mbzrBalance: true,
-        mbzrBalanceSubunits: true,
-        mbzrBalanceFormatted: true,
-        syncState: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: PIONEER_SELECT,
     });
 
     if (!pioneer) {
+      if (cookiePayload?.active && uid && isFounderUid(uid)) {
+        const now = new Date().toISOString();
+        return NextResponse.json(
+          {
+            active: true,
+            registered: true,
+            source: "passport_cookie_fallback",
+            pioneer: {
+              id: `founder-${uid}`,
+              uid,
+              username: cookiePayload.username || "PinoyQ8",
+              walletAddress: null,
+              tier: "BAZAAR_FOUNDER",
+              assignedChamber: "FOUNDER",
+              status: "ACTIVE",
+              isFrozen: false,
+              trustScore: 100,
+              uptimeShield: 100,
+              stakedPi: 0,
+              mintedPiTotal: 0,
+              dormancyPiBalance: 0,
+              mbzrBalance: 0,
+              mbzrBalanceSubunits: "0",
+              mbzrBalanceFormatted: "0",
+              syncState: "COOKIE_VERIFIED",
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          { status: 200 }
+        );
+      }
+
       return NextResponse.json(
         {
           active: false,
