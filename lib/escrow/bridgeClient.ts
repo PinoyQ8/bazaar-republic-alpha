@@ -113,6 +113,10 @@ export interface BridgeRequestOptions {
   pioneerUid?: string;
   /** Overrides client-level `x-sync-worker-secret` header for this call. */
   syncWorkerSecret?: string;
+  /** Overrides client-level `x-mesh-signature` HMAC header for this call. */
+  meshSignature?: string;
+  /** Overrides client-level `x-admin-secret` header for this call. */
+  adminSecret?: string;
   /** Extra per-request headers. */
   headers?: Record<string, string>;
   /** Optional AbortSignal for timeout/cancellation. */
@@ -170,6 +174,24 @@ export class BazaarEscrowBridgeClient {
     ).trim();
     if (workerSecret && !headers["x-sync-worker-secret"]) {
       headers["x-sync-worker-secret"] = workerSecret;
+    }
+
+    const meshSig = (
+      opts?.meshSignature ??
+      this.config.meshSignature ??
+      ""
+    ).trim();
+    if (meshSig && !headers["x-mesh-signature"]) {
+      headers["x-mesh-signature"] = meshSig;
+    }
+
+    const adminSecret = (
+      opts?.adminSecret ??
+      this.config.adminSecret ??
+      ""
+    ).trim();
+    if (adminSecret && !headers["x-admin-secret"]) {
+      headers["x-admin-secret"] = adminSecret;
     }
 
     const init: RequestInit = {
@@ -297,8 +319,8 @@ export class BazaarEscrowBridgeClient {
 
   /**
    * Locks buyer collateral on-chain in Soroban Protocol 30 `BazaarVault` and upserts `EscrowLock` (`LOCKED`).
-   * Note: `/api/escrow/lock` treats numeric amounts >= 10,000 as stroops; keep `amount` < 10,000 Pi
-   * or pass integer stroops explicitly.
+   * Uses explicit `amountStroops` (or Pi `amount`/`amountPi` with no magnitude heuristic) and optionally
+   * links a verified `Payment.paymentId` record.
    */
   async lockEscrowOnChain(
     input: EscrowLockRequest,
@@ -323,7 +345,8 @@ export class BazaarEscrowBridgeClient {
    * Composite Flow 1 for external Pi utilities:
    * 1. Optionally creates a `PENDING_ONCHAIN` `EscrowLock` draft (`/api/escrow/create`) when no `escrowId` is provided.
    * 2. Completes & verifies the Pi U2A payment (`/api/payments/complete`) and links `paymentId`/`txid` to `escrowId`.
-   * 3. Optionally submits the live Soroban Protocol 30 lock (`/api/escrow/lock`) when `lockOnChain` is true.
+   * 3. Optionally submits the live Soroban Protocol 30 lock (`/api/escrow/lock`) with explicit `amountStroops`
+   *    and verified `paymentId` linkage when `lockOnChain` is true.
    */
   async verifyPaymentAndLockEscrow(
     params: {
@@ -385,7 +408,11 @@ export class BazaarEscrowBridgeClient {
           consumerAddress: params.consumerAddress,
           providerAddress: params.providerAddress,
           providerId: params.providerId,
-          amount: params.amountPi,
+          amountStroops: piToStroopsString(params.amountPi),
+          amountPi: params.amountPi,
+          paymentId: payment.settlement.persistence.paymentRecorded
+            ? params.paymentId
+            : undefined,
           timelockHours: params.timelockHours ?? 48,
           description: params.serviceDescription,
         },
@@ -653,7 +680,11 @@ export class BazaarEscrowBridgeClient {
     return this.request<A2UCreatePaymentResponse>(
       "POST",
       "/api/payments/a2u",
-      { ...input, step: "create" },
+      {
+        ...input,
+        network: input.network ?? this.config.network,
+        step: "create",
+      },
       opts
     );
   }
@@ -665,7 +696,11 @@ export class BazaarEscrowBridgeClient {
     return this.request<A2UCompletePaymentResponse>(
       "POST",
       "/api/payments/a2u",
-      { ...input, step: "complete" },
+      {
+        ...input,
+        network: input.network ?? this.config.network,
+        step: "complete",
+      },
       opts
     );
   }

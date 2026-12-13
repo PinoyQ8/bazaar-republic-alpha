@@ -145,6 +145,9 @@ export interface PiIncompletePaymentRequest {
   paymentId: string;
   txid?: string;
   uid?: string;
+  pioneerUid?: string;
+  escrowId?: string;
+  merchantUid?: string;
   network?: BridgeMeshNetwork;
 }
 
@@ -169,11 +172,14 @@ export interface A2UCreatePaymentRequest {
   memo?: string;
   vaultId?: string;
   escrowId?: string;
+  network?: BridgeMeshNetwork;
 }
 
 export interface A2UCreatePaymentResponse {
   success: true;
   status: "CREATED";
+  network: BridgeMeshNetwork;
+  realm: BridgeAppRealm;
   paymentId?: string;
   payment: Record<string, unknown>;
 }
@@ -187,13 +193,18 @@ export interface A2UCompletePaymentRequest {
   amount: number;
   vaultId?: string;
   escrowId?: string;
+  network?: BridgeMeshNetwork;
 }
 
 export interface A2UCompletePaymentResponse {
   success: true;
   status: "COMPLETED";
+  network: BridgeMeshNetwork;
+  realm: BridgeAppRealm;
   paymentId: string;
   txid: string;
+  escrowUpdated: boolean;
+  warnings: string[];
   payment: Record<string, unknown>;
 }
 
@@ -280,16 +291,21 @@ export interface EscrowLockRequest {
   providerAddress?: string;
   providerId?: string;
   providerUid?: string;
-  /**
-   * Amount in Pi (if < 10,000) or raw stroops (if >= 10,000).
-   * Prefer passing explicit integer stroops via `/api/vault` for amounts >= 10,000 Pi.
-   */
-  amount: number;
+  /** Exact integer stroops (preferred; 1 Pi = 10,000,000 stroops). */
+  amountStroops?: string | number;
+  /** Explicit Pi amount (always interpreted as Pi unless `amountUnit: "STROOPS"` is set). */
+  amount?: number;
+  amountPi?: number;
+  amountUnit?: "PI" | "STROOPS";
+  /** Optional verified Pi Payment.paymentId to link against the EscrowLock record. */
+  paymentId?: string;
   timelockHours?: number;
   testDurationSecs?: number;
   isTest?: boolean;
   tokenContract?: string;
   description?: string;
+  /** Optional fallback if not sending Authorization: Bearer header */
+  accessToken?: string;
 }
 
 export interface EscrowLockResponse {
@@ -299,7 +315,10 @@ export interface EscrowLockResponse {
   txHash: string;
   consumerAddress: string;
   providerAddress: string;
+  amountStroops: string;
   amountPi: string;
+  paymentId: string | null;
+  paymentVerified: boolean;
   expiresAt: string;
   durationSecs: number;
   dbSynced: boolean;
@@ -623,14 +642,18 @@ export interface VerifiedPaymentEscrowResult {
 export interface BazaarEscrowBridgeClientConfig {
   /** Base origin of the Bazaar Republic deployment (e.g. "https://bazaarrepublic3496.pinet.com" or "" for same-origin). */
   baseUrl?: string;
-  /** Optional Pi OAuth Bearer token (`Pi.authenticate(...).accessToken`) for buyer/party escrow actions. */
+  /** Optional Pi OAuth Bearer token (`Pi.authenticate(...).accessToken`) for buyer/party/elder escrow actions. */
   accessToken?: string;
-  /** Optional Pioneer UID forwarded via `x-pioneer-uid` for RBAC-gated endpoints such as `/api/escrow/lock`. */
+  /** Optional Pioneer UID forwarded via `x-pioneer-uid` (only honored alongside verified auth). */
   pioneerUid?: string;
   /** Optional explicit network hint (`"testnet"` | `"mainnet"`) for `/api/payments/*` routes. */
   network?: BridgeMeshNetwork;
-  /** Optional server-only `SYNC_WORKER_SECRET` for scoped listing (`/api/escrow/list`) or sweep triggers. */
+  /** Optional server-only `SYNC_WORKER_SECRET` for server-to-server escrow/vault/A2U & sweep calls. */
   syncWorkerSecret?: string;
+  /** Optional server-only `x-mesh-signature` HMAC-SHA256 header for signed server-to-server calls. */
+  meshSignature?: string;
+  /** Optional server-only `ADMIN_SECRET` forwarded via `x-admin-secret` for A2U dispatch. */
+  adminSecret?: string;
   /** Optional extra headers (for example, `Cookie: bzr_passport=...` on Mainnet server-to-server calls). */
   defaultHeaders?: Record<string, string>;
   /** Custom `fetch` implementation (defaults to global `fetch`). */

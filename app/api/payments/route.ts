@@ -5,7 +5,10 @@ import {
   completePiPayment,
   fetchAndAssertPiPaymentNetwork,
 } from "@/lib/pi/piPlatform";
-import { settleConfirmedPiPayment } from "@/lib/pi/settlementHook";
+import {
+  checkPioneerPaymentStanding,
+  settleConfirmedPiPayment,
+} from "@/lib/pi/settlementHook";
 
 function resolveRequestEnv(req: NextRequest, explicitNetwork?: unknown) {
   const hostOrOrigin =
@@ -89,6 +92,27 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const approveUid =
+        typeof check.payment?.user_uid === "string" && check.payment.user_uid.trim()
+          ? check.payment.user_uid.trim()
+          : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+          ? body.pioneerUid.trim()
+          : null;
+      const approveStanding = await checkPioneerPaymentStanding(approveUid);
+      if (!approveStanding.allowed || approveStanding.nodeFrozen) {
+        return NextResponse.json(
+          {
+            success: false,
+            network: env.network,
+            realm: env.realm,
+            nodeFrozen: true,
+            error: "Payment approval blocked: Pioneer node is frozen or sanctioned.",
+            reason: approveStanding.reason,
+          },
+          { status: 403 }
+        );
+      }
+
       const approved = await approvePiPayment(env, paymentId);
       if (!approved.ok) {
         return NextResponse.json(
@@ -147,6 +171,29 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const authoritativeUid =
+        (typeof check.payment?.user_uid === "string" &&
+        check.payment.user_uid.trim()
+          ? check.payment.user_uid.trim()
+          : null) || pioneerUid;
+      const preCheck = await checkPioneerPaymentStanding(authoritativeUid);
+      if (!preCheck.allowed || preCheck.nodeFrozen) {
+        return NextResponse.json(
+          {
+            success: false,
+            network: env.network,
+            realm: env.realm,
+            networkLabel: env.networkLabel,
+            txid,
+            nodeFrozen: true,
+            error:
+              "Payment completion blocked: Pioneer node is frozen or sanctioned.",
+            reason: preCheck.reason,
+          },
+          { status: 403 }
+        );
+      }
+
       const completed = await completePiPayment(env, paymentId, txid);
       if (!completed.ok) {
         return NextResponse.json(
@@ -173,13 +220,23 @@ export async function POST(req: NextRequest) {
           ? (completed.data.payment as Record<string, unknown>)
           : completed.data;
 
+      const completeMeta =
+        paymentObj?.metadata && typeof paymentObj.metadata === "object"
+          ? (paymentObj.metadata as Record<string, unknown>)
+          : null;
+      const resolvedEscrowId =
+        escrowId ||
+        (typeof completeMeta?.escrowId === "string" && completeMeta.escrowId.trim()
+          ? completeMeta.escrowId.trim()
+          : null);
+
       const settlement = await settleConfirmedPiPayment({
         paymentId,
         txid,
         network: env.network,
         realm: env.realm,
-        escrowId,
-        pioneerUid,
+        escrowId: resolvedEscrowId,
+        pioneerUid: authoritativeUid,
         amount:
           typeof paymentObj?.amount === "number" ||
           typeof paymentObj?.amount === "string"
@@ -187,6 +244,23 @@ export async function POST(req: NextRequest) {
             : null,
         rawPayment: paymentObj,
       });
+
+      if (settlement.nodeFrozen) {
+        return NextResponse.json(
+          {
+            success: false,
+            action: "complete",
+            network: env.network,
+            realm: env.realm,
+            networkLabel: env.networkLabel,
+            txid,
+            nodeFrozen: true,
+            error: "Settlement blocked: Pioneer node is frozen.",
+            settlement,
+          },
+          { status: 403 }
+        );
+      }
 
       return NextResponse.json({
         success: true,
@@ -219,6 +293,27 @@ export async function POST(req: NextRequest) {
         ? payment.transaction.txid.trim()
         : "";
     const alreadyCompleted = Boolean(payment.status?.developer_completed);
+    const incompleteMeta =
+      payment.metadata && typeof payment.metadata === "object"
+        ? (payment.metadata as Record<string, unknown>)
+        : null;
+    const incompleteUid =
+      (typeof payment.user_uid === "string" && payment.user_uid.trim()
+        ? payment.user_uid.trim()
+        : null) ||
+      (typeof body?.uid === "string" && body.uid.trim()
+        ? body.uid.trim()
+        : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+        ? body.pioneerUid.trim()
+        : null);
+    const incompleteEscrowId =
+      (typeof incompleteMeta?.escrowId === "string" &&
+      incompleteMeta.escrowId.trim()
+        ? incompleteMeta.escrowId.trim()
+        : null) ||
+      (typeof body?.escrowId === "string" && body.escrowId.trim()
+        ? body.escrowId.trim()
+        : null);
 
     if (!txid) {
       return NextResponse.json({
@@ -228,6 +323,23 @@ export async function POST(req: NextRequest) {
         realm: env.realm,
         payment,
       });
+    }
+
+    const incompleteStanding = await checkPioneerPaymentStanding(incompleteUid);
+    if (!incompleteStanding.allowed || incompleteStanding.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          nodeFrozen: true,
+          error:
+            "Incomplete payment recovery blocked: Pioneer node is frozen or sanctioned.",
+          reason: incompleteStanding.reason,
+        },
+        { status: 403 }
+      );
     }
 
     if (!alreadyCompleted) {
@@ -258,6 +370,12 @@ export async function POST(req: NextRequest) {
       txid,
       network: env.network,
       realm: env.realm,
+      escrowId: incompleteEscrowId,
+      pioneerUid: incompleteUid,
+      amount:
+        typeof payment.amount === "number" || typeof payment.amount === "string"
+          ? payment.amount
+          : null,
       rawPayment: payment as Record<string, unknown>,
     });
 

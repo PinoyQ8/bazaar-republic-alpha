@@ -4,6 +4,7 @@ import {
   approvePiPayment,
   fetchAndAssertPiPaymentNetwork,
 } from "@/lib/pi/piPlatform";
+import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,27 @@ export async function POST(req: NextRequest) {
           error: check.error,
         },
         { status: check.status === 409 ? 409 : 502 }
+      );
+    }
+
+    const piUserUid =
+      typeof check.payment?.user_uid === "string" && check.payment.user_uid.trim()
+        ? check.payment.user_uid.trim()
+        : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+        ? body.pioneerUid.trim()
+        : null;
+    const standing = await checkPioneerPaymentStanding(piUserUid);
+    if (!standing.allowed || standing.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          nodeFrozen: true,
+          error: "Payment approval blocked: Pioneer node is frozen or sanctioned.",
+          reason: standing.reason,
+        },
+        { status: 403 }
       );
     }
 
