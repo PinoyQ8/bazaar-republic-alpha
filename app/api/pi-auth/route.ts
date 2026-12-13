@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { validateToken } from "@/lib/auth/token-validation";
 import { PioneerNode } from "@/models/PioneerNode";
+import { attachPassportCookie, isFounderUid } from "@/lib/auth/founderPassport";
 
 export const dynamic = "force-dynamic";
 
@@ -63,55 +64,90 @@ export async function POST(req: Request) {
 
     const verifiedUid = auth.uid;
     const verifiedUsername = auth.username;
+    const founder = isFounderUid(verifiedUid);
 
     await ensureMongoConnected();
 
     const now = new Date();
+    const setFields: Record<string, unknown> = {
+      username: verifiedUsername,
+      lastActivityTimestamp: now,
+    };
+
+    if (founder) {
+      setFields.tier = "BAZAAR_FOUNDER";
+      setFields.assignedChamber = "FOUNDER";
+      setFields.status = "ACTIVE";
+      setFields.isFrozen = false;
+    }
+
     const node: any = await PioneerNode.findOneAndUpdate(
       { uid: verifiedUid },
       {
         $setOnInsert: {
           uid: verifiedUid,
           status: "ACTIVE",
-          tier: "CITIZEN",
-          trustScore: 10,
+          tier: founder ? "BAZAAR_FOUNDER" : "CITIZEN",
+          assignedChamber: founder ? "FOUNDER" : "CITIZEN",
+          trustScore: 100,
           stakedPi: 0,
           isFrozen: false,
           createdAt: now,
         },
-        $set: {
-          username: verifiedUsername,
-          lastActivityTimestamp: now,
-        },
+        $set: setFields,
       },
       { upsert: true, new: true }
     );
 
     const nodeStatus = String(node?.status || "").toUpperCase();
-    if (
-      node?.isFrozen ||
+    const isFrozen =
+      Boolean(node?.isFrozen) ||
       nodeStatus === "FROZEN" ||
       nodeStatus === "QUARANTINED" ||
-      nodeStatus === "SUSPENDED"
-    ) {
+      nodeStatus === "SUSPENDED";
+
+    if (isFrozen) {
       return NextResponse.json(
         { success: false, code: "NODE_SANCTIONED", error: "NODE_SANCTIONED_FROZEN" },
         { status: 403 }
       );
     }
 
-    return NextResponse.json(
+    const resolvedTier = String(node?.tier || (founder ? "BAZAAR_FOUNDER" : "CITIZEN"));
+    const resolvedChamber = String(node?.assignedChamber || (founder ? "FOUNDER" : "CITIZEN"));
+    const hasActivePassport =
+      founder ||
+      (nodeStatus === "ACTIVE" && resolvedTier !== "UNREGISTERED");
+
+    const response = NextResponse.json(
       {
         success: true,
+        passportIssued: hasActivePassport,
+        isFounder: founder,
         user: {
           uid: verifiedUid,
           username: verifiedUsername,
-          tier: node?.tier ?? "CITIZEN",
+          tier: resolvedTier,
+          assignedChamber: resolvedChamber,
           status: node?.status ?? "ACTIVE",
         },
       },
       { status: 200 }
     );
+
+    if (hasActivePassport) {
+      attachPassportCookie(response, {
+        uid: verifiedUid,
+        username: verifiedUsername,
+        tier: resolvedTier,
+        chamber: resolvedChamber,
+        active: true,
+        isFounder: founder,
+        issuedAt: Date.now(),
+      });
+    }
+
+    return response;
   } catch (error: any) {
     console.error("[MESH-BRIDGE] AUTH FRACTURE:", error?.message || error);
     return NextResponse.json(
