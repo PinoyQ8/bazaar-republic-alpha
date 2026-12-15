@@ -1,4 +1,5 @@
 // Location: app/api/escrow/refund/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
@@ -20,6 +21,9 @@ import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => null);
     if (

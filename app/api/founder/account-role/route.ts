@@ -1,4 +1,5 @@
-﻿// Location: app/api/founder/account-role/route.ts
+// Location: app/api/founder/account-role/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
@@ -57,6 +58,9 @@ function defaultChamberForTier(tier: string): string {
 }
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
 

@@ -1,3 +1,4 @@
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { EscrowVault } from "@/models/EscrowVault";
@@ -17,6 +18,9 @@ async function connectDB() {
 }
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") {

@@ -1,8 +1,12 @@
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextResponse } from 'next/server';
 import { connectToLedger } from '@/lib/mongodb';
 import { Proposal } from '@/models/proposal'; 
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const { proposalId, founderUid, reason } = await req.json();
 

@@ -1,4 +1,5 @@
 // Location: app/api/governance/proposals/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import type {
   GovernanceChamber,
@@ -93,6 +94,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json();
     const {

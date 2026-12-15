@@ -3,6 +3,7 @@
 
 import React from "react";
 import { usePathname } from "next/navigation";
+import MainnetDemoBanner from "@/components/MainnetDemoBanner";
 import { TestnetNoticeBanner } from "@/components/TestnetNoticeBanner";
 import MeshMobileNav from "@/components/MeshMobileNav";
 import DemoTourPill from "@/components/DemoTourPill";
@@ -57,6 +58,7 @@ export default function RootAppShell({
   // Default Bazaar Republic mobile-first DAO & Pioneer shell
   return (
     <div className="w-full max-w-lg min-h-dvh flex flex-col relative bg-slate-950 overflow-x-hidden sm:border-x sm:border-slate-800/80">
+      <MainnetDemoBanner />
       <TestnetNoticeBanner />
       <main className="flex-1 w-full min-w-0 px-3 sm:px-4 pt-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         {children}

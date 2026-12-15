@@ -1,4 +1,5 @@
-﻿// Location: app/api/vault/sweep-pending/route.ts
+// Location: app/api/vault/sweep-pending/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import {
   authorizePosAdmin,
@@ -8,6 +9,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   let isWorker = false;
 
   // 1. Authorization guard runs first inside an isolated try/catch before any DB, worker, or body parsing.

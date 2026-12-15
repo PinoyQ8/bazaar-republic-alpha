@@ -1,4 +1,5 @@
 // Location: app/api/engage-stasis/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
@@ -6,6 +7,9 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(request);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await request.json().catch(() => ({}));
     const citizenUid = String(

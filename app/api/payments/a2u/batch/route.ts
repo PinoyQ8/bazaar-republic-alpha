@@ -1,3 +1,4 @@
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyMeshHmac } from '@/lib/crypto/hmac';
@@ -23,6 +24,9 @@ function isValidTxid(txid: unknown): txid is string {
 }
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const apiKey = process.env.PI_API_KEY?.trim();
     if (!apiKey) {

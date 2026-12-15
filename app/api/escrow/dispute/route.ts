@@ -1,4 +1,5 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
@@ -129,6 +130,9 @@ async function selectVrfElders(
 }
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
     if (

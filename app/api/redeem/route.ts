@@ -1,4 +1,5 @@
-﻿// Location: app/api/redeem/route.ts
+// Location: app/api/redeem/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/prisma';
@@ -15,6 +16,9 @@ export const dynamic = 'force-dynamic';
 const MONTHLY_PENALTY_DECAY = 0.025; // Aligned with app/alpha-track/page.tsx:54
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => null);
     const rawUid = body?.uid ?? body?.sender ?? body?.pioneerUid ?? '';
