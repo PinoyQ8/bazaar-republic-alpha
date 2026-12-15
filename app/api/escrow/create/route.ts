@@ -1,4 +1,5 @@
 // Location: app/api/escrow/create/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyNodeExecution } from "@/lib/rbac/guard";
@@ -9,6 +10,9 @@ import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") {

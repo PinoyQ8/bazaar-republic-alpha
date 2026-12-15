@@ -33,6 +33,7 @@ export interface PioneerState {
   isAuthenticated: boolean;
   isHydrated: boolean;
   accessToken: string | null;
+  isDemo?: boolean;
 }
 
 export interface RoleSwitchParams {
@@ -55,6 +56,7 @@ export interface AuthContextType {
   accessToken: string | null;
   hasActiveRole: boolean;
   isFounder: boolean;
+  isDemo: boolean;
 }
 
 const PLACEHOLDER_TOKENS = new Set([
@@ -95,6 +97,7 @@ const FALLBACK_AUTH: AuthContextType = {
   accessToken: null,
   hasActiveRole: false,
   isFounder: false,
+  isDemo: false,
 };
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -177,6 +180,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           });
           if (sessionRes.ok) {
             const sessionData = await sessionRes.json().catch(() => null);
+
             if (sessionData?.authenticated && sessionData?.pioneer?.uid) {
               const node = sessionData.pioneer;
               let syncedState: PioneerState | null = null;
@@ -196,6 +200,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                   trustScore: node.trustScore ?? prev.trustScore ?? 100,
                   isAuthenticated: true,
                   isHydrated: true,
+                  isDemo: false,
                 };
                 if (typeof window !== "undefined") {
                   localStorage.setItem("pi_auth_user", JSON.stringify(syncedState));
@@ -207,6 +212,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               });
               return syncedState;
             }
+
+            if (sessionData?.isDemo && !sessionData?.pioneer?.uid) {
+              if (typeof window !== "undefined") {
+                localStorage.removeItem("pi_auth_user");
+                localStorage.removeItem("mesh_session_active");
+              }
+              const demoState: PioneerState = {
+                ...FALLBACK_PIONEER,
+                role: "DEMO_READ_ONLY",
+                isAuthenticated: false,
+                isHydrated: true,
+                isDemo: true,
+              };
+              setPioneer(demoState);
+              return demoState;
+            }
+
             if (
               sessionData?.error &&
               (sessionData.error === "NODE_SANCTIONED_FROZEN" ||
@@ -218,7 +240,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 localStorage.removeItem("pi_auth_user");
                 localStorage.removeItem("mesh_session_active");
               }
-              setPioneer({ ...FALLBACK_PIONEER, isHydrated: true });
+              setPioneer({ ...FALLBACK_PIONEER, isHydrated: true, isDemo: false });
               return null;
             }
           }
@@ -265,6 +287,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             trustScore: node.trustScore ?? prev.trustScore ?? 100,
             isAuthenticated: true,
             isHydrated: true,
+            isDemo: false,
           };
           if (typeof window !== "undefined") {
             localStorage.setItem("pi_auth_user", JSON.stringify(syncedState));
@@ -619,16 +642,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const contextValue = useMemo(() => {
+    const isDemo = Boolean(pioneer.isDemo);
     const normalizedRole = (pioneer.role || "").trim().toUpperCase();
     const hasActiveRole = Boolean(
-      pioneer.isAuthenticated &&
+      !isDemo &&
+        pioneer.isAuthenticated &&
         normalizedRole &&
         normalizedRole !== "NONE" &&
         normalizedRole !== "GUEST"
     );
     const founder =
-      isFounderSubject({ role: pioneer.role }) ||
-      isFounderSubject({ role: pioneer.tier });
+      !isDemo &&
+      (isFounderSubject({ role: pioneer.role }) ||
+        isFounderSubject({ role: pioneer.tier }));
     void normalizeTierLevel(pioneer.tier);
 
     return {
@@ -643,6 +669,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       accessToken: pioneer.accessToken,
       hasActiveRole,
       isFounder: founder,
+      isDemo,
     };
   }, [
     pioneer,

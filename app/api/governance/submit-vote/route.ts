@@ -1,10 +1,14 @@
 // Location: app/api/governance/submit-vote/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { POST as castCanonicalProposalVote } from "@/app/api/governance/proposals/[id]/route";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
     const proposalId = String(body?.proposalId || body?.id || "").trim();

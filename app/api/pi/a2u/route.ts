@@ -1,4 +1,5 @@
 // Location: app/api/pi/a2u/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -7,6 +8,9 @@ export const dynamic = 'force-dynamic';
 const PI_API_BASE = 'https://api.minepi.com/v2/payments';
 
 export async function POST(request: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(request);
+  if (demoBlock) return demoBlock;
+
   try {
     const apiKey = process.env.PI_API_KEY?.trim();
     if (!apiKey) {

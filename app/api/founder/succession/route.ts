@@ -1,4 +1,5 @@
 // Location: app/api/founder/succession/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
@@ -156,6 +157,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
 

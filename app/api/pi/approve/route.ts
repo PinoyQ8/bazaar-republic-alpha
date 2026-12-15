@@ -1,10 +1,14 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
 const PI_API_BASE = "https://api.minepi.com/v2";
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const apiKey = process.env.PI_API_KEY?.trim();
     if (!apiKey) {

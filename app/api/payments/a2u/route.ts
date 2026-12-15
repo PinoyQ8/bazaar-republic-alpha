@@ -1,4 +1,5 @@
 // Location: app/api/payments/a2u/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
@@ -187,6 +188,9 @@ async function persistSettlement({
 }
 
 export async function POST(req: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     let body: any = {};
     try {

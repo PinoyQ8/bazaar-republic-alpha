@@ -1,4 +1,5 @@
 // Location: app/api/lift-stasis/route.ts
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
@@ -18,6 +19,9 @@ function extractSealedHeirAddresses(payloadRaw: string): string[] {
 }
 
 export async function POST(request: NextRequest) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(request);
+  if (demoBlock) return demoBlock;
+
   try {
     const body = await request.json().catch(() => ({}));
     const citizenUid = String(body?.citizen_uid || body?.uid || "").trim();
