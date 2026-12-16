@@ -5,7 +5,14 @@ import { POST as executeEscrowRelease } from "@/app/api/escrow/release/route";
 import { POST as executeEscrowRefund } from "@/app/api/escrow/refund/route";
 import { POST as executeEscrowDispute } from "@/app/api/escrow/dispute/route";
 import { validateToken, extractToken } from "@/lib/auth/token-validation";
-import { syncAndEnforcePioneerStanding } from "@/lib/solohost-auth";
+import {
+  syncAndEnforcePioneerStanding,
+  setMeshSessionCookie,
+  clearDemoSessionCookie,
+  isRequestHttps,
+  isActiveStandingForPassport,
+} from "@/lib/solohost-auth";
+import { attachPassportCookie, isFounderUid } from "@/lib/auth/founderPassport";
 import {
   deriveSoloHostUserId,
   separateSoloHostIdentities,
@@ -553,7 +560,7 @@ export async function POST(req: NextRequest) {
       authoritativeStanding.nodeId ??
       null;
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         success: true,
         purpose: challenge.purpose,
@@ -588,6 +595,31 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 }
     );
+
+    if (
+      challenge.purpose === "LOGIN" &&
+      isActiveStandingForPassport(authoritativeStanding)
+    ) {
+      setMeshSessionCookie(response, req, authoritativeStanding.uid);
+      clearDemoSessionCookie(response, req);
+      attachPassportCookie(
+        response,
+        {
+          uid: authoritativeStanding.uid,
+          username: authoritativeStanding.username,
+          tier: authoritativeStanding.tier,
+          chamber: authoritativeStanding.assignedChamber,
+          active: true,
+          isFounder:
+            Boolean(authoritativeStanding.isFounder) ||
+            isFounderUid(authoritativeStanding.uid),
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: isRequestHttps(req) }
+      );
+    }
+
+    return response;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[CHALLENGE_CONFIRM_ERROR]:", message);

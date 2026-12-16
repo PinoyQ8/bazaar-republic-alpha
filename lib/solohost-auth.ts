@@ -2,6 +2,7 @@
 import type { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isVerifiedFounderUid } from '@/lib/founder-auth';
+import { DEMO_COOKIE_NAME } from '@/lib/mainnetDemo';
 import { separateSoloHostIdentities } from '@/lib/solohost-identity';
 import {
   isUnreachableHost,
@@ -121,10 +122,11 @@ export function setMeshSessionCookie(
   req: NextRequest | Request,
   verifiedUid: string
 ): void {
+  const secure = isRequestHttps(req);
   res.cookies.set(MESH_SESSION_COOKIE, verifiedUid, {
     httpOnly: true,
-    secure: isRequestHttps(req),
-    sameSite: 'lax',
+    secure,
+    sameSite: secure ? 'none' : 'lax',
     path: '/',
     maxAge: MESH_SESSION_MAX_AGE,
   });
@@ -134,13 +136,45 @@ export function clearMeshSessionCookie(
   res: NextResponse,
   req: NextRequest | Request
 ): void {
+  const secure = isRequestHttps(req);
   res.cookies.set(MESH_SESSION_COOKIE, '', {
     httpOnly: true,
-    secure: isRequestHttps(req),
-    sameSite: 'lax',
+    secure,
+    sameSite: secure ? 'none' : 'lax',
     path: '/',
     maxAge: 0,
   });
+}
+
+export function clearDemoSessionCookie(
+  res: NextResponse,
+  req: NextRequest | Request
+): void {
+  const secure = isRequestHttps(req);
+  res.cookies.set(DEMO_COOKIE_NAME, '', {
+    httpOnly: true,
+    secure,
+    sameSite: secure ? 'none' : 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+const INACTIVE_PASSPORT_STATUSES = new Set([
+  'FROZEN',
+  'QUARANTINED',
+  'SUSPENDED',
+  'REVOKED',
+]);
+
+export function isActiveStandingForPassport(standing: {
+  isFrozen?: boolean | null;
+  status?: string | null;
+}): boolean {
+  if (standing.isFrozen) return false;
+  const statusUpper = String(standing.status || '').trim().toUpperCase();
+  if (!statusUpper) return true;
+  return !INACTIVE_PASSPORT_STATUSES.has(statusUpper);
 }
 
 export function readMeshSessionCookie(req: NextRequest | Request): string {

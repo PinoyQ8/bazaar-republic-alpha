@@ -5,6 +5,7 @@ import {
   DEMO_DEFAULT_TTL_MS,
   isMainnetDemoEnabled,
 } from "@/lib/mainnetDemo";
+import { isRequestHttps } from "@/lib/solohost-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -63,10 +64,11 @@ export async function POST(req: Request) {
     { status: 200 }
   );
 
+  const secure = isRequestHttps(req);
   res.cookies.set(DEMO_COOKIE_NAME, cookieValue, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: secure ? "none" : "lax",
+    secure,
     path: "/",
     maxAge: Math.floor(DEMO_DEFAULT_TTL_MS / 1000),
   });
@@ -74,7 +76,8 @@ export async function POST(req: Request) {
   return res;
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  const secure = isRequestHttps(req);
   const res = NextResponse.json(
     {
       ok: true,
@@ -86,8 +89,8 @@ export async function DELETE() {
 
   res.cookies.set(DEMO_COOKIE_NAME, "", {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: secure ? "none" : "lax",
+    secure,
     path: "/",
     maxAge: 0,
   });

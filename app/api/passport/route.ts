@@ -9,6 +9,13 @@ import {
   PassportCookiePayload,
   verifyPassportToken,
 } from "@/lib/auth/founderPassport";
+import {
+  clearDemoSessionCookie,
+  isActiveStandingForPassport,
+  isRequestHttps,
+  setMeshSessionCookie,
+  syncAndEnforcePioneerStanding,
+} from "@/lib/solohost-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -165,59 +172,107 @@ export async function POST(req: Request) {
     }
 
     const founder = isFounderUid(auth.uid);
-    if (!founder) {
+    const secure = isRequestHttps(req);
+
+    if (founder) {
+      const pioneer = await prisma.pioneerNode.upsert({
+        where: { uid: auth.uid },
+        update: {
+          username: auth.username,
+          tier: "BAZAAR_FOUNDER",
+          assignedChamber: "FOUNDER",
+          status: "ACTIVE",
+          isFrozen: false,
+          freezeReason: null,
+        },
+        create: {
+          uid: auth.uid,
+          username: auth.username,
+          tier: "BAZAAR_FOUNDER",
+          assignedChamber: "FOUNDER",
+          status: "ACTIVE",
+          isFrozen: false,
+          trustScore: 100.0,
+        },
+      });
+
+      const response = NextResponse.json(
+        {
+          success: true,
+          active: true,
+          registered: true,
+          isFounder: true,
+          pioneer,
+        },
+        { status: 200 }
+      );
+
+      setMeshSessionCookie(response, req, auth.uid);
+      clearDemoSessionCookie(response, req);
+      attachPassportCookie(
+        response,
+        {
+          uid: auth.uid,
+          username: auth.username,
+          tier: "BAZAAR_FOUNDER",
+          chamber: "FOUNDER",
+          active: true,
+          isFounder: true,
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: secure }
+      );
+
+      return response;
+    }
+
+    const standingRes = await syncAndEnforcePioneerStanding({
+      verifiedUid: auth.uid,
+      verifiedUsername: auth.username,
+    });
+
+    if (!standingRes.ok) {
       return NextResponse.json(
         {
           success: false,
           active: false,
-          error: "FOUNDER_PASSPORT_ISSUANCE_ONLY",
-          message: "Only the verified Founder UID can self-issue the Genesis Founder Passport.",
+          error: standingRes.error,
         },
-        { status: 403 }
+        { status: standingRes.status }
       );
     }
 
-    const pioneer = await prisma.pioneerNode.upsert({
-      where: { uid: auth.uid },
-      update: {
-        username: auth.username,
-        tier: "BAZAAR_FOUNDER",
-        assignedChamber: "FOUNDER",
-        status: "ACTIVE",
-        isFrozen: false,
-        freezeReason: null,
-      },
-      create: {
-        uid: auth.uid,
-        username: auth.username,
-        tier: "BAZAAR_FOUNDER",
-        assignedChamber: "FOUNDER",
-        status: "ACTIVE",
-        isFrozen: false,
-        trustScore: 100.0,
-      },
-    });
-
+    const isActive = isActiveStandingForPassport(standingRes.standing);
     const response = NextResponse.json(
       {
         success: true,
-        active: true,
+        active: isActive,
         registered: true,
-        isFounder: true,
-        pioneer,
+        isFounder: false,
+        pioneer: standingRes.pioneer,
+        standing: standingRes.standing,
       },
       { status: 200 }
     );
 
-    attachPassportCookie(response, {
-      uid: auth.uid,
-      username: auth.username,
-      tier: "BAZAAR_FOUNDER",
-      chamber: "FOUNDER",
-      active: true,
-      isFounder: true,
-      issuedAt: Date.now(),
-    });
+    setMeshSessionCookie(response, req, standingRes.standing.uid);
+    clearDemoSessionCookie(response, req);
+
+    if (isActive) {
+      attachPassportCookie(
+        response,
+        {
+          uid: standingRes.standing.uid,
+          username: standingRes.standing.username,
+          tier: standingRes.standing.tier,
+          chamber: standingRes.standing.assignedChamber,
+          active: true,
+          isFounder: false,
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: secure }
+      );
+    }
 
     return response;
   } catch (error: any) {

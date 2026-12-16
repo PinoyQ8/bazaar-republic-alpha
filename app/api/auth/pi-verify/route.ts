@@ -4,7 +4,11 @@ import { validateToken } from '@/lib/auth/token-validation';
 import {
   syncAndEnforcePioneerStanding,
   setMeshSessionCookie,
+  clearDemoSessionCookie,
+  isRequestHttps,
+  isActiveStandingForPassport,
 } from '@/lib/solohost-auth';
+import { attachPassportCookie, isFounderUid } from '@/lib/auth/founderPassport';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +138,25 @@ export async function POST(req: Request) {
     );
 
     setMeshSessionCookie(response, req, standingRes.standing.uid);
+    clearDemoSessionCookie(response, req);
+
+    if (isActiveStandingForPassport(standingRes.standing)) {
+      attachPassportCookie(
+        response,
+        {
+          uid: standingRes.standing.uid,
+          username: standingRes.standing.username,
+          tier: standingRes.standing.tier,
+          chamber: standingRes.standing.assignedChamber,
+          active: true,
+          isFounder:
+            Boolean(standingRes.standing.isFounder) ||
+            isFounderUid(standingRes.standing.uid),
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: isRequestHttps(req) }
+      );
+    }
 
     return response;
   } catch (error: unknown) {

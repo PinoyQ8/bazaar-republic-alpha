@@ -8,7 +8,11 @@ import {
   parseSoloHostMode,
   getAuthoritativePioneerByUid,
   setMeshSessionCookie,
+  clearDemoSessionCookie,
+  isRequestHttps,
+  isActiveStandingForPassport,
 } from '@/lib/solohost-auth';
+import { attachPassportCookie, isFounderUid } from '@/lib/auth/founderPassport';
 import {
   deriveSoloHostUserId,
   separateSoloHostIdentities,
@@ -351,6 +355,24 @@ export async function GET(req: NextRequest) {
         );
 
         setMeshSessionCookie(res, req, standingRes.standing.uid);
+        clearDemoSessionCookie(res, req);
+        if (isActiveStandingForPassport(standingRes.standing)) {
+          attachPassportCookie(
+            res,
+            {
+              uid: standingRes.standing.uid,
+              username: standingRes.standing.username,
+              tier: standingRes.standing.tier,
+              chamber: standingRes.standing.assignedChamber,
+              active: true,
+              isFounder:
+                Boolean(standingRes.standing.isFounder) ||
+                isFounderUid(standingRes.standing.uid),
+              issuedAt: Date.now(),
+            },
+            { crossSiteHttps: isRequestHttps(req) }
+          );
+        }
         return res;
       }
 

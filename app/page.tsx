@@ -1,15 +1,16 @@
 // Location: app/page.tsx
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
   Fingerprint,
   Loader2,
   QrCode,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -57,20 +58,39 @@ function hasWindowPi(): boolean {
   return Boolean((window as unknown as { Pi?: unknown }).Pi);
 }
 
-export default function HomePage() {
+function HomePageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { pioneer, login, isHydrated } = useAuth();
+
+  const gateParam = searchParams.get("gate")?.trim() || "";
+  const nextParam = searchParams.get("next")?.trim() || "";
+  const isPassportGateRequired = gateParam === "passport_required";
+  const safeNextPath =
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+      ? nextParam
+      : "/dashboard";
 
   const [deepLinkChecked, setDeepLinkChecked] = useState(false);
   const [isPiBrowserEnv, setIsPiBrowserEnv] = useState(false);
   const [piSdkReady, setPiSdkReady] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isRefreshingPassport, setIsRefreshingPassport] = useState(false);
+  const [passportGateCleared, setPassportGateCleared] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
 
   const autoAttemptedRef = useRef(false);
+  const passportRefreshAttemptedRef = useRef(false);
   const signingInRef = useRef(false);
   const qrRedirectingRef = useRef(false);
+
+  // Reset gate clearance whenever middleware explicitly routes back with gate=passport_required
+  useEffect(() => {
+    if (isPassportGateRequired) {
+      setPassportGateCleared(false);
+    }
+  }, [isPassportGateRequired, nextParam]);
 
   // Preserve ?c= QR challenge deep links directly to /scan
   useEffect(() => {
@@ -106,13 +126,75 @@ export default function HomePage() {
   const isAuthenticated = Boolean(
     isHydrated && pioneer?.isAuthenticated && pioneer?.uid
   );
+  const requiresPassportVerification =
+    isPassportGateRequired && !passportGateCleared;
 
-  // Route already-authenticated Pioneers cleanly to /dashboard without flashing sign-in UI
+  // When redirected back by middleware with gate=passport_required, attempt a single
+  // server-side passport mint if a live Pi accessToken is already available in memory.
+  useEffect(() => {
+    if (!deepLinkChecked || !isHydrated || !requiresPassportVerification) return;
+    if (passportRefreshAttemptedRef.current) return;
+
+    const candidateToken = pioneer?.accessToken?.trim() || "";
+    if (!candidateToken) return;
+
+    passportRefreshAttemptedRef.current = true;
+    let cancelled = false;
+
+    const refreshPassportCookie = async () => {
+      setIsRefreshingPassport(true);
+      try {
+        const res = await fetch("/api/passport", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${candidateToken}`,
+          },
+          body: JSON.stringify({ accessToken: candidateToken }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.success && data?.active) {
+          setPassportGateCleared(true);
+          router.replace(safeNextPath);
+          return;
+        }
+      } catch {
+        // Fall back to interactive passport verification UI
+      } finally {
+        if (!cancelled) {
+          setIsRefreshingPassport(false);
+        }
+      }
+    };
+
+    void refreshPassportCookie();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    deepLinkChecked,
+    isHydrated,
+    requiresPassportVerification,
+    pioneer?.accessToken,
+    safeNextPath,
+    router,
+  ]);
+
+  // Route already-authenticated Pioneers cleanly to /dashboard without flashing sign-in UI,
+  // unless middleware explicitly bounced them back with gate=passport_required.
   useEffect(() => {
     if (!deepLinkChecked || !isAuthenticated) return;
     if (qrRedirectingRef.current) return;
-    router.replace("/dashboard");
-  }, [deepLinkChecked, isAuthenticated, router]);
+    if (requiresPassportVerification) return;
+    router.replace(safeNextPath);
+  }, [
+    deepLinkChecked,
+    isAuthenticated,
+    requiresPassportVerification,
+    safeNextPath,
+    router,
+  ]);
 
   const handlePiSignIn = useCallback(
     async (options?: { silentUnavailable?: boolean }) => {
@@ -198,7 +280,8 @@ export default function HomePage() {
           isAuthenticated: true,
         });
 
-        router.replace("/dashboard");
+        setPassportGateCleared(true);
+        router.replace(safeNextPath);
       } catch (err: unknown) {
         const rawMessage =
           err instanceof Error ? err.message : "Pi Sign-In could not complete.";
@@ -213,12 +296,14 @@ export default function HomePage() {
         setIsSigningIn(false);
       }
     },
-    [login, router]
+    [login, router, safeNextPath]
   );
 
   // Auto-trigger Pi Sign-In cleanly ONLY when inside Pi Browser with window.Pi ready
+  // and NOT returning from a server passport gate redirect.
   useEffect(() => {
     if (!deepLinkChecked || !isHydrated || isAuthenticated) return;
+    if (requiresPassportVerification) return;
     if (!isPiBrowserEnv || !piSdkReady) return;
     if (autoAttemptedRef.current) return;
 
@@ -228,6 +313,7 @@ export default function HomePage() {
     deepLinkChecked,
     isHydrated,
     isAuthenticated,
+    requiresPassportVerification,
     isPiBrowserEnv,
     piSdkReady,
     handlePiSignIn,
@@ -290,25 +376,30 @@ export default function HomePage() {
         isAuthenticated: true,
       });
 
-      router.replace("/dashboard");
+      setPassportGateCleared(true);
+      router.replace(safeNextPath);
     },
-    [login, router]
+    [login, router, safeNextPath]
   );
 
   // Hydration gate: avoid flashing the unauthenticated gate before session check completes
-  if (!deepLinkChecked || !isHydrated) {
+  if (!deepLinkChecked || !isHydrated || isRefreshingPassport) {
     return (
       <div className="w-full min-w-0 min-h-[60dvh] flex items-center justify-center py-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         <div className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 flex items-center justify-center gap-2.5 text-xs font-mono text-slate-300">
           <Loader2 className="h-4 w-4 shrink-0 text-emerald-400 animate-spin motion-reduce:animate-none" />
-          <span>Checking SoloHost Pioneer session...</span>
+          <span>
+            {isRefreshingPassport
+              ? "Verifying Republic Passport session..."
+              : "Checking SoloHost Pioneer session..."}
+          </span>
         </div>
       </div>
     );
   }
 
   // Authenticated state: clean handoff to /dashboard without flashing sign-in UI
-  if (isAuthenticated) {
+  if (isAuthenticated && !requiresPassportVerification) {
     return (
       <div className="w-full min-w-0 min-h-[60dvh] flex items-center justify-center py-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         <section className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
@@ -331,7 +422,7 @@ export default function HomePage() {
           </p>
 
           <Link
-            href="/dashboard"
+            href={safeNextPath}
             className="w-full min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <span>Open Dashboard</span>
@@ -347,6 +438,26 @@ export default function HomePage() {
   if (!isPiBrowserEnv) {
     return (
       <div className="w-full min-w-0 min-h-[65dvh] flex flex-col justify-center py-4 space-y-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        {requiresPassportVerification && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-amber-700/70 bg-amber-950/35 p-3.5 flex items-start gap-2.5 text-xs text-amber-100"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                Republic Passport Verification Required
+              </p>
+              <p className="leading-relaxed text-amber-100/90">
+                Your browser needs a verified server Republic Passport cookie to
+                open <span className="font-mono text-amber-200">{safeNextPath}</span>.
+                Complete SoloHost QR or Passkey sign-in below to issue a fresh passport.
+              </p>
+            </div>
+          </div>
+        )}
+
         <SoloHostLoginGate onApproved={handleApproved} />
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex items-center justify-between gap-2 text-xs text-slate-400">
@@ -378,13 +489,30 @@ export default function HomePage() {
             <span>Bazaar Republic · Pi Browser</span>
           </div>
           <h1 className="text-lg font-semibold text-slate-50 tracking-tight">
-            Sign in with Pi
+            {requiresPassportVerification
+              ? "Verify your Republic Passport"
+              : "Sign in with Pi"}
           </h1>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Access your Pioneer account, protected Pi escrow trades, or open the
-            Bazaar SoloHost Bridge to authorize a Desktop node.
+            {requiresPassportVerification
+              ? `Active server passport verification is required before opening ${safeNextPath}. Tap Verify Passport with Pi below to issue your Mainnet passport cookie.`
+              : "Access your Pioneer account, protected Pi escrow trades, or open the Bazaar SoloHost Bridge to authorize a Desktop node."}
           </p>
         </header>
+
+        {requiresPassportVerification && !isSigningIn && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-amber-700/70 bg-amber-950/35 p-3 flex items-start gap-2.5 text-xs text-amber-100"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+            <span className="min-w-0 leading-relaxed">
+              Mainnet passport cookie missing or expired. Re-verify with Pi
+              Browser to unlock <span className="font-mono text-amber-200">{safeNextPath}</span>.
+            </span>
+          </div>
+        )}
 
         {isSigningIn && (
           <div
@@ -426,7 +554,11 @@ export default function HomePage() {
             ) : (
               <>
                 <Fingerprint className="h-4 w-4 shrink-0" />
-                <span>Sign In with Pi</span>
+                <span>
+                  {requiresPassportVerification
+                    ? "Verify Passport with Pi"
+                    : "Sign In with Pi"}
+                </span>
               </>
             )}
           </button>
@@ -467,5 +599,22 @@ export default function HomePage() {
         onApproved={handleApproved}
       />
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="w-full min-w-0 min-h-[60dvh] flex items-center justify-center py-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+          <div className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-5 flex items-center justify-center gap-2.5 text-xs font-mono text-slate-300">
+            <Loader2 className="h-4 w-4 shrink-0 text-emerald-400 animate-spin motion-reduce:animate-none" />
+            <span>Checking SoloHost Pioneer session...</span>
+          </div>
+        </div>
+      }
+    >
+      <HomePageContent />
+    </Suspense>
   );
 }
