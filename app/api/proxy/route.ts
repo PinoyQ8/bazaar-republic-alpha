@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/mesh-prisma";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { buildPiUrl } from "@/lib/pi/piPlatform";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,6 @@ const ALLOWED_SECTORS = [
   "governance",
   "economy_core",
 ];
-const PI_API_URL = process.env.PI_API_URL || "https://api.minepi.com/v2";
 
 function unwrapId(val: unknown): string {
   if (!val) return "";
@@ -65,15 +66,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.PI_API_KEY?.trim();
-    if (!apiKey) {
-      console.error("[MESH FRACTURE] PI_API_KEY is missing from server env vault.");
-      return NextResponse.json(
-        { error: "Internal Core Configuration Error" },
-        { status: 500 }
-      );
-    }
-
     // 3. PAYLOAD PROCESSING
     let body: Record<string, unknown>;
     try {
@@ -84,6 +76,13 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const meshEnv = getMeshServerEnv({
+      requireApiKey: true,
+      req: request,
+      explicitNetwork: typeof body?.network === "string" ? body.network : null,
+    });
+    const apiKey = meshEnv.piApiKey;
 
     const step = typeof body?.step === "string" ? body.step.trim() : "";
     const action = typeof body?.action === "string" ? body.action.trim() : "";
@@ -158,7 +157,7 @@ export async function POST(request: Request) {
       }
 
       const piResponse = await fetch(
-        `${PI_API_URL}/payments/${encodeURIComponent(paymentId)}/approve`,
+        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/approve`),
         {
           method: "POST",
           headers: {
@@ -209,7 +208,7 @@ export async function POST(request: Request) {
       }
 
       const piResponse = await fetch(
-        `${PI_API_URL}/payments/${encodeURIComponent(paymentId)}/complete`,
+        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/complete`),
         {
           method: "POST",
           headers: {
@@ -231,7 +230,7 @@ export async function POST(request: Request) {
       }
 
       const metaResponse = await fetch(
-        `${PI_API_URL}/payments/${encodeURIComponent(paymentId)}`,
+        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}`),
         {
           headers: { Authorization: `Key ${apiKey}` },
           signal: AbortSignal.timeout(10000),

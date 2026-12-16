@@ -28,8 +28,8 @@ function normalizePiNetwork(raw?: string | null): "testnet" | "mainnet" | null {
   return null;
 }
 
-function buildPiUrl(baseUrl: string, path: string): string {
-  const cleanBase = baseUrl.replace(/\/+$/, "");
+export function buildPiUrl(baseUrl: string, path: string): string {
+  const cleanBase = baseUrl.trim().replace(/\/+$/, "");
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   if (cleanBase.endsWith("/v2") && cleanPath.startsWith("/v2/")) {
     return `${cleanBase}${cleanPath.slice(3)}`;
@@ -45,11 +45,23 @@ async function piRequest(
   path: string,
   init?: RequestInit
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
-  const url = buildPiUrl(env.piApiBaseUrl, path);
+  const apiKey = env.piApiKey?.trim() || "";
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 500,
+      data: {
+        error: `Missing server Pi API key for ${env.network.toUpperCase()}.`,
+      },
+    };
+  }
+
+  const baseUrl = env.piApiBaseUrl?.trim() || "https://api.minepi.com/v2";
+  const url = buildPiUrl(baseUrl, path);
   const res = await fetch(url, {
     ...init,
     headers: {
-      Authorization: `Key ${env.piApiKey}`,
+      Authorization: `Key ${apiKey}`,
       "Content-Type": "application/json",
       ...(init?.headers || {}),
     },

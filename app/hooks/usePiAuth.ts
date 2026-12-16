@@ -2,6 +2,12 @@
 
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  ensurePiSdkInitialized,
+  isMainnetHost,
+  resolvePiClientId,
+} from '@/lib/pi/piClientEnv';
+import { recoverIncompletePaymentOnServer } from '@/app/utils/safePi';
 
 function createOAuthState(): string {
   const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
@@ -34,29 +40,40 @@ export function usePiAuth() {
       typeof navigator !== 'undefined' &&
       (navigator.userAgent.includes('PiBrowser') || hasPiSdk);
 
-    const clientId =
-      process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID ||
-      process.env.NEXT_PUBLIC_PI_CLIENT_ID ||
-      'FtbUB9fO3zfZZG3cp2SEpEdgzTNEgqpliDl8Q7Jr9Nc';
+    const clientId = resolvePiClientId();
 
     try {
       if (isPiBrowser && hasPiSdk) {
-        // --- PATH A: Native Pi Browser JS SDK (S23 Ultra Node) ---
-        try {
-          piSdk.init({
-            version: '2.0',
-            sandbox: process.env.NEXT_PUBLIC_PI_SANDBOX === 'true',
-          });
-        } catch (initErr) {
-          console.warn('[PI_SDK_INIT_NOTE]', initErr);
-        }
+        // --- PATH A: Native Pi Browser JS SDK ---
+        ensurePiSdkInitialized(piSdk);
 
-        const authResult = await piSdk.authenticate(
-          ['username', 'payments', 'wallet_address'],
-          (incompletePayment: any) => {
-            console.warn('[INCOMPLETE_PAYMENT_FOUND]', incompletePayment);
-          }
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error(
+                  'Authentication handshake timed out (15s). Check Pi Network connectivity.'
+                )
+              ),
+            15_000
+          )
         );
+
+        const authPromise = Promise.resolve(
+          piSdk.authenticate(
+            ['username', 'payments', 'wallet_address'],
+            async (incompletePayment: any) => {
+              console.warn('[INCOMPLETE_PAYMENT_FOUND]', incompletePayment);
+              try {
+                await recoverIncompletePaymentOnServer(incompletePayment);
+              } catch (e) {
+                console.warn('[INCOMPLETE_PAYMENT_RECOVERY_WARN]', e);
+              }
+            }
+          )
+        );
+
+        const authResult: any = await Promise.race([authPromise, timeoutPromise]);
 
         if (!authResult?.accessToken) {
           throw new Error('PI_AUTH_EMPTY_TOKEN: Failed to retrieve access token.');
@@ -65,6 +82,7 @@ export function usePiAuth() {
         // Forward token + verified client user payload
         const verifyRes = await fetch('/api/auth/pi-verify', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authResult.accessToken}`,
@@ -97,6 +115,15 @@ export function usePiAuth() {
         router.push('/dashboard');
       } else {
         // --- PATH B: Standard Web Browser OAuth 2.0 Implicit Flow ---
+        if (!clientId) {
+          const expectedVar = isMainnetHost()
+            ? 'NEXT_PUBLIC_PI_MAINNET_CLIENT_ID'
+            : 'NEXT_PUBLIC_PI_TESTNET_CLIENT_ID';
+          throw new Error(
+            `PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and ${expectedVar} is not configured. Open inside Pi Browser.`
+          );
+        }
+
         const state = createOAuthState();
         sessionStorage.setItem('pi_oauth_state', state);
 

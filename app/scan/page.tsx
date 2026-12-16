@@ -1,5 +1,10 @@
 'use client';
-import { safePiAuthenticate } from '@/app/utils/safePi';
+import {
+  safePiAuthenticate,
+  ensurePiSdkInitialized,
+  isMainnetHost,
+  resolvePiClientId,
+} from '@/app/utils/safePi';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -19,14 +24,6 @@ interface VerifiedPioneer {
   isFounder?: boolean;
 }
 
-const RESOLVED_PI_CLIENT_ID =
-  process.env.NEXT_PUBLIC_PI_CLIENT_ID ||
-  (process.env.NEXT_PUBLIC_PI_SANDBOX === 'true'
-    ? process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID
-    : process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID) ||
-  process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID ||
-  '';
-
 function createOAuthState(): string {
   const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
   if (webCrypto && typeof webCrypto.randomUUID === 'function') {
@@ -44,18 +41,8 @@ function createOAuthState(): string {
 }
 
 function initPiSdkIfAvailable() {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
-  const piSdk = (window as any)?.Pi;
-  if (!piSdk || typeof piSdk.init !== 'function') return;
-  try {
-    const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
-    piSdk.init({
-      version: '2.0',
-      sandbox: !isPiBrowser,
-    });
-  } catch {
-    // Ignore duplicate init warnings
-  }
+  if (typeof window === 'undefined') return;
+  ensurePiSdkInitialized((window as any)?.Pi);
 }
 
 function formatStroopsToPi(amountStroops?: string | null): string {
@@ -335,9 +322,13 @@ function ScanBridgeContent() {
         return;
       }
 
-      if (!RESOLVED_PI_CLIENT_ID) {
+      const resolvedPiClientId = resolvePiClientId();
+      if (!resolvedPiClientId) {
+        const expectedEnv = isMainnetHost()
+          ? 'NEXT_PUBLIC_PI_MAINNET_CLIENT_ID'
+          : 'NEXT_PUBLIC_PI_TESTNET_CLIENT_ID';
         throw new Error(
-          'PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and NEXT_PUBLIC_PI_TESTNET_CLIENT_ID is empty.'
+          `PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and ${expectedEnv} is empty.`
         );
       }
 
@@ -347,7 +338,7 @@ function ScanBridgeContent() {
 
       const redirectUri = `${window.location.origin}/signin/callback`;
       const authUrl =
-        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(RESOLVED_PI_CLIENT_ID)}` +
+        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(resolvedPiClientId)}` +
         `&response_type=token&scope=username%20wallet_address` +
         `&redirect_uri=${encodeURIComponent(redirectUri)}` +
         `&state=${encodeURIComponent(state)}`;
