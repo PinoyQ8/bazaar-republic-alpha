@@ -1,6 +1,11 @@
 // Location: app/api/auth/logout/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { clearMeshSessionCookie, isRequestHttps } from "@/lib/solohost-auth";
+import {
+  clearDemoSessionCookie,
+  clearMeshSessionCookie,
+  isRequestHttps,
+} from "@/lib/solohost-auth";
+import { clearPassportCookie } from "@/lib/auth/founderPassport";
 
 export const dynamic = "force-dynamic";
 
@@ -16,13 +21,15 @@ export async function POST(req: NextRequest) {
     );
 
     clearMeshSessionCookie(response, req);
+    clearPassportCookie(response, { crossSiteHttps: secure });
+    clearDemoSessionCookie(response, req);
 
     response.cookies.set({
       name: "MESH_AUTH_TOKEN",
       value: "",
       httpOnly: true,
       secure,
-      sameSite: "lax",
+      sameSite: secure ? "none" : "lax",
       path: "/",
       maxAge: 0,
     });
@@ -32,7 +39,7 @@ export async function POST(req: NextRequest) {
       value: "",
       httpOnly: true,
       secure,
-      sameSite: "lax",
+      sameSite: secure ? "none" : "lax",
       path: "/",
       maxAge: 0,
     });

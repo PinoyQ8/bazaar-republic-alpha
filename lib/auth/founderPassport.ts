@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 
 export const PASSPORT_COOKIE_NAME = "bzr_passport";
 const DEFAULT_FOUNDER_UID = "5f747bc9-1302-4135-a40d-af7880174f16";
-const PASSPORT_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+export const PASSPORT_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 export function getFounderUid(): string {
   return (process.env.FOUNDER_PI_UID || DEFAULT_FOUNDER_UID).trim();
@@ -107,21 +107,58 @@ export function verifyPassportToken(token?: string | null): PassportCookiePayloa
   }
 }
 
+export interface PassportCookieOptions {
+  crossSiteHttps?: boolean;
+  secure?: boolean;
+}
+
+function resolvePassportCookieFlags(options?: PassportCookieOptions): {
+  secure: boolean;
+  sameSite: "none" | "lax";
+} {
+  const isHttps =
+    options?.secure !== undefined
+      ? Boolean(options.secure)
+      : options?.crossSiteHttps !== undefined
+      ? Boolean(options.crossSiteHttps)
+      : process.env.NODE_ENV === "production";
+
+  return {
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+  };
+}
+
 export function attachPassportCookie(
   res: NextResponse,
   payload: PassportCookiePayload,
-  options?: { crossSiteHttps?: boolean }
+  options?: PassportCookieOptions
 ): NextResponse {
   const token = signPassportToken(payload);
-  const isProd = process.env.NODE_ENV === "production";
-  const crossSiteHttps = Boolean(options?.crossSiteHttps);
+  const { secure, sameSite } = resolvePassportCookieFlags(options);
 
   res.cookies.set(PASSPORT_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: crossSiteHttps && isProd ? "none" : "lax",
-    secure: crossSiteHttps ? true : isProd,
+    sameSite,
+    secure,
     path: "/",
     maxAge: PASSPORT_MAX_AGE_SECONDS,
+  });
+  return res;
+}
+
+export function clearPassportCookie(
+  res: NextResponse,
+  options?: PassportCookieOptions
+): NextResponse {
+  const { secure, sameSite } = resolvePassportCookieFlags(options);
+
+  res.cookies.set(PASSPORT_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite,
+    secure,
+    path: "/",
+    maxAge: 0,
   });
   return res;
 }
