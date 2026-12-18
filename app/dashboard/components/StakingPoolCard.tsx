@@ -561,7 +561,7 @@ export default function StakingPoolCard({
               <input
                 type="number"
                 step="0.0000001"
-                min="1"
+                min="0.1"
                 max="250"
                 disabled={!vaultPermission.allowed}
                 value={stakeAmountPi}

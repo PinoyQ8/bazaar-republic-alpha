@@ -17,6 +17,7 @@ import ElderDisputeModal from '@/components/ElderDisputeModal';
 import PioneerAuthGate from '@/app/components/PioneerAuthGate';
 import { EscrowCard } from '@/components/vault/EscrowCard';
 import LivePiCheckout from '@/components/vault/LivePiCheckout';
+import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
 import { useAuth } from '@/context/AuthContext';
 import {
   canAccessSubSection,
@@ -109,6 +110,15 @@ export default function MeshEscrowPage() {
 
   useEffect(() => {
     setWebAuthnEnv(getWebAuthnEnvironmentStatus());
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname;
+      const mainnet =
+        isMainnetHost(host) ||
+        (!isTestnetHost(host) && process.env.NEXT_PUBLIC_PI_SANDBOX === 'false');
+      if (mainnet) {
+        setAmount((prev) => (prev === '1.0' ? '0.1' : prev));
+      }
+    }
   }, []);
 
   // RBAC Evaluation
@@ -465,7 +475,6 @@ export default function MeshEscrowPage() {
 
         {/* Native Pi SDK Gateway Component */}
         <LivePiCheckout
-          amount={1.0}
           memo="Bazaar Republic Escrow Settlement Test"
           onSuccess={() => fetchEscrows({ clearVaultCache: true })}
         />

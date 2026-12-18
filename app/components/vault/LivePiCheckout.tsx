@@ -7,16 +7,21 @@ import {
   recoverIncompletePaymentOnServer,
   safePiAuthenticate,
 } from "@/app/utils/safePi";
+import {
+  isMainnetHost,
+  isTestnetHost,
+  resolvePiSandboxMode,
+} from "@/lib/pi/piClientEnv";
 
 interface LivePiCheckoutProps {
   uid?: string;
-  amount?: number;
+  amount?: number; // Optional override; defaults to 0.1 on Mainnet, 1.0 on Testnet
   memo?: string;
   onSuccess?: (paymentId?: string, txid?: string) => void | Promise<void>;
 }
 
 export default function LivePiCheckout({
-  amount = 1.0,
+  amount,
   memo = "Bazaar Republic Escrow Settlement Test",
   uid,
   onSuccess,
@@ -28,6 +33,26 @@ export default function LivePiCheckout({
     txid?: string;
     paymentId?: string;
   } | null>(null);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const host = window.location.hostname;
+    if (isMainnetHost(host)) {
+      setIsMainnet(true);
+    } else if (isTestnetHost(host)) {
+      setIsMainnet(false);
+    }
+  }, []);
+
+  const resolvedAmount =
+    typeof amount === "number" && Number.isFinite(amount) && amount > 0
+      ? amount
+      : isMainnet
+      ? 0.1
+      : 1.0;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -37,8 +62,8 @@ export default function LivePiCheckout({
       if (!w.Pi) return false;
       if (!w.__PI_INITIALIZED__) {
         try {
-          const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
-          w.Pi.init({ version: "2.0", sandbox: !isPiBrowser });
+          const sandbox = resolvePiSandboxMode();
+          w.Pi.init({ version: "2.0", sandbox });
           w.__PI_INITIALIZED__ = true;
         } catch {
           w.__PI_INITIALIZED__ = true;
@@ -64,7 +89,7 @@ export default function LivePiCheckout({
   const handleCheckout = async () => {
     if (status !== "READY" && status !== "ERROR") return;
 
-    const numericAmount = Number(amount);
+    const numericAmount = Number(resolvedAmount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setErrorMsg("Payment amount must be greater than 0.");
       setStatus("ERROR");
@@ -190,12 +215,12 @@ export default function LivePiCheckout({
         {status === "READY" ? (
           <>
             <Coins className="w-4 h-4 shrink-0" />
-            <span>Lock {amount} Pi via SDK</span>
+            <span>Lock {resolvedAmount} Pi via SDK</span>
           </>
         ) : status === "ERROR" ? (
           <>
             <RotateCcw className="w-4 h-4 shrink-0" />
-            <span>Retry {amount} Pi Lock</span>
+            <span>Retry {resolvedAmount} Pi Lock</span>
           </>
         ) : isCompleted ? (
           <>
