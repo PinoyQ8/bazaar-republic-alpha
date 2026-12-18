@@ -102,8 +102,12 @@ export function usePiAuth() {
 
         // 🛡️ COMMIT PIONEER STATE & TOKEN TO PERSISTENT MEMORY
         const pioneer = data.pioneer || data;
-        const pioneerUsername = pioneer.username || authResult.user?.username || 'REAL_PIONEER';
-        const pioneerUid = pioneer.uid || authResult.user?.uid || 'UNKNOWN_UID';
+        const pioneerUid = (pioneer.uid || authResult.user?.uid || '').trim();
+        if (!pioneerUid) {
+          throw new Error('PI_AUTH_MISSING_UID: Verified Pioneer UID was not returned.');
+        }
+        const pioneerUsername =
+          (pioneer.username || authResult.user?.username || '').trim() || pioneerUid;
 
         localStorage.setItem('pi_access_token', authResult.accessToken);
         localStorage.setItem('mesh_session_active', 'true');
@@ -138,7 +142,7 @@ export function usePiAuth() {
         window.location.assign(authUrl.toString());
       }
     } catch (err: any) {
-      console.error('[AUTH_ERROR]', err);
+      console.error('[AUTH_ERROR]', err?.message || 'Authentication failed');
       setError(err.message || 'Authentication failed');
     } finally {
       setLoading(false);

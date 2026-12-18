@@ -115,11 +115,7 @@ export function resolvePiClientId(options?: {
       : getCurrentBrowserHostname();
 
   if (isMainnetHost(host)) {
-    return (
-      process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID ||
-      process.env.NEXT_PUBLIC_PI_CLIENT_ID ||
-      ""
-    ).trim();
+    return (process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID || "").trim();
   }
 
   if (isTestnetHost(host)) {
@@ -141,13 +137,12 @@ export function resolvePiClientId(options?: {
 }
 
 type PiSdkInitWindow = Window & {
-  __BZR_PI_SDK_INITIALIZED__?: boolean;
   __PI_INITIALIZED__?: boolean;
 };
 
 /**
  * Initializes `window.Pi` at most once per window lifecycle using a single
- * shared guard flag (`__BZR_PI_SDK_INITIALIZED__`) and host-aware `sandbox` mode.
+ * shared guard flag (`__PI_INITIALIZED__`) and host-aware `sandbox` mode.
  */
 export function ensurePiSdkInitialized(
   pi?: Window["Pi"] | null,
@@ -164,7 +159,7 @@ export function ensurePiSdkInitialized(
   }
 
   const win = window as unknown as PiSdkInitWindow;
-  if (win.__BZR_PI_SDK_INITIALIZED__) {
+  if (win.__PI_INITIALIZED__) {
     return true;
   }
 
@@ -174,7 +169,6 @@ export function ensurePiSdkInitialized(
   } catch {
     // Ignore if Pi SDK was already initialized on this window
   }
-  win.__BZR_PI_SDK_INITIALIZED__ = true;
   win.__PI_INITIALIZED__ = true;
   return true;
 }

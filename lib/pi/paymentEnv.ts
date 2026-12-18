@@ -95,14 +95,7 @@ export function getMeshServerEnv(options?: {
   const isMainnet = network === "mainnet";
 
   const piApiKey = isMainnet
-    ? (
-        process.env.PI_MAINNET_API_KEY ||
-        process.env.PI_NETWORK_API_KEY ||
-        (process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
-          ? process.env.PI_API_KEY
-          : "") ||
-        ""
-      ).trim()
+    ? (process.env.PI_MAINNET_API_KEY || "").trim()
     : (
         process.env.PI_TESTNET_API_KEY ||
         (process.env.NEXT_PUBLIC_PI_SANDBOX !== "false"
@@ -151,7 +144,6 @@ export function getMeshServerEnv(options?: {
   const networkLabel = isMainnet
     ? (
         process.env.NEXT_PUBLIC_MAINNET_NETWORK_LABEL ||
-        process.env.NEXT_PUBLIC_NETWORK_LABEL ||
         "Bazaar Republic (Mainnet)"
       ).trim()
     : (

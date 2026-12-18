@@ -45,18 +45,26 @@ async function piRequest(
   path: string,
   init?: RequestInit
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  const isMainnet = env.network === "mainnet";
   const apiKey = env.piApiKey?.trim() || "";
   if (!apiKey) {
     return {
       ok: false,
       status: 500,
       data: {
-        error: `Missing server Pi API key for ${env.network.toUpperCase()}.`,
+        error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
+          isMainnet ? "PI_MAINNET_API_KEY" : "PI_TESTNET_API_KEY"
+        }).`,
       },
     };
   }
 
-  const baseUrl = env.piApiBaseUrl?.trim() || "https://api.minepi.com/v2";
+  const rawBaseUrl = env.piApiBaseUrl?.trim() || "";
+  const baseUrl = isMainnet
+    ? rawBaseUrl && !/testnet/i.test(rawBaseUrl)
+      ? rawBaseUrl
+      : "https://api.minepi.com/v2"
+    : rawBaseUrl || "https://api.minepi.com/v2";
   const url = buildPiUrl(baseUrl, path);
   const res = await fetch(url, {
     ...init,
