@@ -13,7 +13,7 @@ export default function MeshStakeButton({ pioneerId }: { pioneerId: string }) {
       setStatus("Initiating MESH Handshake...");
       
       window.Pi.createPayment({
-        amount: 1, // Hard-coded for Alpha Testing (1 Test-Pi)
+        amount: 0.1, // Default stake amount (0.1 Pi on Mainnet)
         memo: "Project Bazaar DAO Stake",
         metadata: { nodeId: pioneerId }, 
 

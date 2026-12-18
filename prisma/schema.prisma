@@ -412,12 +412,12 @@ model SoloHostEpochPayoutBatch {
   status    SoloHostEpochBatchStatus @default(COMMITTED)
 
   // Exact integer stroop & mBZR subunit strings (1 Pi = 10^7 stroops = 1,000 mBZR; 1 mBZR = 10^4 stroops = 10^7 subunits)
-  poolPiStroops               String @default("0")
-  poolMbzrSubunits            String @default("0")
-  totalDistributedPiStroops   String @default("0")
+  poolPiStroops                String @default("0")
+  poolMbzrSubunits             String @default("0")
+  totalDistributedPiStroops    String @default("0")
   totalDistributedMbzrSubunits String @default("0")
-  remainderPiStroops          String @default("0")
-  remainderMbzrSubunits       String @default("0")
+  remainderPiStroops           String @default("0")
+  remainderMbzrSubunits        String @default("0")
 
   // Batch summary counts
   eligibleCount       Int @default(0)
@@ -461,10 +461,10 @@ model SoloHostEpochPayoutLedger {
   uptimeShieldAvg    Float    @default(100.0)
 
   // Stroop-safe reward amounts (BigInt integer strings + 7-decimal formatted strings)
-  amountPiStroops      String @default("0")
-  amountMbzrSubunits   String @default("0")
-  amountPiFormatted    String @default("0.0000000")
-  amountMbzrFormatted  String @default("0.0000000")
+  amountPiStroops     String @default("0")
+  amountMbzrSubunits  String @default("0")
+  amountPiFormatted   String @default("0.0000000")
+  amountMbzrFormatted String @default("0.0000000")
 
   status     SoloHostEpochLedgerStatus @default(CREDITED)
   isSandbox  Boolean                   @default(true)
@@ -559,8 +559,8 @@ model EscrowLock {
   restockQty        Int?
   restockCreditedAt DateTime?
 
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // 🛡️ Optional relation prevents deserialization crashes on unlinked/orphaned documents
   provider ServiceProvider? @relation(fields: [providerId], references: [id])
@@ -833,15 +833,15 @@ model LiquidityPoolConfig {
   status String @default("ACTIVE") // "ACTIVE" | "PAUSED" | "CAP_REACHED"
 
   // Precision & 1:1,000 Peg Constants
-  stroopsPerPi     String @default("10000000")
-  stroopsPerMbzr   String @default("10000")
-  subunitsPerMbzr  String @default("10000000")
-  pegRatioMbzrPerPi Int   @default(1000)
+  stroopsPerPi      String @default("10000000")
+  stroopsPerMbzr    String @default("10000")
+  subunitsPerMbzr   String @default("10000000")
+  pegRatioMbzrPerPi Int    @default(1000)
 
   // Caps & Limits (BigInt stroop / subunit decimal strings)
   globalCapPiStroops          String @default("10000000000")
   globalCapMbzrSubunits       String @default("10000000000000")
-  minStakePiStroops           String @default("10000000")
+  minStakePiStroops           String @default("1000000")
   maxStakePerPioneerPiStroops String @default("250000000")
 
   // Live Pool Balances & Reserves (BigInt decimal strings)
