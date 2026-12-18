@@ -1,5 +1,19 @@
 "use client";
 
+import {
+  ensurePiSdkInitialized,
+  isMainnetHost,
+  resolvePiClientId,
+  resolvePiSandboxMode,
+} from "@/lib/pi/piClientEnv";
+
+export {
+  ensurePiSdkInitialized,
+  isMainnetHost,
+  resolvePiClientId,
+  resolvePiSandboxMode,
+};
+
 export interface PioneerUser {
   username: string;
   uid: string;
@@ -63,18 +77,7 @@ export async function recoverIncompletePaymentOnServer(
 }
 
 function ensurePiInitialized(pi: NonNullable<Window["Pi"]>): void {
-  const isPiBrowser =
-    typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
-  const win = window as unknown as { __BZR_PI_SDK_INITIALIZED__?: boolean };
-
-  if (!win.__BZR_PI_SDK_INITIALIZED__) {
-    try {
-      pi.init({ version: "2.0", sandbox: !isPiBrowser });
-    } catch {
-      // Ignore if already initialized on this window
-    }
-    win.__BZR_PI_SDK_INITIALIZED__ = true;
-  }
+  ensurePiSdkInitialized(pi);
 }
 
 export async function safePiAuthenticate(

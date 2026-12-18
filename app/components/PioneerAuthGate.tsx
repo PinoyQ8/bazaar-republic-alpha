@@ -1,9 +1,13 @@
 // Location: app/components/PioneerAuthGate.tsx
 "use client";
 
-import React, { useEffect, useState, ReactNode, useRef } from "react";
+import React, { useEffect, useMemo, useState, ReactNode, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { safePiAuthenticate, type PiAuthResult } from "@/app/utils/safePi";
+import {
+  safePiAuthenticate,
+  resolvePiClientId,
+  type PiAuthResult,
+} from "@/app/utils/safePi";
 import { ShieldAlert, Fingerprint, QrCode } from "lucide-react";
 import PiAuthGate from "./PiAuthGate";
 import { SoloHostQrModal } from "@/components/auth/SoloHostQrModal";
@@ -39,13 +43,17 @@ export default function PioneerAuthGate({
   const authAttempted = useRef(false);
   const settledRef = useRef(false);
 
-  const resolvedClientId =
-    clientId ||
-    (process.env.NEXT_PUBLIC_PI_SANDBOX === "true"
-      ? process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID
-      : process.env.NEXT_PUBLIC_PI_MAINNET_CLIENT_ID) ||
-    process.env.NEXT_PUBLIC_PI_TESTNET_CLIENT_ID ||
-    "";
+  const resolvedClientId = useMemo(
+    () =>
+      resolvePiClientId({
+        overrideClientId: clientId,
+        hostname:
+          mounted && typeof window !== "undefined"
+            ? window.location.hostname
+            : undefined,
+      }),
+    [clientId, mounted]
+  );
 
   useEffect(() => {
     setMounted(true);

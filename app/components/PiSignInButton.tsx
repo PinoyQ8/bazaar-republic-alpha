@@ -2,7 +2,7 @@
 'use client';
 
 import React from 'react';
-import { usePiAuth } from '@/hooks/usePiAuth';
+import { usePiAuth } from '@/app/hooks/usePiAuth';
 import { KeyRound, Loader2 } from 'lucide-react';
 import {
   FrozenRecoveryCallout,

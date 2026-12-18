@@ -1,24 +1,15 @@
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { buildPiUrl } from "@/lib/pi/piPlatform";
 
 export const dynamic = "force-dynamic";
-
-const PI_API_BASE = "https://api.minepi.com/v2";
 
 export async function POST(req: NextRequest) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
 
   try {
-    const apiKey = process.env.PI_API_KEY?.trim();
-    if (!apiKey) {
-      console.error("[PI-APPROVE] PI_API_KEY is missing in server environment.");
-      return NextResponse.json(
-        { success: false, error: "Server PI_API_KEY is not configured." },
-        { status: 500 }
-      );
-    }
-
     const body = await req.json().catch(() => null);
     const paymentId =
       typeof body?.paymentId === "string" ? body.paymentId.trim() : "";
@@ -30,9 +21,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const env = getMeshServerEnv({
+      requireApiKey: true,
+      req,
+      explicitNetwork: typeof body?.network === "string" ? body.network : null,
+    });
+    const apiKey = env.piApiKey;
+
     // 1. Inspect payment details on Pi Platform API before approving
     const inspectRes = await fetch(
-      `${PI_API_BASE}/payments/${encodeURIComponent(paymentId)}`,
+      buildPiUrl(env.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}`),
       {
         method: "GET",
         headers: {
@@ -65,9 +63,11 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Approve payment with Pi Platform API
-    console.log(`[PI-APPROVE] Approving ${amount} PI for paymentId: ${paymentId}`);
+    console.log(
+      `[PI-APPROVE] Approving ${amount} PI (${env.network}) for paymentId: ${paymentId}`
+    );
     const approveRes = await fetch(
-      `${PI_API_BASE}/payments/${encodeURIComponent(paymentId)}/approve`,
+      buildPiUrl(env.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/approve`),
       {
         method: "POST",
         headers: {

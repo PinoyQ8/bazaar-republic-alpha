@@ -1,10 +1,10 @@
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { buildPiUrl } from "@/lib/pi/piPlatform";
 
 export const dynamic = "force-dynamic";
-
-const PI_API_BASE = "https://api.minepi.com/v2";
 
 async function settleIdempotently(params: {
   txid: string;
@@ -117,19 +117,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const apiKey = process.env.PI_API_KEY?.trim();
-    if (!apiKey) {
-      console.error("[PI-COMPLETE] PI_API_KEY is missing in server environment.");
-      return NextResponse.json(
-        { success: false, error: "Server PI_API_KEY is not configured." },
-        { status: 500 }
-      );
-    }
+    const env = getMeshServerEnv({
+      requireApiKey: true,
+      req,
+      explicitNetwork: typeof body?.network === "string" ? body.network : null,
+    });
+    const apiKey = env.piApiKey;
 
-    console.log(`[PI-COMPLETE] Completing payment ${paymentId} with txid ${txid}...`);
+    console.log(
+      `[PI-COMPLETE] Completing payment ${paymentId} (${env.network}) with txid ${txid}...`
+    );
 
     const piRes = await fetch(
-      `${PI_API_BASE}/payments/${encodeURIComponent(paymentId)}/complete`,
+      buildPiUrl(env.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/complete`),
       {
         method: "POST",
         headers: {

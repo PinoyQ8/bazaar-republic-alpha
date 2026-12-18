@@ -25,6 +25,30 @@ const MAINNET_HOSTS = new Set([
   "project-bazaar-mainnet.vercel.app",
 ]);
 
+function isMainnetHostname(host: string): boolean {
+  if (!host) return false;
+  if (MAINNET_HOSTS.has(host)) return true;
+  if (host.endsWith(".bazaardao6650.pinet.com")) return true;
+  if (host.endsWith(".project-bazaar-mainnet.vercel.app")) return true;
+  return false;
+}
+
+type HeaderReadableRequest = {
+  headers: {
+    get(name: string): string | null;
+  };
+};
+
+function extractHostOrOriginFromReq(req?: HeaderReadableRequest | null): string | null {
+  if (!req?.headers) return null;
+  return (
+    req.headers.get("origin") ||
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    null
+  );
+}
+
 function normalizeHost(rawHost?: string | null): string {
   if (!rawHost) return "";
   return rawHost
@@ -36,6 +60,7 @@ function normalizeHost(rawHost?: string | null): string {
 }
 
 export function resolveMeshNetwork(options?: {
+  req?: HeaderReadableRequest | null;
   hostOrOrigin?: string | null;
   explicitNetwork?: string | null;
 }): MeshNetwork {
@@ -45,14 +70,17 @@ export function resolveMeshNetwork(options?: {
     return "testnet";
   }
 
-  const host = normalizeHost(options?.hostOrOrigin);
-  if (MAINNET_HOSTS.has(host)) return "mainnet";
+  const host = normalizeHost(
+    options?.hostOrOrigin ?? extractHostOrOriginFromReq(options?.req)
+  );
+  if (isMainnetHostname(host)) return "mainnet";
   if (TESTNET_HOSTS.has(host)) return "testnet";
 
   return process.env.NEXT_PUBLIC_PI_SANDBOX === "false" ? "mainnet" : "testnet";
 }
 
 export function getMeshServerEnv(options?: {
+  req?: HeaderReadableRequest | null;
   hostOrOrigin?: string | null;
   explicitNetwork?: string | null;
   requireApiKey?: boolean;
@@ -94,8 +122,6 @@ export function getMeshServerEnv(options?: {
   const rpcUrl = isMainnet
     ? (
         process.env.MAINNET_SOROBAN_RPC_URL ||
-        process.env.SOROBAN_RPC_URL ||
-        process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
         "https://api.mainnet.minepi.com"
       ).trim()
     : (
@@ -106,12 +132,7 @@ export function getMeshServerEnv(options?: {
       ).trim();
 
   const networkPassphrase = isMainnet
-    ? (
-        process.env.MAINNET_NETWORK_PASSPHRASE ||
-        process.env.STELLAR_NETWORK_PASSPHRASE ||
-        process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-        "Pi Mainnet"
-      ).trim()
+    ? (process.env.MAINNET_NETWORK_PASSPHRASE || "Pi Mainnet").trim()
     : (
         process.env.TESTNET_NETWORK_PASSPHRASE ||
         process.env.STELLAR_NETWORK_PASSPHRASE ||
@@ -120,12 +141,7 @@ export function getMeshServerEnv(options?: {
       ).trim();
 
   const piApiBaseUrl = isMainnet
-    ? (
-        process.env.PI_MAINNET_API_URL ||
-        process.env.PI_API_URL ||
-        process.env.NEXT_PUBLIC_PI_API_URL ||
-        "https://api.minepi.com/v2"
-      ).trim()
+    ? (process.env.PI_MAINNET_API_URL || "https://api.minepi.com/v2").trim()
     : (
         process.env.PI_TESTNET_API_URL ||
         process.env.PI_API_URL ||
