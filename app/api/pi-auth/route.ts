@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 import { validateToken } from "@/lib/auth/token-validation";
 import { PioneerNode } from "@/models/PioneerNode";
 import { attachPassportCookie, isFounderUid } from "@/lib/auth/founderPassport";
+import {
+  clearDemoSessionCookie,
+  isRequestHttps,
+  setMeshSessionCookie,
+} from "@/lib/solohost-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -104,7 +109,8 @@ export async function POST(req: Request) {
       Boolean(node?.isFrozen) ||
       nodeStatus === "FROZEN" ||
       nodeStatus === "QUARANTINED" ||
-      nodeStatus === "SUSPENDED";
+      nodeStatus === "SUSPENDED" ||
+      nodeStatus === "REVOKED";
 
     if (isFrozen) {
       return NextResponse.json(
@@ -135,16 +141,23 @@ export async function POST(req: Request) {
       { status: 200 }
     );
 
+    clearDemoSessionCookie(response, req);
+    setMeshSessionCookie(response, req, verifiedUid);
+
     if (hasActivePassport) {
-      attachPassportCookie(response, {
-        uid: verifiedUid,
-        username: verifiedUsername,
-        tier: resolvedTier,
-        chamber: resolvedChamber,
-        active: true,
-        isFounder: founder,
-        issuedAt: Date.now(),
-      });
+      attachPassportCookie(
+        response,
+        {
+          uid: verifiedUid,
+          username: verifiedUsername,
+          tier: resolvedTier,
+          chamber: resolvedChamber,
+          active: true,
+          isFounder: founder,
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: isRequestHttps(req) }
+      );
     }
 
     return response;

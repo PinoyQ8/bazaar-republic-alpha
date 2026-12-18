@@ -5,10 +5,13 @@ import { prisma } from "@/lib/prisma";
 import {
   checkPioneerSanction,
   clearMeshSessionCookie,
+  clearDemoSessionCookie,
   computeAuthoritativeStanding,
   isRequestHttps,
+  isActiveStandingForPassport,
   setMeshSessionCookie,
 } from "@/lib/solohost-auth";
+import { attachPassportCookie, isFounderUid } from "@/lib/auth/founderPassport";
 
 export const dynamic = "force-dynamic";
 
@@ -434,13 +437,31 @@ export async function POST(req: NextRequest) {
       { status: 200 }
     );
 
-    // 5. Mint HttpOnly mesh_session cookie using shared solohost-auth.ts helper (HTTPS-aware Secure)
+    // 5. Mint HttpOnly mesh_session & bzr_passport cookies using shared HTTPS-aware attributes
+    const secure = isRequestHttps(req);
     setMeshSessionCookie(response, req, standing.uid);
+    clearDemoSessionCookie(response, req);
+
+    if (isActiveStandingForPassport(standing)) {
+      attachPassportCookie(
+        response,
+        {
+          uid: standing.uid,
+          username: standing.username,
+          tier: standing.tier,
+          chamber: standing.assignedChamber,
+          active: true,
+          isFounder: Boolean(standing.isFounder) || isFounderUid(standing.uid),
+          issuedAt: Date.now(),
+        },
+        { crossSiteHttps: secure }
+      );
+    }
 
     if (challengeCookieToken) {
       response.cookies.set(PASSKEY_CHALLENGE_COOKIE, "", {
         httpOnly: true,
-        secure: isRequestHttps(req),
+        secure,
         sameSite: "lax",
         path: "/",
         maxAge: 0,
