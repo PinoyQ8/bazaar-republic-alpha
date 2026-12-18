@@ -2,10 +2,12 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   CheckCircle2,
   Clock,
+  FlaskConical,
   Gavel,
   Layers,
   PauseCircle,
@@ -296,6 +298,22 @@ export default function ProposalGovernanceCard({
       : 0;
   const globalPct = Math.min(100, Math.max(0, consensus?.globalWeightPct ?? 0));
 
+  const simulatorQuery = new URLSearchParams();
+  simulatorQuery.set("proposalId", proposal.id);
+  if (proposal.targetParameter) {
+    simulatorQuery.set("targetParameter", proposal.targetParameter);
+  }
+  if (proposal.proposedValue !== null && proposal.proposedValue !== undefined) {
+    simulatorQuery.set("proposedValue", String(proposal.proposedValue));
+  }
+  if (proposal.title) {
+    simulatorQuery.set("title", proposal.title);
+  }
+  if (proposal.assignedChamber) {
+    simulatorQuery.set("chamber", proposal.assignedChamber);
+  }
+  const simulatorHref = `/academy/simulators?${simulatorQuery.toString()}`;
+
   return (
     <article className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5 text-xs overflow-hidden">
       {/* Header Row */}
@@ -367,6 +385,15 @@ export default function ProposalGovernanceCard({
           </div>
         </div>
       )}
+
+      {/* Read-Only Proposal Dry-Run Link */}
+      <Link
+        href={simulatorHref}
+        className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-cyan-700/80 text-cyan-300 font-mono text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+      >
+        <FlaskConical className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+        <span>Simulate in Lab</span>
+      </Link>
 
       {/* Optional 5-Chamber Consensus Progress Drawer */}
       {showConsensusProgress && (

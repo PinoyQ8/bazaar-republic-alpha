@@ -49,6 +49,7 @@ import {
   Wallet,
   CheckSquare,
   Clock,
+  FlaskConical,
 } from 'lucide-react';
 import AdvancedProtectionDrawer from '@/components/academy/AdvancedProtectionDrawer';
 
@@ -1209,6 +1210,32 @@ export default function AcademyPage() {
         isFounder={Boolean(isFounder)}
         onResetComplete={syncAcademyAndSorting}
       />
+
+      {/* Secondary Link: Optional Community Simulators Lab (Never Required for 4-Step Completion) */}
+      <section
+        aria-label="Community Simulators Lab"
+        className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold flex items-center gap-1.5 text-cyan-300 min-w-0 truncate">
+            <FlaskConical className="w-4 h-4 shrink-0 text-cyan-400" />
+            <span className="truncate">Community Simulators Lab</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-400">
+            Optional · Read-Only
+          </span>
+        </div>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Stress-test tokenomics presets, Pi-Compute Basket shifts, and DAO proposal parameters locally without altering live balances. Not required for Academy phase completion.
+        </p>
+        <Link
+          href="/academy/simulators"
+          className="w-full min-h-11 px-3 py-2 rounded-xl border border-cyan-800/70 bg-slate-950 hover:border-cyan-600 text-cyan-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
+        >
+          <span className="truncate">Open Community Simulators Lab</span>
+          <ArrowRight className="w-4 h-4 shrink-0" />
+        </Link>
+      </section>
 
       {/* 5. Community Support Note */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5">
