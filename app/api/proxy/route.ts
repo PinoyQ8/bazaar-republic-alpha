@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/mesh-prisma";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
-import { buildPiUrl } from "@/lib/pi/piPlatform";
+import {
+  approvePiPayment,
+  completePiPayment,
+  fetchAndAssertPiPaymentNetwork,
+} from "@/lib/pi/piPlatform";
 
 export const dynamic = "force-dynamic";
 
@@ -80,9 +84,7 @@ export async function POST(request: Request) {
     const meshEnv = getMeshServerEnv({
       requireApiKey: true,
       req: request,
-      explicitNetwork: typeof body?.network === "string" ? body.network : null,
     });
-    const apiKey = meshEnv.piApiKey;
 
     const step = typeof body?.step === "string" ? body.step.trim() : "";
     const action = typeof body?.action === "string" ? body.action.trim() : "";
@@ -147,7 +149,7 @@ export async function POST(request: Request) {
       step === "approve" ||
       (targetSector === "treasury" && step !== "complete" && step !== "vault")
     ) {
-      if (paymentId.startsWith("MOCK_")) {
+      if (meshEnv.sandbox && paymentId.startsWith("MOCK_")) {
         return NextResponse.json({
           status: "MESH_SYNC_OK",
           sector: "treasury",
@@ -156,23 +158,12 @@ export async function POST(request: Request) {
         });
       }
 
-      const piResponse = await fetch(
-        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/approve`),
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Key ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          signal: AbortSignal.timeout(10000),
-        }
-      );
+      const piResponse = await approvePiPayment(meshEnv, paymentId);
 
       if (!piResponse.ok) {
-        const errText = await piResponse.text().catch(() => "");
-        console.error("[TREASURY FRACTURE] Pi approval rejected:", piResponse.status, errText);
+        console.error("[TREASURY FRACTURE] Pi approval rejected:", piResponse.status);
         return NextResponse.json(
-          { error: "Pi Network node rejected approval handshake.", details: errText },
+          { error: "Pi Network node rejected approval handshake.", details: piResponse.data },
           { status: 502 }
         );
       }
@@ -196,7 +187,7 @@ export async function POST(request: Request) {
         );
       }
 
-      if (paymentId.startsWith("MOCK_")) {
+      if (meshEnv.sandbox && paymentId.startsWith("MOCK_")) {
         return NextResponse.json({
           status: "MESH_SYNC_OK",
           sector: "vault",
@@ -207,44 +198,26 @@ export async function POST(request: Request) {
         });
       }
 
-      const piResponse = await fetch(
-        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/complete`),
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Key ${apiKey}`,
-          },
-          body: JSON.stringify({ txid }),
-          signal: AbortSignal.timeout(10000),
-        }
-      );
+      const piResponse = await completePiPayment(meshEnv, paymentId, txid);
 
       if (!piResponse.ok) {
-        const errText = await piResponse.text().catch(() => "");
-        console.error("[VAULT FRACTURE] Pi completion rejected:", piResponse.status, errText);
+        console.error("[VAULT FRACTURE] Pi completion rejected:", piResponse.status);
         return NextResponse.json(
-          { error: "Pi Blockchain failed to commit completion frame.", details: errText },
+          { error: "Pi Blockchain failed to commit completion frame.", details: piResponse.data },
           { status: 502 }
         );
       }
 
-      const metaResponse = await fetch(
-        buildPiUrl(meshEnv.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}`),
-        {
-          headers: { Authorization: `Key ${apiKey}` },
-          signal: AbortSignal.timeout(10000),
-        }
-      );
+      const metaResponse = await fetchAndAssertPiPaymentNetwork(meshEnv, paymentId);
 
-      if (!metaResponse.ok) {
+      if (!metaResponse.ok || !metaResponse.payment) {
         return NextResponse.json(
-          { error: "Failed to synchronize structural txn metadata." },
-          { status: 502 }
+          { error: metaResponse.error || "Failed to synchronize structural txn metadata." },
+          { status: metaResponse.status === 409 ? 409 : 502 }
         );
       }
 
-      const verifiedPaymentData = await metaResponse.json().catch(() => null);
+      const verifiedPaymentData = metaResponse.payment;
       if (
         callerUid &&
         verifiedPaymentData?.user_uid &&

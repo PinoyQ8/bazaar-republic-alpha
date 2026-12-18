@@ -2,7 +2,7 @@ import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
-import { buildPiUrl } from "@/lib/pi/piPlatform";
+import { completePiPayment } from "@/lib/pi/piPlatform";
 
 export const dynamic = "force-dynamic";
 
@@ -117,31 +117,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const env = getMeshServerEnv({
-      requireApiKey: true,
-      req,
-      explicitNetwork: typeof body?.network === "string" ? body.network : null,
-    });
-    const apiKey = env.piApiKey;
+    const env = getMeshServerEnv({ requireApiKey: true, req });
 
     console.log(
       `[PI-COMPLETE] Completing payment ${paymentId} (${env.network}) with txid ${txid}...`
     );
 
-    const piRes = await fetch(
-      buildPiUrl(env.piApiBaseUrl, `/payments/${encodeURIComponent(paymentId)}/complete`),
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Key ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ txid }),
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-
-    const data = await piRes.json().catch(() => ({}));
+    const piRes = await completePiPayment(env, paymentId, txid);
+    const data = piRes.data as any;
     if (!piRes.ok) {
       const alreadyCompleted =
         data?.error === "already_completed" &&
