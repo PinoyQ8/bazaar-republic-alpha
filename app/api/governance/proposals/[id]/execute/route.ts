@@ -4,6 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import type { GovernanceChamber, PioneerNode, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { computeEquitableVoteWeight } from "@/lib/governance/voterEligibility";
+import {
+  evaluateChamberQuorumAndApproval,
+  normalizeGovernanceChamber,
+} from "@/lib/governance/quorumConfig";
 
 export const dynamic = "force-dynamic";
 
@@ -165,22 +169,9 @@ export async function POST(
     }
 
     const now = new Date();
-    if (
-      (proposal.status === "ACTIVE" || proposal.status === "GLOBAL_ACTIVE") &&
-      proposal.expiresAt &&
-      now < proposal.expiresAt &&
-      !forceCloseForTest
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "BALLOT_STILL_OPEN: Wait until expiresAt before executing tally.",
-        },
-        { status: 422 }
-      );
-    }
+    const isExpired = Boolean(proposal.expiresAt && now >= proposal.expiresAt);
 
-    // 1. Aggregate Weighted Chamber Votes via Canonical Equitable Vote Weight
+    // 1. Evaluate Canonical Two-Stage Chamber Consensus (Quorum + >=80% Weighted Approval)
     const voterUids = Array.from(
       new Set(
         proposal.votes
@@ -195,54 +186,129 @@ export async function POST(
       voters.map((n): [string, PioneerNode] => [n.uid, n])
     );
 
+    const primaryChamber = normalizeGovernanceChamber(
+      proposal.originTier || proposal.assignedChamber
+    ) as GovernanceChamber;
+
     const targetChambers: GovernanceChamber[] =
       proposal.scope === "CHAMBER_LOCAL"
-        ? [proposal.assignedChamber]
+        ? [primaryChamber]
         : ["FOUNDER", "GENESIS", "MERCHANT", "SERVICE_PROVIDER", "CITIZEN"];
 
-    let passingChambers = 0;
-
-    for (const chamber of targetChambers) {
-      let yesWeight = 0;
-      let totalWeight = 0;
-
-      for (const vote of proposal.votes) {
-        if (vote.decision === "ABSTAIN") continue;
-        const uid = vote.voterUid || vote.voterId;
-        const node = uid ? voterMap.get(uid) : undefined;
-        if (!node || node.assignedChamber !== chamber) {
-          continue;
-        }
-
-        const weight = computeEquitableVoteWeight({
-          tier: String(node.tier),
-          status: String(node.status),
-          isFrozen: node.isFrozen,
-          trustScore: node.trustScore,
-          uptimeShield: node.uptimeShield,
+    const chamberResults = await Promise.all(
+      targetChambers.map(async (chamber) => {
+        const isOrigin = chamber === primaryChamber;
+        const activePoolCount = await prisma.pioneerNode.count({
+          where: {
+            assignedChamber: chamber,
+            status: "ACTIVE",
+            isFrozen: false,
+          },
         });
 
-        if (weight <= 0) continue;
+        const stageVotes = proposal.votes.filter((vote) => {
+          const uid = vote.voterUid || vote.voterId;
+          const node = uid ? voterMap.get(uid) : undefined;
+          const voteChamber = normalizeGovernanceChamber(
+            vote.voterTier || node?.assignedChamber
+          );
+          if (voteChamber !== chamber) return false;
+          return vote.voteStage === (isOrigin ? "PRIMARY_TIER" : "GLOBAL_OTHER_TIERS");
+        });
 
-        totalWeight += weight;
-        if (vote.decision === "YES") yesWeight += weight;
-      }
+        const votesFor = stageVotes.filter((v) => v.decision === "YES").length;
+        const votesAgainst = stageVotes.filter((v) => v.decision === "NO").length;
+        const decisiveVotes = votesFor + votesAgainst;
 
-      if (totalWeight > 0 && yesWeight / totalWeight >= 0.8) {
-        passingChambers++;
-      }
-    }
+        const evaluation = evaluateChamberQuorumAndApproval({
+          chamber,
+          votesCast: decisiveVotes,
+          votesFor,
+          activePoolCount,
+        });
 
+        let yesWeight = 0;
+        let totalWeight = 0;
+        for (const vote of stageVotes) {
+          if (vote.decision === "ABSTAIN") continue;
+          const uid = vote.voterUid || vote.voterId;
+          const node = uid ? voterMap.get(uid) : undefined;
+          const weight = node
+            ? computeEquitableVoteWeight({
+                tier: String(node.tier),
+                status: String(node.status),
+                isFrozen: node.isFrozen,
+                trustScore: node.trustScore,
+                uptimeShield: node.uptimeShield,
+              })
+            : typeof vote.weight === "number" && Number.isFinite(vote.weight)
+            ? vote.weight
+            : 0;
+          if (weight <= 0) continue;
+          totalWeight += weight;
+          if (vote.decision === "YES") yesWeight += weight;
+        }
+
+        const weightedApprovalMet = totalWeight > 0 && yesWeight / totalWeight >= 0.8;
+        const passed = isOrigin
+          ? Boolean(proposal.primaryPassedAt) ||
+            (evaluation.passed && weightedApprovalMet)
+          : evaluation.passed && weightedApprovalMet;
+
+        return { chamber, passed };
+      })
+    );
+
+    const passedChambers = chamberResults
+      .filter((c) => c.passed)
+      .map((c) => c.chamber);
+    const passingChambers = passedChambers.length;
     const requiredPasses = proposal.scope === "CHAMBER_LOCAL" ? 1 : 4;
     const ballotPassed =
       proposal.status === "PASSED" || passingChambers >= requiredPasses;
 
     if (!ballotPassed) {
+      // Do not prematurely reject an open Stage 1 / Stage 2 ballot; guard execution with 409 until consensus or expiry.
+      if (!isExpired && !forceCloseForTest) {
+        const globalWeightPct =
+          proposal.scope === "CHAMBER_LOCAL"
+            ? passingChambers >= 1
+              ? 100
+              : 0
+            : passingChambers * 20;
+
+        return NextResponse.json(
+          {
+            success: false,
+            code:
+              proposal.status === "ACTIVE"
+                ? "AWAITING_STAGE_1_CONSENSUS"
+                : "AWAITING_STAGE_2_CONSENSUS",
+            status: proposal.status,
+            error:
+              proposal.status === "ACTIVE"
+                ? `CONSENSUS_NOT_MET: Waiting on Stage 1 (${primaryChamber} primary quorum & >=80% approval). Passed ${passingChambers}/${requiredPasses} required chambers.`
+                : `CONSENSUS_NOT_MET: Waiting on Stage 2 cross-chamber ratification (PASSED) before execution. Passed ${passingChambers}/${requiredPasses} required chambers (${globalWeightPct}% / 80% threshold).`,
+            consensus: {
+              passedChambers,
+              passedChamberCount: passingChambers,
+              requiredChambers: requiredPasses,
+              globalWeightPct,
+              globalRatified: false,
+              primaryApprovalPct: proposal.primaryApprovalPct,
+              primaryQuorumMet: proposal.primaryQuorumMet,
+            },
+            expiresAt: proposal.expiresAt,
+          },
+          { status: 409 }
+        );
+      }
+
       const rejected = await prisma.internalProposal.update({
         where: { id },
         data: {
           status: "REJECTED",
-          holdReason: `BALLOT_DEFEATED: Passed ${passingChambers}/${targetChambers.length} required chambers.`,
+          holdReason: `BALLOT_DEFEATED: Passed ${passingChambers}/${requiredPasses} required chambers.`,
         },
       });
       if (proposal.authorUid) {

@@ -163,7 +163,7 @@ export function buildGenesisPoolConfig(
     pegRatioMbzrPerPi: Number(PEG_MBZR_PER_PI),
     globalCapPiStroops: GLOBAL_POOL_CAP_PI_STROOPS.toString(),
     globalCapMbzrSubunits,
-    minStakePiStroops: DEFAULT_MIN_STAKE_PI_STROOPS.toString(),
+    minStakePiStroops: DEFAULT_MIN_STAKE_PI_STROOPS.toString(), // "1000000" (0.1 Pi)
     maxStakePerPioneerPiStroops: DEFAULT_MAX_STAKE_PER_PIONEER_PI_STROOPS.toString(),
     totalStakedPiStroops: "0",
     totalUnbondingPiStroops: "0",
@@ -240,11 +240,16 @@ export async function seedLiquidityPoolCollections(
     await configCol.insertOne(genesisDoc);
     createdPool = true;
   } else {
+    const shouldAlignLegacyMinStake =
+      !existingPool.minStakePiStroops || existingPool.minStakePiStroops === "10000000";
     await configCol.updateOne(
       { poolId: LIQUIDITY_POOL_ID },
       {
         $set: {
           vaultContractId,
+          ...(shouldAlignLegacyMinStake
+            ? { minStakePiStroops: DEFAULT_MIN_STAKE_PI_STROOPS.toString() }
+            : {}),
           updatedAt: now,
         },
       }
