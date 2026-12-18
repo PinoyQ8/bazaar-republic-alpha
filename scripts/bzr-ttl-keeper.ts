@@ -1,3 +1,5 @@
+import * as dns from "node:dns";
+try { dns.setDefaultResultOrder("ipv4first"); } catch {}
 ﻿import dotenv from "dotenv";
 dotenv.config({ path: ".env.local" });
 
@@ -37,12 +39,15 @@ export interface TtlKeeperConfig {
 
 export interface MonitoredEntryReport {
   contractId: string;
-  kind: "CONTRACT_INSTANCE" | "CONTRACT_CODE";
+  kind: "CONTRACT_INSTANCE" | "EXTERNAL_REF" | "CONTRACT_CODE";
   status: "HEALTHY" | "NEEDS_EXTEND" | "ARCHIVED";
   liveUntilLedgerSeq: number | null;
   remainingLedgers: number;
   ledgerKey: xdr.LedgerKey;
   wasmHashHex?: string;
+  executableKind?: "wasm" | "stellar_asset" | "external_ref" | "unknown";
+  externalRefOwner?: string;
+  externalRefTag?: string;
 }
 
 export interface TtlCycleSummary {
@@ -151,28 +156,187 @@ export function buildContractCodeKey(wasmHash: Buffer | Uint8Array | string): xd
   return xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: hashBuf }));
 }
 
-export function extractWasmHashFromInstanceEntry(entryVal: unknown): Buffer | null {
+export type ParsedContractExecutable =
+  | { kind: "wasm"; wasmHash: Buffer }
+  | { kind: "stellar_asset" }
+  | {
+      kind: "external_ref";
+      ownerScAddress: xdr.ScAddress;
+      ownerContractId: string;
+      tag: Buffer;
+    }
+  | { kind: "unknown" };
+
+function resolvePersistentDurability(): xdr.ContractDataDurability {
+  const ns: any = xdr.ContractDataDurability;
+  if (typeof ns?.persistent === "function") return ns.persistent();
+  if (ns?.persistent !== undefined) return ns.persistent;
+  if (typeof ns === "function") return ns(1);
+  throw new Error("[TTL-KEEPER] Unable to construct persistent ContractDataDurability.");
+}
+
+function decodeLedgerEntryData(entryVal: unknown): xdr.LedgerEntryData | null {
   if (!entryVal) return null;
   try {
-    const ledgerEntryData: unknown =
-      typeof entryVal === "string" || Buffer.isBuffer(entryVal)
-        ? xdr.LedgerEntryData.fromXDR(entryVal as any, "base64")
-        : entryVal;
-
-    const contractDataFn = (ledgerEntryData as any)?.contractData;
-    if (typeof contractDataFn !== "function") return null;
-
-    const instance = contractDataFn.call(ledgerEntryData)?.val?.()?.instance?.();
-    const executable = instance?.executable?.();
-    if (executable?.switch?.()?.name !== "contractExecutableWasm") return null;
-
-    const wasmHash = executable.wasmHash?.();
-    if (!wasmHash) return null;
-    const buf = Buffer.from(wasmHash);
-    return buf.length === 32 ? buf : null;
+    return typeof entryVal === "string" || Buffer.isBuffer(entryVal)
+      ? xdr.LedgerEntryData.fromXDR(entryVal as any, "base64")
+      : (entryVal as xdr.LedgerEntryData);
   } catch {
     return null;
   }
+}
+
+export function buildExternalRefKey(
+  ownerScAddress: xdr.ScAddress,
+  tag: Buffer | Uint8Array | string
+): xdr.LedgerKey {
+  const tagBuf =
+    typeof tag === "string" ? Buffer.from(tag, "utf8") : Buffer.from(tag);
+  const scValNs: any = xdr.ScVal;
+  if (typeof scValNs?.scvExecutableTag !== "function") {
+    throw new Error(
+      "[TTL-KEEPER] Installed @stellar/stellar-sdk does not expose xdr.ScVal.scvExecutableTag."
+    );
+  }
+  return xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: ownerScAddress,
+      key: scValNs.scvExecutableTag(tagBuf),
+      durability: resolvePersistentDurability(),
+    })
+  );
+}
+
+function unwrapXdrBytes(raw: unknown): Buffer | null {
+  let cur: any = raw;
+  for (let depth = 0; depth < 4 && cur !== null && cur !== undefined; depth++) {
+    if (Buffer.isBuffer(cur)) return cur;
+    if (cur instanceof Uint8Array) return Buffer.from(cur);
+    if (typeof cur === "string") return Buffer.from(cur, "utf8");
+    if (Array.isArray(cur)) return Buffer.from(cur);
+    if (typeof cur === "object") {
+      if (cur.value !== undefined) {
+        cur = typeof cur.value === "function" ? cur.value() : cur.value;
+        continue;
+      }
+      if (typeof cur.toXDR === "function") {
+        return Buffer.from(cur.toXDR("raw"));
+      }
+    }
+    break;
+  }
+  return null;
+}
+function readXdrField(obj: any, field: string): any {
+  if (!obj || typeof obj !== "object") return undefined;
+  const prop = obj[field];
+  return typeof prop === "function" ? prop.call(obj) : prop;
+}
+
+function readXdrVariant(obj: any): string | undefined {
+  if (!obj || typeof obj !== "object") return undefined;
+  if (typeof obj.switch === "function") {
+    const sw = obj.switch();
+    if (typeof sw === "string") return sw;
+    if (sw && typeof sw.name === "string") return sw.name;
+  }
+  const t = obj.type;
+  if (typeof t === "string") return t;
+  if (t && typeof t.name === "string") return t.name;
+  return typeof obj.constructor?.name === "string" ? obj.constructor.name : undefined;
+}
+
+export function extractExecutableFromInstanceEntry(
+  entryVal: unknown
+): ParsedContractExecutable {
+  const ledgerEntryData = decodeLedgerEntryData(entryVal);
+  if (!ledgerEntryData) return { kind: "unknown" };
+
+  try {
+    const contractData = readXdrField(ledgerEntryData, "contractData");
+    if (!contractData) return { kind: "unknown" };
+
+    const scVal = readXdrField(contractData, "val");
+    const instance = readXdrField(scVal, "instance");
+    const executable = readXdrField(instance, "executable");
+    if (!executable) return { kind: "unknown" };
+
+    const variant = readXdrVariant(executable);
+    const wasmHash = readXdrField(executable, "wasmHash");
+    if (
+      variant === "contractExecutableWasm" ||
+      variant === "ContractExecutableWasm" ||
+      wasmHash !== undefined
+    ) {
+      const buf = unwrapXdrBytes(wasmHash);
+      return buf && buf.length === 32 ? { kind: "wasm", wasmHash: buf } : { kind: "unknown" };
+    }
+
+    if (
+      variant === "contractExecutableStellarAsset" ||
+      variant === "ContractExecutableStellarAsset"
+    ) {
+      return { kind: "stellar_asset" };
+    }
+
+    const ref = readXdrField(executable, "externalRef");
+    if (
+      variant === "contractExecutableExternalRef" ||
+      variant === "ContractExecutableExternalRefArm" ||
+      ref !== undefined
+    ) {
+      const ownerScAddress: xdr.ScAddress | undefined = readXdrField(ref, "executableOwner");
+      const rawTag = readXdrField(ref, "tag");
+      if (!ownerScAddress || rawTag === undefined || rawTag === null) {
+        return { kind: "unknown" };
+      }
+
+      let ownerContractId = "UNKNOWN_OWNER";
+      try {
+        ownerContractId = Address.fromScAddress(ownerScAddress).toString();
+      } catch {}
+
+      const tag = unwrapXdrBytes(rawTag);
+      if (!tag) return { kind: "unknown" };
+
+      return {
+        kind: "external_ref",
+        ownerScAddress,
+        ownerContractId,
+        tag,
+      };
+    }
+
+    return { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
+}
+
+export function extractWasmHashFromExternalRefEntry(entryVal: unknown): Buffer | null {
+  const ledgerEntryData = decodeLedgerEntryData(entryVal);
+  if (!ledgerEntryData) return null;
+
+  try {
+    const contractData = readXdrField(ledgerEntryData, "contractData");
+    if (!contractData) return null;
+
+    const val = readXdrField(contractData, "val");
+    const variant = readXdrVariant(val);
+    const rawBytes = readXdrField(val, "bytes");
+    if (variant !== "scvBytes" && variant !== "ScValBytes" && rawBytes === undefined) {
+      return null;
+    }
+    const buf = unwrapXdrBytes(rawBytes);
+    return buf && buf.length === 32 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+export function extractWasmHashFromInstanceEntry(entryVal: unknown): Buffer | null {
+  const parsed = extractExecutableFromInstanceEntry(entryVal);
+  return parsed.kind === "wasm" ? parsed.wasmHash : null;
 }
 
 export function classifyEntryTtl(
@@ -333,6 +497,8 @@ export async function runTtlKeeperCycle(
 
   const reports: MonitoredEntryReport[] = [];
 
+  const seenLedgerKeys = new Set<string>();
+
   for (const contractId of config.contractIds) {
     const instanceKey = buildInstanceKey(contractId);
     const instanceRes = await rpcRetry(() => server.getLedgerEntries(instanceKey));
@@ -343,40 +509,115 @@ export async function runTtlKeeperCycle(
       currentLedger,
       config.safetyThresholdLedgers
     );
-    const wasmHashBuf =
-      extractWasmHashFromInstanceEntry(instanceEntry?.val) ??
-      (config.wasmHashFallback && contractId === config.contractIds[0]
-        ? Buffer.from(config.wasmHashFallback, "hex")
-        : null);
 
-    reports.push({
-      contractId,
-      kind: "CONTRACT_INSTANCE",
-      status: instCheck.status,
-      liveUntilLedgerSeq: instanceEntry?.liveUntilLedgerSeq ?? null,
-      remainingLedgers: instCheck.remainingLedgers,
-      ledgerKey: instanceKey,
-      wasmHashHex: wasmHashBuf ? wasmHashBuf.toString("hex") : undefined,
-    });
+    const parsedExec = extractExecutableFromInstanceEntry(instanceEntry?.val);
+    let wasmHashBuf: Buffer | null = null;
+    let externalRefOwner: string | undefined;
+    let externalRefTag: string | undefined;
 
-    if (wasmHashBuf) {
-      const codeKey = buildContractCodeKey(wasmHashBuf);
-      const codeRes = await rpcRetry(() => server.getLedgerEntries(codeKey));
-      const codeEntry = codeRes.entries?.[0];
-      const codeCheck = classifyEntryTtl(
-        codeEntry?.liveUntilLedgerSeq,
+    if (parsedExec.kind === "wasm") {
+      wasmHashBuf = parsedExec.wasmHash;
+      const liveHex = wasmHashBuf.toString("hex");
+      if (
+        config.wasmHashFallback &&
+        contractId === config.contractIds[0] &&
+        liveHex.toLowerCase() !== config.wasmHashFallback.toLowerCase()
+      ) {
+        console.warn(
+          `[KEEPER] WARN: Live Wasm hash for ${contractId.slice(0, 8)}... (${liveHex.slice(0, 12)}...) differs from BAZAAR_VAULT_WASM_HASH fallback (${config.wasmHashFallback.slice(0, 12)}...). Using live on-chain hash.`
+        );
+      }
+    } else if (parsedExec.kind === "external_ref") {
+      externalRefOwner = parsedExec.ownerContractId;
+      externalRefTag = parsedExec.tag.toString("utf8");
+
+      const externalRefKey = buildExternalRefKey(
+        parsedExec.ownerScAddress,
+        parsedExec.tag
+      );
+      const externalRefKeyXdr = externalRefKey.toXDR("base64");
+      const refRes = await rpcRetry(() => server.getLedgerEntries(externalRefKey));
+      const refEntry = refRes.entries?.[0];
+      const refCheck = classifyEntryTtl(
+        refEntry?.liveUntilLedgerSeq,
         currentLedger,
         config.safetyThresholdLedgers
       );
+
+      wasmHashBuf = extractWasmHashFromExternalRefEntry(refEntry?.val);
+      if (!wasmHashBuf) {
+        console.warn(
+          `[KEEPER] WARN: CAP-85 ExternalRef (${externalRefOwner.slice(0, 8)}... tag="${externalRefTag}") for ${contractId.slice(0, 8)}... is archived or missing a 32-byte Wasm hash.`
+        );
+      }
+
+      if (!seenLedgerKeys.has(externalRefKeyXdr)) {
+        seenLedgerKeys.add(externalRefKeyXdr);
+        reports.push({
+          contractId: externalRefOwner,
+          kind: "EXTERNAL_REF",
+          status: refCheck.status,
+          liveUntilLedgerSeq: refEntry?.liveUntilLedgerSeq ?? null,
+          remainingLedgers: refCheck.remainingLedgers,
+          ledgerKey: externalRefKey,
+          wasmHashHex: wasmHashBuf ? wasmHashBuf.toString("hex") : undefined,
+          executableKind: "external_ref",
+          externalRefOwner,
+          externalRefTag,
+        });
+      }
+    } else if (parsedExec.kind === "stellar_asset") {
+      wasmHashBuf = null;
+    } else if (
+      (!instanceEntry || instCheck.status === "ARCHIVED") &&
+      config.wasmHashFallback &&
+      contractId === config.contractIds[0]
+    ) {
+      wasmHashBuf = Buffer.from(config.wasmHashFallback, "hex");
+    }
+
+    const instanceKeyXdr = instanceKey.toXDR("base64");
+    if (!seenLedgerKeys.has(instanceKeyXdr)) {
+      seenLedgerKeys.add(instanceKeyXdr);
       reports.push({
         contractId,
-        kind: "CONTRACT_CODE",
-        status: codeCheck.status,
-        liveUntilLedgerSeq: codeEntry?.liveUntilLedgerSeq ?? null,
-        remainingLedgers: codeCheck.remainingLedgers,
-        ledgerKey: codeKey,
-        wasmHashHex: wasmHashBuf.toString("hex"),
+        kind: "CONTRACT_INSTANCE",
+        status: instCheck.status,
+        liveUntilLedgerSeq: instanceEntry?.liveUntilLedgerSeq ?? null,
+        remainingLedgers: instCheck.remainingLedgers,
+        ledgerKey: instanceKey,
+        wasmHashHex: wasmHashBuf ? wasmHashBuf.toString("hex") : undefined,
+        executableKind: parsedExec.kind,
+        externalRefOwner,
+        externalRefTag,
       });
+    }
+
+    if (wasmHashBuf) {
+      const codeKey = buildContractCodeKey(wasmHashBuf);
+      const codeKeyXdr = codeKey.toXDR("base64");
+      if (!seenLedgerKeys.has(codeKeyXdr)) {
+        seenLedgerKeys.add(codeKeyXdr);
+        const codeRes = await rpcRetry(() => server.getLedgerEntries(codeKey));
+        const codeEntry = codeRes.entries?.[0];
+        const codeCheck = classifyEntryTtl(
+          codeEntry?.liveUntilLedgerSeq,
+          currentLedger,
+          config.safetyThresholdLedgers
+        );
+        reports.push({
+          contractId,
+          kind: "CONTRACT_CODE",
+          status: codeCheck.status,
+          liveUntilLedgerSeq: codeEntry?.liveUntilLedgerSeq ?? null,
+          remainingLedgers: codeCheck.remainingLedgers,
+          ledgerKey: codeKey,
+          wasmHashHex: wasmHashBuf.toString("hex"),
+          executableKind: parsedExec.kind,
+          externalRefOwner,
+          externalRefTag,
+        });
+      }
     }
   }
 
@@ -476,10 +717,15 @@ export async function runTtlKeeperCycle(
 
 export async function runTtlKeeperMain(argv: string[] = process.argv.slice(2)): Promise<void> {
   const config = parseTtlConfig(process.env, argv);
-  await runTtlKeeperCycle(config, process.env);
-
   if (config.once) {
+    await runTtlKeeperCycle(config, process.env);
     return;
+  }
+
+  try {
+    await runTtlKeeperCycle(config, process.env);
+  } catch (err: any) {
+    console.error("❌ [KEEPER-FAULT]:", err?.message || err);
   }
 
   setInterval(() => {
@@ -490,11 +736,12 @@ export async function runTtlKeeperMain(argv: string[] = process.argv.slice(2)): 
 }
 
 function isDirectExecution(): boolean {
-  if (!process.argv[1]) return false;
   try {
-    const currentFile = path.resolve(fileURLToPath(import.meta.url));
-    const entryFile = path.resolve(process.argv[1]);
-    return currentFile.toLowerCase() === entryFile.toLowerCase();
+    const currentFile = path.resolve(fileURLToPath(import.meta.url)).toLowerCase();
+    const candidates = [process.argv[1], process.env.pm_exec_path].filter(
+      (p): p is string => Boolean(p && p.trim())
+    );
+    return candidates.some((p) => path.resolve(p).toLowerCase() === currentFile);
   } catch {
     return false;
   }
