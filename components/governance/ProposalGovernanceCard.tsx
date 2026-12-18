@@ -34,6 +34,7 @@ export interface GovernanceProposalRecord {
   description: string;
   status: GovernanceProposalStatus;
   authorUid: string | null;
+  originTier?: string | null;
   assignedChamber: string;
   scope: string;
   targetParameter: string | null;
@@ -42,6 +43,7 @@ export interface GovernanceProposalRecord {
   votesAgainst: number;
   primaryApprovalPct?: number | null;
   primaryQuorumMet?: boolean | null;
+  primaryPassedAt?: string | null;
   adjudicatorSealHash: string | null;
   elderPanelUids: string[];
   elderVotesFor: number;
@@ -128,6 +130,7 @@ export default function ProposalGovernanceCard({
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     message: string;
+    statusCode?: number;
   } | null>(null);
 
   const [consensusOpen, setConsensusOpen] = useState(false);
@@ -143,6 +146,15 @@ export default function ProposalGovernanceCard({
     proposal.status === "ACTIVE" ||
     proposal.status === "GLOBAL_ACTIVE" ||
     proposal.status === "PASSED";
+
+  const isLocalScope = proposal.scope === "CHAMBER_LOCAL";
+  const isBallotExpired = Boolean(
+    proposal.expiresAt && Date.now() >= new Date(proposal.expiresAt).getTime()
+  );
+  const isReadyForExecution =
+    proposal.status === "PASSED" ||
+    Boolean(consensus?.globalRatified) ||
+    (isLocalScope && proposal.status === "GLOBAL_ACTIVE");
 
   const loadConsensus = useCallback(async () => {
     setConsensusLoading(true);
@@ -194,17 +206,75 @@ export default function ProposalGovernanceCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.error || `Request failed (${res.status})`);
+      const data = await res.json().catch(() => ({}));
+
+      if (data?.consensus) {
+        setConsensus((prev) => ({
+          passedChambers: Array.isArray(data.consensus.passedChambers)
+            ? data.consensus.passedChambers
+            : prev?.passedChambers ?? [],
+          passedChamberCount: Number(
+            data.consensus.passedChamberCount ?? prev?.passedChamberCount ?? 0
+          ),
+          globalWeightPct: Number(
+            data.consensus.globalWeightPct ?? prev?.globalWeightPct ?? 0
+          ),
+          globalRatified: Boolean(
+            data.consensus.globalRatified ?? prev?.globalRatified ?? false
+          ),
+          primaryApprovalPct:
+            data.consensus.primaryApprovalPct ?? prev?.primaryApprovalPct ?? null,
+          primaryQuorumMet:
+            data.consensus.primaryQuorumMet ?? prev?.primaryQuorumMet ?? null,
+          chambers: prev?.chambers,
+        }));
       }
+
+      if (!res.ok || data.success === false) {
+        const statusPrefix =
+          res.status === 403
+            ? "403 Forbidden"
+            : res.status === 409
+            ? "409 Conflict"
+            : `HTTP ${res.status}`;
+        const serverMsg =
+          typeof data?.error === "string" && data.error.trim().length > 0
+            ? data.error
+            : `Request failed (${statusPrefix})`;
+        setFeedback({
+          type: "err",
+          statusCode: res.status,
+          message: serverMsg,
+        });
+        if (showConsensusProgress && (res.status === 409 || consensusOpen)) {
+          await loadConsensus();
+        }
+        return;
+      }
+
       setRationale("");
+      const successMessage =
+        data.globalRatified
+          ? `Ballot recorded (${data.voterChamber || "Chamber"}) · 4/5 global consensus ratified (PASSED).`
+          : data.unlockedGlobalVoting
+          ? `Ballot recorded (${data.voterChamber || "Chamber"}) · Stage 1 passed — Stage 2 (GLOBAL_ACTIVE) unlocked.`
+          : data.vote?.decision
+          ? `Ballot ${data.vote.decision} sealed (${data.voterChamber || "Chamber"}${
+              typeof data.effectiveWeight === "number"
+                ? `, weight ${data.effectiveWeight}`
+                : ""
+            }).`
+          : data.message ||
+            data.status ||
+            data.finalStatus ||
+            "Action sealed on ledger.";
+
       setFeedback({
         type: "ok",
-        message:
-          data.message || data.status || data.finalStatus || "Action sealed on ledger.",
+        statusCode: res.status,
+        message: successMessage,
       });
-      if (consensusOpen) {
+      if (showConsensusProgress) {
         await loadConsensus();
       }
       await onRefresh();
@@ -620,14 +690,14 @@ export default function ProposalGovernanceCard({
         </div>
       )}
 
-      {/* Stage 1 (PRIMARY_TIER) & Stage 2 (GLOBAL_OTHER_TIERS) Live Ballot */}
+      {/* Stage 1 (PRIMARY_TIER) & Stage 2 (GLOBAL_ACTIVE) Live Ballot */}
       {(proposal.status === "ACTIVE" || proposal.status === "GLOBAL_ACTIVE") && (
         <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <span className="font-mono font-semibold text-cyan-300 uppercase tracking-wide">
               {proposal.status === "GLOBAL_ACTIVE"
-                ? "Stage 2 Ballot · Cross-Chamber Vote"
-                : `Stage 1 Ballot · ${proposal.assignedChamber} Chamber`}
+                ? "Stage 2 (GLOBAL_ACTIVE) · Cross-Chamber Vote"
+                : `Stage 1 (PRIMARY_TIER) · ${proposal.assignedChamber} Chamber`}
             </span>
             <span className="font-mono text-xs text-slate-400">
               {proposal.status === "GLOBAL_ACTIVE"
@@ -641,36 +711,39 @@ export default function ProposalGovernanceCard({
               <button
                 type="button"
                 disabled={busyAction !== null}
+                aria-busy={busyAction === "vote-yes"}
                 onClick={() =>
                   runAction("vote-yes", `/api/governance/proposals/${proposal.id}`, {
                     voterUid: currentUid,
                     decision: "YES",
                   })
                 }
-                className="min-h-11 px-2.5 py-2 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 border border-emerald-800/70 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-11 px-2.5 py-2 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 border border-emerald-800/70 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <ThumbsUp className="w-3.5 h-3.5 shrink-0" />
-                <span>{busyAction === "vote-yes" ? "Voting..." : "Vote Yes"}</span>
+                <span>{busyAction === "vote-yes" ? "Voting YES..." : "Vote Yes"}</span>
               </button>
 
               <button
                 type="button"
                 disabled={busyAction !== null}
+                aria-busy={busyAction === "vote-no"}
                 onClick={() =>
                   runAction("vote-no", `/api/governance/proposals/${proposal.id}`, {
                     voterUid: currentUid,
                     decision: "NO",
                   })
                 }
-                className="min-h-11 px-2.5 py-2 bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-800/70 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-11 px-2.5 py-2 bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-800/70 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <ThumbsDown className="w-3.5 h-3.5 shrink-0" />
-                <span>{busyAction === "vote-no" ? "Voting..." : "Vote No"}</span>
+                <span>{busyAction === "vote-no" ? "Voting NO..." : "Vote No"}</span>
               </button>
 
               <button
                 type="button"
                 disabled={busyAction !== null}
+                aria-busy={busyAction === "vote-abstain"}
                 onClick={() =>
                   runAction(
                     "vote-abstain",
@@ -681,10 +754,10 @@ export default function ProposalGovernanceCard({
                     }
                   )
                 }
-                className="col-span-2 sm:col-span-1 min-h-11 px-2.5 py-2 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                className="col-span-2 sm:col-span-1 min-h-11 px-2.5 py-2 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 rounded-xl font-mono text-xs font-semibold uppercase inline-flex items-center justify-center gap-1 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <MinusCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{busyAction === "vote-abstain" ? "Saving..." : "Abstain"}</span>
+                <span>{busyAction === "vote-abstain" ? "Abstaining..." : "Abstain"}</span>
               </button>
             </div>
           ) : (
@@ -695,45 +768,83 @@ export default function ProposalGovernanceCard({
         </div>
       )}
 
-      {/* ACTIVE / GLOBAL_ACTIVE / PASSED Post-Passage Vision Audit Trigger */}
+      {/* Consensus-Gated Post-Passage Vision Audit & Execution */}
       {isTwoStageStatus && (
-        <button
-          type="button"
-          disabled={busyAction !== null}
-          onClick={() =>
-            runAction(
-              "execute",
-              `/api/governance/proposals/${proposal.id}/execute`,
-              process.env.NODE_ENV !== "production"
-                ? { forceCloseForTest: true }
-                : {}
-            )
-          }
-          className="w-full min-h-11 px-3 py-2 bg-slate-900 hover:border-cyan-700/70 text-cyan-300 border border-cyan-800/60 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-150 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
-        >
-          {busyAction === "execute" ? (
-            <>
-              <Sparkles className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
-              <span>Auditing Vision…</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-3.5 h-3.5 shrink-0" />
-              <span>Tally &amp; Audit Vision Execution</span>
-            </>
+        <div className="space-y-1.5">
+          {!isReadyForExecution && (
+            <div className="px-2.5 py-2 rounded-lg bg-slate-900/90 border border-slate-800 font-mono text-xs text-slate-300 leading-snug">
+              {proposal.status === "GLOBAL_ACTIVE"
+                ? `Waiting on Stage 2 ratification (${
+                    consensus ? `${consensus.passedChamberCount}/4` : "requires 4/5"
+                  } chambers · 80% global threshold) for PASSED status before execution.`
+                : `Waiting on Stage 1 (${proposal.assignedChamber} primary quorum & ≥80% approval) before Stage 2 / execution.`}
+            </div>
           )}
-        </button>
+
+          <button
+            type="button"
+            disabled={busyAction !== null || (!isReadyForExecution && !isBallotExpired)}
+            aria-busy={busyAction === "execute"}
+            onClick={() =>
+              runAction(
+                "execute",
+                `/api/governance/proposals/${proposal.id}/execute`,
+                {}
+              )
+            }
+            className={`w-full min-h-11 px-3 py-2 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 whitespace-nowrap border ${
+              isReadyForExecution
+                ? "bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 border-emerald-700/80"
+                : "bg-slate-900 hover:border-cyan-700/70 text-cyan-300 border-cyan-800/60"
+            }`}
+          >
+            {busyAction === "execute" ? (
+              <>
+                <Sparkles className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                <span>Auditing Vision…</span>
+              </>
+            ) : isReadyForExecution ? (
+              <>
+                <Play className="w-3.5 h-3.5 shrink-0" />
+                <span>Execute &amp; Audit Vision</span>
+              </>
+            ) : isBallotExpired ? (
+              <>
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>Close Expired Ballot &amp; Tally</span>
+              </>
+            ) : (
+              <>
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {proposal.status === "GLOBAL_ACTIVE"
+                    ? "Awaiting Stage 2 / PASSED"
+                    : "Awaiting Stage 1 Quorum"}
+                </span>
+              </>
+            )}
+          </button>
+        </div>
       )}
 
       {feedback && (
         <div
-          className={`font-mono text-xs px-2.5 py-1.5 rounded-lg break-words border ${
+          role={feedback.type === "err" ? "alert" : "status"}
+          aria-live={feedback.type === "err" ? "assertive" : "polite"}
+          className={`font-mono text-xs px-2.5 py-2 rounded-lg break-words border flex items-start gap-2 ${
             feedback.type === "ok"
               ? "bg-emerald-950/50 text-emerald-200 border-emerald-800/70"
+              : feedback.statusCode === 403 || feedback.statusCode === 409
+              ? "bg-amber-950/50 text-amber-200 border-amber-700/80"
               : "bg-rose-950/50 text-rose-200 border-rose-800/70"
           }`}
         >
-          {feedback.message}
+          {feedback.type === "err" && feedback.statusCode && (
+            <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold bg-slate-950/80 border border-current">
+              {feedback.statusCode}
+            </span>
+          )}
+          <span className="min-w-0 leading-snug">{feedback.message}</span>
         </div>
       )}
     </article>

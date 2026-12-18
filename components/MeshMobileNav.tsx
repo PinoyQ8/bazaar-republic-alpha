@@ -11,7 +11,7 @@ const DRAWER_LINKS = [
   { href: '/dashboard/marketplace', label: 'Community Marketplace', description: 'Browse listings & protected trades', accent: 'text-cyan-300' },
   { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & 5-Elder disputes', accent: 'text-cyan-300' },
   { href: '/academy', label: 'Pioneer Academy', description: '4-step guide & level upgrades', accent: 'text-emerald-300' },
-  { href: '/governance', label: 'Web3 DAO Hub', description: 'Proposals, 5-chamber votes & rulings', accent: 'text-cyan-300' },
+  { href: '/governance', label: 'Community Votes', description: 'Web3 DAO Hub · Proposals, 5-chamber votes & rulings', accent: 'text-cyan-300' },
   { href: '/menu', label: 'Menu & Services', description: 'Services, account status & settings', accent: 'text-slate-200' },
 ] as const;
 

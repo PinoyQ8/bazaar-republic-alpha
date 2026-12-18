@@ -8,6 +8,8 @@ import {
 } from "@/app/lib/db/liquidityPoolSeed";
 import {
   computeStakeWeightBreakdown,
+  DEFAULT_MAX_STAKE_PER_PIONEER_PI_STROOPS,
+  DEFAULT_MIN_STAKE_PI_STROOPS,
   format7Decimals,
   GLOBAL_POOL_CAP_PI_STROOPS,
   LockTierDays,
@@ -86,8 +88,14 @@ export async function POST(req: NextRequest) {
     const totalStakedPiStroops = safeBigInt(pool.totalStakedPiStroops);
     const activeMbzrIssuedSubunits = safeBigInt(pool.activeMbzrIssuedSubunits);
     const globalCapPiStroops = safeBigInt(pool.globalCapPiStroops, GLOBAL_POOL_CAP_PI_STROOPS);
-    const minStakePiStroops = safeBigInt(pool.minStakePiStroops);
-    const maxStakePerPioneerPiStroops = safeBigInt(pool.maxStakePerPioneerPiStroops);
+    const minStakePiStroops = safeBigInt(
+      pool.minStakePiStroops,
+      DEFAULT_MIN_STAKE_PI_STROOPS
+    );
+    const maxStakePerPioneerPiStroops = safeBigInt(
+      pool.maxStakePerPioneerPiStroops,
+      DEFAULT_MAX_STAKE_PER_PIONEER_PI_STROOPS
+    );
 
     const existingUserStakes = await stakesCol
       .find({
