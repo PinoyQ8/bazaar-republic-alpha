@@ -10,7 +10,7 @@ import { SoloHostQrModal, type ApprovedChallengeResult, type PaymentChallengeInp
 
 // ECONOMIC CONSTANTS (Pure Algorithmic Peg)
 const PI_TO_MBZR_RATIO = 1000;
-const GENESIS_STAKE_AMOUNT = 1;
+const GENESIS_STAKE_AMOUNT = 0.1;
 
 interface MilestoneTier {
   tier: number;
@@ -93,7 +93,7 @@ export default function AlphaTrackModule() {
     if (reasonLabel) {
       addLog(`SDK bridge fallback (${reasonLabel}) -> Opening Phone QR Payment Modal...`);
     } else {
-      addLog('Opening Phone QR Payment Modal for 1 Test-Pi stake...');
+      addLog(`Opening Phone QR Payment Modal for ${GENESIS_STAKE_AMOUNT} ${piText} stake...`);
     }
     setQrPaymentOpen(true);
   };
