@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
 import { Loader2, Coins, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 interface PiPaymentForgeProps {
@@ -11,23 +12,11 @@ interface PiPaymentForgeProps {
   onSuccess?: (txid: string) => void;
 }
 
-const MAINNET_HOSTS = new Set([
-  'bazaardao6650.pinet.com',
-  'project-bazaar-mainnet.vercel.app',
-]);
-
 function detectIsMainnet(): boolean {
   if (typeof window !== 'undefined') {
-    const host = window.location.hostname.toLowerCase();
-    if (MAINNET_HOSTS.has(host)) return true;
-    if (
-      host === 'bazaarrepublic3496.pinet.com' ||
-      host === 'mesh-academy-alpha.vercel.app' ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
-    ) {
-      return false;
-    }
+    const host = window.location.hostname;
+    if (isMainnetHost(host)) return true;
+    if (isTestnetHost(host)) return false;
   }
   return process.env.NEXT_PUBLIC_PI_SANDBOX === 'false';
 }
@@ -43,7 +32,14 @@ export default function PiPaymentForge({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isMainnet = useMemo(() => detectIsMainnet(), []);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
+  );
+
+  useEffect(() => {
+    setIsMainnet(detectIsMainnet());
+  }, []);
+
   const resolvedAmount = useMemo(() => {
     if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
       return amount;

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import PioneerAuthGate from '@/app/components/PioneerAuthGate';
 import PiPaymentForge from '@/app/components/PiPaymentForge';
+import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
 import {
   getLaymanTierMeta,
   normalizeCompletedModuleList,
@@ -32,6 +33,22 @@ export default function Module01Page() {
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const host = window.location.hostname;
+    if (isMainnetHost(host)) {
+      setIsMainnet(true);
+    } else if (isTestnetHost(host)) {
+      setIsMainnet(false);
+    }
+  }, []);
+
+  const piLabel = isMainnet ? 'Pi' : 'Test-Pi';
+  const starterStakeAmount = isMainnet ? 0.1 : 1;
 
   const loadProgress = useCallback(async () => {
     const uid = (pioneer?.uid || '').trim();
@@ -190,11 +207,11 @@ export default function Module01Page() {
           </div>
         </section>
 
-        {/* Optional Pi Testnet Stake via Pi SDK */}
+        {/* Optional Pi Stake via Pi SDK */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
             <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-amber-300 truncate">
-              Starter Test-Pi Stake (Optional)
+              Starter {piLabel} Stake (Optional)
             </h2>
             <span
               className={`shrink-0 whitespace-nowrap text-[10px] font-mono px-2 py-0.5 rounded-md border font-semibold ${
@@ -203,17 +220,16 @@ export default function Module01Page() {
                   : 'border-slate-700 bg-slate-950 text-slate-300'
               }`}
             >
-              {stakeTxid || isCompleted ? 'Verified' : '1 Test-Pi'}
+              {stakeTxid || isCompleted ? 'Verified' : `${starterStakeAmount} ${piLabel}`}
             </span>
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed">
-            In Pi Browser, you can lock 1 Test-Pi starter stake below to verify your wallet and automatically complete Step 1.
+            In Pi Browser, you can lock {starterStakeAmount} {piLabel} starter stake below to verify your wallet and automatically complete Step 1.
           </p>
 
           {!stakeTxid ? (
             <PiPaymentForge
-              amount={1}
               memo="MESH Genesis Node Stake - Module 01"
               metadata={{ module: 'MODULE_01', tier: 'NOVICE' }}
               onSuccess={handleStakeSuccess}
@@ -222,7 +238,7 @@ export default function Module01Page() {
             <div className="rounded-xl border border-emerald-800/70 bg-emerald-950/30 p-3 space-y-1 text-xs">
               <p className="text-emerald-300 font-semibold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                <span>Test-Pi Stake Confirmed</span>
+                <span>{piLabel} Stake Confirmed</span>
               </p>
               <p className="text-[11px] text-slate-400 break-all font-mono">
                 TX: {stakeTxid}

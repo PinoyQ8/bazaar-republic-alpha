@@ -22,7 +22,7 @@ export default function MainnetPaymentsPage() {
 
   const TARGET_WALLETS = 5;
   const [wallets, setWallets] = useState<WalletEntry[]>([
-    { uid: 'pioneer-m01', walletAddress: 'GMAIN...99XX', txHash: '0x7b11...2c01', type: 'U2A', amount: 1.0, timestamp: '2026-08-13 12:00' },
+    { uid: 'pioneer-m01', walletAddress: 'GMAIN...99XX', txHash: '0x7b11...2c01', type: 'U2A', amount: 0.1, timestamp: '2026-08-13 12:00' },
   ]);
 
   const uniqueWalletCount = new Set(wallets.map((w) => w.walletAddress)).size;
@@ -36,11 +36,11 @@ export default function MainnetPaymentsPage() {
       if (!Pi) {
         await new Promise((res) => setTimeout(res, 1200));
         const mockAddress = `G${Math.random().toString(36).substring(2, 6).toUpperCase()}...MAIN`;
-        setWallets((prev) => [{ uid: pioneer?.uid || 'tester', walletAddress: mockAddress, txHash: `0x${Math.random().toString(16).substring(2, 8)}`, type: 'U2A', amount: 1.0, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' ') }, ...prev]);
+        setWallets((prev) => [{ uid: pioneer?.uid || 'tester', walletAddress: mockAddress, txHash: `0x${Math.random().toString(16).substring(2, 8)}`, type: 'U2A', amount: 0.1, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' ') }, ...prev]);
         setStatusMessage(`[MAINNET U2A SUCCESS] Recorded transaction for unique wallet ${mockAddress}`);
         return;
       }
-      await Pi.createPayment({ amount: 1.0, memo: 'Mainnet U2A Verification', metadata: { env: 'MAINNET' } }, {
+      await Pi.createPayment({ amount: 0.1, memo: 'Mainnet U2A Verification', metadata: { env: 'MAINNET' } }, {
         onReadyForServerApproval: (id: string) => setStatusMessage(`[MAINNET U2A] Approving payment ${id}...`),
         onReadyForServerCompletion: (id: string, txid: string) => setStatusMessage(`[MAINNET U2A SUCCESS] Mainnet Tx Confirmed: ${txid}`),
         onCancel: () => setIsProcessing(false),
@@ -112,7 +112,7 @@ export default function MainnetPaymentsPage() {
         <div className="mt-4 space-y-3">
           <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5">
             <div className="flex justify-between items-center">
-              <h3 className="text-xs font-bold text-white flex items-center gap-1.5"><ArrowDownLeft size={16} className="text-emerald-400" /> U2A Payment (1.0 Pi)</h3>
+              <h3 className="text-xs font-bold text-white flex items-center gap-1.5"><ArrowDownLeft size={16} className="text-emerald-400" /> U2A Payment (0.1 Pi)</h3>
               <span className="text-[9px] bg-neutral-950 text-neutral-400 border border-neutral-800 px-2 py-0.5 rounded">Pi SDK</span>
             </div>
             <button onClick={handleU2APayment} disabled={isProcessing} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs uppercase rounded-xl transition flex items-center justify-center gap-2">

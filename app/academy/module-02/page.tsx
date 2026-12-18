@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import PioneerAuthGate from "@/app/components/PioneerAuthGate";
 import PiPaymentForge from "@/app/components/PiPaymentForge";
+import { isMainnetHost, isTestnetHost } from "@/lib/pi/piClientEnv";
 import {
   getLaymanRoleLabel,
   getLaymanTierMeta,
@@ -72,6 +73,23 @@ export default function Module02Governance() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const host = window.location.hostname;
+    if (isMainnetHost(host)) {
+      setIsMainnet(true);
+    } else if (isTestnetHost(host)) {
+      setIsMainnet(false);
+    }
+  }, []);
+
+  const piLabel = isMainnet ? "Pi" : "Test-Pi";
+  const piLabelUpper = isMainnet ? "PI" : "TEST-PI";
+  const walletStakeAmount = isMainnet ? 0.1 : 1;
 
   const identifier = (pioneer?.uid || pioneer?.username || "").trim();
 
@@ -258,7 +276,7 @@ export default function Module02Governance() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
         setErrorMessage(
-          data?.error || "Could not convert 1 Test-Pi to 1,000 mBZR right now."
+          data?.error || `Could not convert 1 ${piLabel} to 1,000 mBZR right now.`
         );
         return;
       }
@@ -284,12 +302,12 @@ export default function Module02Governance() {
       } else {
         await loadProgressAndBalances();
         setStatusMessage(
-          "Stage 1 complete! 1 Test-Pi locked and +1,000 mBZR added to your balance. Now swap 1,000 mBZR back to 1 Test-Pi."
+          `Stage 1 complete! 1 ${piLabel} locked and +1,000 mBZR added to your balance. Now swap 1,000 mBZR back to 1 ${piLabel}.`
         );
       }
     } catch (err: any) {
       console.error("[MODULE_02] Mint Fault:", err);
-      setErrorMessage("Network error while converting 1 Test-Pi to 1,000 mBZR.");
+      setErrorMessage(`Network error while converting 1 ${piLabel} to 1,000 mBZR.`);
     } finally {
       setIsMinting(false);
     }
@@ -328,7 +346,7 @@ export default function Module02Governance() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
         setErrorMessage(
-          data?.error || "Could not swap 1,000 mBZR back into 1 Test-Pi."
+          data?.error || `Could not swap 1,000 mBZR back into 1 ${piLabel}.`
         );
         return;
       }
@@ -355,12 +373,12 @@ export default function Module02Governance() {
       } else {
         await loadProgressAndBalances();
         setStatusMessage(
-          "Stage 2 complete! 1,000 mBZR swapped back into +1 Test-Pi. Complete Stage 1 if you have not yet locked 1 Test-Pi."
+          `Stage 2 complete! 1,000 mBZR swapped back into +1 ${piLabel}. Complete Stage 1 if you have not yet locked 1 ${piLabel}.`
         );
       }
     } catch (err: any) {
       console.error("[MODULE_02] Redeem Fault:", err);
-      setErrorMessage("Network error while swapping 1,000 mBZR back to 1 Test-Pi.");
+      setErrorMessage(`Network error while swapping 1,000 mBZR back to 1 ${piLabel}.`);
     } finally {
       setIsRedeeming(false);
     }
@@ -409,7 +427,7 @@ export default function Module02Governance() {
             </span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Voting power is split evenly across 5 community levels, and everyday swaps follow a fixed 1 Test-Pi = 1,000 mBZR rate. Complete the live round-trip test below to unlock Builder access.
+            Voting power is split evenly across 5 community levels, and everyday swaps follow a fixed 1 {piLabel} = 1,000 mBZR rate. Complete the live round-trip test below to unlock Builder access.
           </p>
         </section>
 
@@ -465,7 +483,7 @@ export default function Module02Governance() {
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
               <span className="block text-[10px] font-mono text-slate-400 truncate">
-                LOCKED TEST-PI
+                LOCKED {piLabelUpper}
               </span>
               <span className="mt-0.5 block text-sm font-semibold text-emerald-300 tabular-nums truncate">
                 {balances.mintedPiTotal.toLocaleString(undefined, {
@@ -486,7 +504,7 @@ export default function Module02Governance() {
                 <span>Hands-On Swap Test</span>
               </h2>
               <p className="mt-0.5 text-sm font-mono font-semibold text-slate-100 tabular-nums">
-                1 Test-Pi → 1,000 mBZR → 1 Test-Pi
+                1 {piLabel} → 1,000 mBZR → 1 {piLabel}
               </p>
             </div>
             <span
@@ -506,7 +524,7 @@ export default function Module02Governance() {
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-100">
-                1. Convert 1 Test-Pi into 1,000 mBZR
+                1. Convert 1 {piLabel} into 1,000 mBZR
               </span>
               <span
                 className={`shrink-0 whitespace-nowrap text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
@@ -519,7 +537,7 @@ export default function Module02Governance() {
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Locks 1 Test-Pi at the fixed 1:1,000 rate and credits 1,000 mBZR directly to your account balance.
+              Locks 1 {piLabel} at the fixed 1:1,000 rate and credits 1,000 mBZR directly to your account balance.
             </p>
 
             <button
@@ -531,15 +549,15 @@ export default function Module02Governance() {
               {isMinting ? (
                 <>
                   <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                  <span>Converting 1 Test-Pi...</span>
+                  <span>Converting 1 {piLabel}...</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>
                     {hasMinted1Pi
-                      ? "Convert Another 1 Test-Pi → 1,000 mBZR"
-                      : "Convert 1 Test-Pi → 1,000 mBZR"}
+                      ? `Convert Another 1 ${piLabel} → 1,000 mBZR`
+                      : `Convert 1 ${piLabel} → 1,000 mBZR`}
                   </span>
                 </>
               )}
@@ -552,14 +570,13 @@ export default function Module02Governance() {
             >
               {showPiWalletOption
                 ? "Hide Pi Browser Wallet Checkout"
-                : "In Pi Browser? Use Native Test-Pi Wallet (Optional)"}
+                : `In Pi Browser? Use Native ${piLabel} Wallet (${walletStakeAmount} ${piLabel} Optional)`}
             </button>
 
             {showPiWalletOption && (
               <div className="pt-1 border-t border-slate-800/80">
                 <PiPaymentForge
-                  amount={TEST_PI_AMOUNT}
-                  memo="Step 2 Swap Test: 1 Test-Pi -> 1,000 mBZR"
+                  memo={`Step 2 Swap Test: ${walletStakeAmount} ${piLabel} -> ${walletStakeAmount * 1000} mBZR`}
                   metadata={{ module: "MODULE_02", peg: "1_PI_TO_1000_MBZR" }}
                   onSuccess={(txid) => void handleConvert1PiTo1000Mbzr(txid)}
                 />
@@ -577,7 +594,7 @@ export default function Module02Governance() {
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-100">
-                2. Swap 1,000 mBZR back into 1 Test-Pi
+                2. Swap 1,000 mBZR back into 1 {piLabel}
               </span>
               <span
                 className={`shrink-0 whitespace-nowrap text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
@@ -590,7 +607,7 @@ export default function Module02Governance() {
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Checks your available mBZR balance so swaps never overdraw, deducts 1,000 mBZR, and returns 1 Test-Pi cleanly.
+              Checks your available mBZR balance so swaps never overdraw, deducts 1,000 mBZR, and returns 1 {piLabel} cleanly.
             </p>
 
             <button
@@ -611,7 +628,7 @@ export default function Module02Governance() {
               ) : (
                 <>
                   <ArrowDownUp className="w-4 h-4 shrink-0" />
-                  <span>Swap 1,000 mBZR → 1 Test-Pi</span>
+                  <span>Swap 1,000 mBZR → 1 {piLabel}</span>
                 </>
               )}
             </button>
@@ -700,7 +717,7 @@ export default function Module02Governance() {
                   <span>Save Step 2 &amp; Level Up</span>
                 </>
               ) : (
-                <span>Finish 1 Test-Pi ↔ 1,000 mBZR Test Above</span>
+                <span>Finish 1 {piLabel} ↔ 1,000 mBZR Test Above</span>
               )}
             </button>
           )}
