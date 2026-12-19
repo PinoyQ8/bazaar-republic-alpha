@@ -22,25 +22,35 @@
   # 2. NEXT.JS APPLICATION CONTAINER (Pre-built SoloHost Production Image)
   # =====================================================================
   web:
-    image: docker.io/pinoyq8/bazaar-republic-alpha:latest
+    # Pinned semver release tag matching package.json/solohost.json (:latest is for rolling CI builds only)
+    image: docker.io/pinoyq8/bazaar-republic-alpha:v0.2.0
     restart: always
+    labels:
+      pi.ui.primary: "true"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:18300:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_PI_SANDBOX=true
+      - NEXT_PUBLIC_PI_SANDBOX=${NEXT_PUBLIC_PI_SANDBOX}
+      - NODE_ID=${NODE_ID:-bazaar-node-01}
+      - NODE_LABEL=${NODE_LABEL:-Bazaar SoloHost Node}
       - DATABASE_URL=mongodb://db:27017/bazaar_republic?replicaSet=rs0&readConcernLevel=majority&w=majority
       - MONGODB_URI=mongodb://db:27017/bazaar_republic?replicaSet=rs0&readConcernLevel=majority&w=majority
-      - SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
+      - SOROBAN_RPC_URL=${SOROBAN_RPC_URL:-}
+      - STELLAR_NETWORK_PASSPHRASE=${STELLAR_NETWORK_PASSPHRASE:-}
+      - MAINNET_SOROBAN_RPC_URL=${MAINNET_SOROBAN_RPC_URL:-}
+      - MAINNET_NETWORK_PASSPHRASE=${MAINNET_NETWORK_PASSPHRASE:-}
       - BAZAAR_VAULT_CONTRACT_ID=CDI5EAXHES3KPZBLAICUWUSDCLFGTN3MDURTFMQCXTQWFSYRK357YPD6
-      - PI_API_KEY=${PI_API_KEY}
+      - PI_TESTNET_API_KEY=${PI_TESTNET_API_KEY:-}
+      - PI_MAINNET_API_KEY=${PI_MAINNET_API_KEY:-}
+      - PI_API_KEY=${PI_API_KEY:-}
     networks:
       - bzr-network
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health", "||", "exit", "1"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 3
