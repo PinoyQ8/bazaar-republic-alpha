@@ -186,9 +186,9 @@ export async function POST(req: Request) {
         const armRes = await server.submitTransaction(armTx);
         armTxHash = armRes.hash;
         hashes.push(armRes.hash);
-        logs.push(`âœ… Shield Armed! Single-sig bots blocked. Hash: ${armRes.hash}`);
+        logs.push(`✅ Shield Armed! Single-sig bots blocked. Hash: ${armRes.hash}`);
       } else {
-        logs.push('â„¹ï¸ Shield already active (2-of-2 thresholds enforced).');
+        logs.push('ℹ️ Shield already active (2-of-2 thresholds enforced).');
       }
 
       // STEP 2: Atomic 2-of-2 Evacuation
@@ -240,9 +240,9 @@ export async function POST(req: Request) {
         const sweepRes = await server.submitTransaction(sweepTx);
         sweepTxHash = sweepRes.hash;
         hashes.push(sweepRes.hash);
-        logs.push(`âœ… Evacuated ${sweepAmount} Pi via ${destinationExists ? 'PAYMENT' : 'CREATE_ACCOUNT'}. Hash: ${sweepRes.hash}`);
+        logs.push(`✅ Evacuated ${sweepAmount} Pi via ${destinationExists ? 'PAYMENT' : 'CREATE_ACCOUNT'}. Hash: ${sweepRes.hash}`);
       } else {
-        logs.push('â„¹ï¸ No liquid balance above reserve to evacuate.');
+        logs.push('ℹ️ No liquid balance above reserve to evacuate.');
       }
 
       // STEP 3: Neutralize Compromised Master Key
@@ -272,7 +272,7 @@ export async function POST(req: Request) {
         const revokeRes = await server.submitTransaction(revokeTx);
         revokeTxHash = revokeRes.hash;
         hashes.push(revokeRes.hash);
-        logs.push(`ðŸ›‘ Compromised master key permanently deactivated! Hash: ${revokeRes.hash}`);
+        logs.push(`🛑 Compromised master key permanently deactivated! Hash: ${revokeRes.hash}`);
       }
 
       // ---------------------------------------------------------
@@ -390,8 +390,8 @@ export async function POST(req: Request) {
           });
         }
       } catch (dbErr: any) {
-        console.error('âš ï¸ Database persistence warning:', dbErr.message);
-        logs.push(`âš ï¸ Note: On-chain succeeded, but DB audit sync encountered: ${dbErr.message}`);
+        console.error('⚠️ Database persistence warning:', dbErr.message);
+        logs.push(`⚠️ Note: On-chain succeeded, but DB audit sync encountered: ${dbErr.message}`);
       }
 
       return NextResponse.json({ success: true, logs, hashes });
@@ -400,7 +400,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid action requested' }, { status: 400 });
   } catch (error: any) {
     const errorCodes = error?.response?.data?.extras?.result_codes;
-    console.error('ðŸš¨ Guardian Route Error:', error?.response?.data || error.message);
+    console.error('🚨 Guardian Route Error:', error?.response?.data || error.message);
     return NextResponse.json(
       {
         error: error.message || 'Operation failed',

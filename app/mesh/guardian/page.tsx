@@ -91,7 +91,7 @@ function formatEventDetails(details: string | null): string {
       parts.push(`MasterWeight: ${parsed.masterWeight}`);
     }
     if (parsed?.ledger) parts.push(`Ledger #${parsed.ledger}`);
-    return parts.length > 0 ? parts.join(' Ã¢â‚¬Â¢ ') : details;
+    return parts.length > 0 ? parts.join(' • ') : details;
   } catch {
     return details;
   }
@@ -297,7 +297,7 @@ export default function GuardianMeshPage() {
         <div className="bg-amber-950/60 border border-amber-700/80 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300">
-              ÃƒÂ¢Ã…Â¡Ã‚Â ÃƒÂ¯Ã‚Â¸Ã‚Â Pi Testnet Sandbox Only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Never Enter Mainnet Seeds or Passphrases
+              ⚠️ Pi Testnet Sandbox Only — Never Enter Mainnet Seeds or Passphrases
             </div>
             <p className="text-xs text-amber-200/80 leading-relaxed">
               This console targets <span className="font-semibold">api.testnet.minepi.com</span>. Engaging the shield permanently sets <span className="font-semibold">masterWeight: 0</span> on the target account and routes liquid Test-Pi to your specified recovery vault.
@@ -311,7 +311,7 @@ export default function GuardianMeshPage() {
         {/* Header & Status Indicator */}
         <div className="border-b border-slate-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-3 min-w-0">
-            <span className="text-3xl">ÃƒÂ°Ã…Â¸Ã¢â‚¬ÂºÃ‚Â¡ÃƒÂ¯Ã‚Â¸Ã‚Â</span>
+            <span className="text-3xl">🛡️</span>
             <div className="min-w-0">
               <h1 className="text-xl font-bold text-slate-100">RFC-002: Autonomous Guardian Mesh</h1>
               <p className="text-xs sm:text-sm text-slate-400">Autonomous Sweeper Neutralization, L2 Node Quarantine & Cold Vault Routing</p>
@@ -457,7 +457,7 @@ export default function GuardianMeshPage() {
                               rel="noopener noreferrer"
                               className="text-xs text-cyan-400 hover:text-cyan-300 underline font-mono break-all"
                             >
-                              Tx: {ev.txHash.slice(0, 10)}...{ev.txHash.slice(-8)} ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
+                              Tx: {ev.txHash.slice(0, 10)}...{ev.txHash.slice(-8)} ↗
                             </a>
                           )}
                         </div>
@@ -511,7 +511,7 @@ export default function GuardianMeshPage() {
                         rel="noopener noreferrer"
                         className="block text-xs text-cyan-400 hover:text-cyan-300 underline truncate"
                       >
-                        {sw.txHash} ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
+                        {sw.txHash} ↗
                       </a>
                     ) : (
                       <div className="text-xs text-slate-500">No txHash recorded</div>
@@ -655,7 +655,7 @@ export default function GuardianMeshPage() {
                 onClick={handleCopyProof}
                 className="min-h-10 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 px-3 py-1.5 rounded text-xs font-semibold shrink-0 whitespace-nowrap cursor-pointer"
               >
-                {copiedProof ? 'Copied Proof ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“' : 'Copy Digital Proof'}
+                {copiedProof ? 'Copied Proof ✓' : 'Copy Digital Proof'}
               </button>
             </div>
 
@@ -675,7 +675,7 @@ export default function GuardianMeshPage() {
                       rel="noopener noreferrer"
                       className="text-cyan-400 hover:text-cyan-300 underline shrink-0 whitespace-nowrap"
                     >
-                      Verify on Horizon ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
+                      Verify on Horizon ↗
                     </a>
                   </div>
                 ))}
