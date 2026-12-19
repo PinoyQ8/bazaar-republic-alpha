@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import {
   findPioneerNodeByIdentifier,
   isPioneerNodeSanctioned,
@@ -14,6 +15,13 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const mainnetBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_MBZR_MINT_DISABLED",
+    "PI-to-mBZR minting mutations are disabled on Mainnet listing hosts. Mainnet transactions are Pi-only."
+  );
+  if (mainnetBlock) return mainnetBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
     const { uid, pioneerUid, senderWallet, amount, piAmount, lockedPiAmount, l1TxSignature } =

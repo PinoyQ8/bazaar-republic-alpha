@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { MongoClient } from 'mongodb';
+import { rejectIfUnauthenticatedDevSeedRoute } from '@/lib/devSeedRouteGuard';
 
-export async function GET() {
+export async function GET(req: Request) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
   const uri = process.env.MONGODB_URI;
   
   if (!uri) {

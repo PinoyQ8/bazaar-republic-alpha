@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { MongoClient } from "mongodb";
+import { rejectIfUnauthenticatedDevSeedRoute } from "@/lib/devSeedRouteGuard";
 
 // 🛡️ CRITICAL: Block static evaluation during page data collection
 export const dynamic = "force-dynamic";
@@ -36,6 +37,9 @@ function getClientPromise(): Promise<MongoClient> {
 }
 
 export async function POST(req: Request) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
   try {
     const body = await req.json();
     const { uid, username } = body;

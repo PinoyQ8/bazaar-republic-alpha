@@ -22,7 +22,7 @@ function getCookieSecret(): string {
     process.env.PI_MAINNET_API_KEY ||
     process.env.PI_NETWORK_API_KEY ||
     process.env.PI_API_KEY ||
-    "bazaar-republic-passport-v1"
+    ""
   ).trim();
 }
 
@@ -36,14 +36,19 @@ export interface PassportCookiePayload {
   issuedAt: number;
 }
 
-function computeHmac(encoded: string): string {
+function computeHmac(encoded: string, secret: string): string {
   return crypto
-    .createHmac("sha256", getCookieSecret())
+    .createHmac("sha256", secret)
     .update(encoded)
     .digest("base64url");
 }
 
 export function signPassportToken(payload: PassportCookiePayload): string {
+  const secret = getCookieSecret();
+  if (!secret) {
+    throw new Error("PASSPORT_HMAC_SECRET_MISSING");
+  }
+
   const normalized: PassportCookiePayload = {
     uid: String(payload.uid || "").trim(),
     username: String(payload.username || "").trim(),
@@ -55,11 +60,13 @@ export function signPassportToken(payload: PassportCookiePayload): string {
   };
 
   const encoded = Buffer.from(JSON.stringify(normalized), "utf8").toString("base64url");
-  const sig = computeHmac(encoded);
+  const sig = computeHmac(encoded, secret);
   return `${encoded}.${sig}`;
 }
 
 export function verifyPassportToken(token?: string | null): PassportCookiePayload | null {
+  const secret = getCookieSecret();
+  if (!secret) return null;
   if (!token || typeof token !== "string") return null;
 
   const dotIndex = token.indexOf(".");
@@ -69,7 +76,7 @@ export function verifyPassportToken(token?: string | null): PassportCookiePayloa
   const providedSig = token.slice(dotIndex + 1);
   if (!encoded || !providedSig || providedSig.includes(".")) return null;
 
-  const expectedSig = computeHmac(encoded);
+  const expectedSig = computeHmac(encoded, secret);
   const providedBuf = Buffer.from(providedSig, "utf8");
   const expectedBuf = Buffer.from(expectedSig, "utf8");
 

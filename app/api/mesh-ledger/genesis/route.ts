@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { rejectOnMainnetListingHost } from '@/lib/mainnetListingGuard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  const mainnetBlock = rejectOnMainnetListingHost(
+    req,
+    'MAINNET_MBZR_MINT_DISABLED',
+    'Genesis mBZR minting mutations are disabled on Mainnet listing hosts. Mainnet transactions are Pi-only.'
+  );
+  if (mainnetBlock) return mainnetBlock;
+
   try {
     const { uid, amount } = await req.json();
     const mintAmount = Number(amount) || 100.0;

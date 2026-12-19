@@ -1,9 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { isMainnetListingRequest } from "@/lib/mainnetListingGuard";
 
 export async function executeMintProtocol(amount: string) {
+  const requestHeaders = await headers();
+  if (isMainnetListingRequest({ headers: requestHeaders })) {
+    return {
+      success: false,
+      error: "MAINNET_MBZR_MINT_DISABLED",
+      message:
+        "PI-to-mBZR minting mutations are disabled on Mainnet listing hosts. Mainnet transactions are Pi-only.",
+    };
+  }
+
   const PI_API_KEY = process.env.PI_API_KEY; // 🛡️ VAULT KEY
   const PIONEER_UID = process.env.FOUNDER_UID; // 🛡️ YOUR UID
 

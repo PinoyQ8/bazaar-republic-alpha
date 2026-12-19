@@ -1,5 +1,6 @@
 // app/api/faucet/claim/route.ts
 import { NextResponse } from 'next/server';
+import { rejectIfUnauthenticatedDevSeedRoute } from '@/lib/devSeedRouteGuard';
 
 // 🛡️ THE MESH OVERRIDE: Legacy NoSQL imports completely purged.
 // ❌ PURGED: import ClaimEvent from '../../../../lib/models/ClaimEvent'; 
@@ -25,6 +26,9 @@ const MESH_WHITELIST = [
 ];
 
 export async function POST(req: Request) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
   console.log("🚀 [MESH-SYNC] Legacy Faucet Claim route offline for Drizzle migration.");
 
   try {

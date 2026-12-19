@@ -28,3 +28,7 @@ Desktop.ini
 tsconfig.tsbuildinfo
 package-staging/
 next-env.d.ts
+
+
+# Local indexer caches & checkpoints
+.cache/
