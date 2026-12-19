@@ -46,8 +46,8 @@ export function OfflineSyncTestWrapper() {
 
   // Listen to standard window online/offline events for log output
   useEffect(() => {
-    const handleOnline = () => addLog("ðŸŸ¢ OS reports device is ONLINE.");
-    const handleOffline = () => addLog("ðŸ”´ OS reports device is OFFLINE.");
+    const handleOnline = () => addLog("🟢 OS reports device is ONLINE.");
+    const handleOffline = () => addLog("🔴 OS reports device is OFFLINE.");
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -65,7 +65,7 @@ export function OfflineSyncTestWrapper() {
     
     // Dispatch native browser events so usePiLocalStorage hook intercepts them
     const eventName = nextState ? "online" : "offline";
-    addLog(`ðŸ”§ [SIMULATOR] Forcing network event: "${eventName.toUpperCase()}"`);
+    addLog(`🔧 [SIMULATOR] Forcing network event: "${eventName.toUpperCase()}"`);
     window.dispatchEvent(new Event(eventName));
   };
 
@@ -87,25 +87,25 @@ export function OfflineSyncTestWrapper() {
     setTxQueue((prev) => [...prev, newPing]);
     
     if (networkSimulated) {
-      addLog(`ðŸ“¤ [ONLINE] Transmitted telemetry ping ${newPing.txId} directly to Next.js API.`);
+      addLog(`📤 [ONLINE] Transmitted telemetry ping ${newPing.txId} directly to Next.js API.`);
     } else {
-      addLog(`ðŸ’¾ [OFFLINE] Network down! Buffered ${newPing.txId} in Pi Local Storage.`);
+      addLog(`💾 [OFFLINE] Network down! Buffered ${newPing.txId} in Pi Local Storage.`);
     }
   };
 
   // Manually trigger queue flush
   const forceManualFlush = async () => {
     if (txQueue.length === 0) {
-      addLog("âš ï¸ [FLUSH] Local queue is already empty. Nothing to sync.");
+      addLog("⚠️ [FLUSH] Local queue is already empty. Nothing to sync.");
       return;
     }
     
     if (!networkSimulated) {
-      addLog("âŒ [FLUSH ABORTED] Cannot flush queue while simulated network is OFFLINE.");
+      addLog("❌ [FLUSH ABORTED] Cannot flush queue while simulated network is OFFLINE.");
       return;
     }
 
-    addLog(`ðŸ”„ [FLUSH] Manually syncing ${txQueue.length} items to database...`);
+    addLog(`🔄 [FLUSH] Manually syncing ${txQueue.length} items to database...`);
     try {
       // Mocking the serverless API handshake
       const response = await fetch("/api/node/sync-telemetry", {
@@ -115,13 +115,13 @@ export function OfflineSyncTestWrapper() {
       });
 
       if (response.ok) {
-        addLog(`âœ… [FLUSH SUCCESS] Database acknowledged batch write concern. Clearing cache.`);
+        addLog(`✅ [FLUSH SUCCESS] Database acknowledged batch write concern. Clearing cache.`);
         setTxQueue([]);
       } else {
         throw new Error("Write concern acknowledgement rejected.");
       }
     } catch (err: any) {
-      addLog(`âŒ [FLUSH ERROR] Sync failed: ${err.message}`);
+      addLog(`❌ [FLUSH ERROR] Sync failed: ${err.message}`);
     }
   };
 

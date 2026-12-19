@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import SecurityCircleHUD from "../components/SecurityCircleHUD";
@@ -12,7 +12,7 @@ export default function VaultPage() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [escrowStatus, setEscrowStatus] = useState<string | null>(null);
 
-  // ðŸ›¡ï¸ Loading & Auth Lockout Viewport
+  // 🛡️ Loading & Auth Lockout Viewport
   if (!isHydrated || !pioneer?.isAuthenticated || !pioneer?.username) {
     return (
       <div className="min-h-screen bg-black text-zinc-400 p-6 flex flex-col items-center justify-center font-mono space-y-4">
@@ -57,7 +57,7 @@ export default function VaultPage() {
           </span>
         </div>
 
-        {/* ðŸ›¡ï¸ ESCROW NODE CONTROLLER (Stacked to prevent mobile overflow) */}
+        {/* 🛡️ ESCROW NODE CONTROLLER (Stacked to prevent mobile overflow) */}
         <div className="bg-zinc-950 border border-zinc-800/80 rounded-lg p-4 space-y-3 shadow-md">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
