@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/pos/staff-auth";
+import { isMainnetListingRequest } from "@/lib/mainnetListingGuard";
 import {
   applyBpsBigInt,
   applyBpsInt,
@@ -173,6 +174,26 @@ export async function POST(req: NextRequest) {
     const tenderType = ALLOWED_TENDERS.has(rawTender)
       ? (rawTender as "PI_QR" | "PI_SDK" | "CASH" | "MIXED" | "ESCROW_48H")
       : "CASH";
+
+    // On Mainnet listing hosts, strictly reject fiat/cash or mixed POS checkout
+    // while keeping Pi-only tenders (PI_QR, PI_SDK, ESCROW_48H) and SoloHost/LAN POS intact.
+    if (
+      isMainnetListingRequest(req) &&
+      (tenderType === "CASH" ||
+        tenderType === "MIXED" ||
+        (body.cashTenderedMinor !== undefined && body.cashTenderedMinor !== null))
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "MAINNET_FIAT_CASH_DISABLED",
+          mainnetPolicyEnforced: true,
+          message:
+            "Fiat/cash POS checkout is disabled on Mainnet listing hosts. Use PI_QR, PI_SDK, or ESCROW_48H.",
+        },
+        { status: 403 }
+      );
+    }
 
     const rawChannel = String(body.channel || "COUNTER_POS")
       .trim()

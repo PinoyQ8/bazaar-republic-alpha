@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { injectVercelEnvVariables } from "@/app/lib/vercel-env";
+import { isMainnetListingRequest } from "@/lib/mainnetListingGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +36,32 @@ function getSafeRedirectUrl(next: string | null, baseUrl: string, configId?: str
 }
 
 export async function GET(request: NextRequest) {
+  // Never allow third-party OAuth callback execution on Mainnet listing hosts
+  if (isMainnetListingRequest(request)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "MAINNET_OAUTH_DISABLED",
+        mainnetPolicyEnforced: true,
+        message:
+          "Third-party OAuth callbacks are disabled on Mainnet hosts. Use Pi Authentication.",
+      },
+      { status: 403 }
+    );
+  }
+
+  // Fail closed unless explicitly opted in on non-Mainnet environments
+  if (process.env.ENABLE_VERCEL_OAUTH_INTEGRATION !== "true") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "VERCEL_OAUTH_DISABLED",
+        message: "Vercel OAuth integration callback is disabled.",
+      },
+      { status: 403 }
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const configurationId = searchParams.get("configurationId");
@@ -82,7 +108,7 @@ export async function GET(request: NextRequest) {
     const tokenData = await tokenResponse.json();
 
     if (!tokenResponse.ok) {
-      console.error("[OAUTH TOKEN ERROR]", tokenData);
+      console.error("[OAUTH TOKEN ERROR] Status:", tokenResponse.status);
       return NextResponse.json(
         { error: tokenData.error_description || "Token exchange failed" },
         { status: tokenResponse.status }
@@ -90,7 +116,6 @@ export async function GET(request: NextRequest) {
     }
 
     const {
-      access_token,
       installation_id,
       user_id,
       team_id: returnedTeamId,
@@ -103,31 +128,30 @@ export async function GET(request: NextRequest) {
       `[INTEGRATION INSTALLED] Config ID: ${resolvedConfigId} | Owner: ${resolvedOwnerId}`
     );
 
-    // 3. Optional: Trigger environment variable injection if projectId is known
-    // If installed at the project scope, variables can be injected immediately:
-    /*
-    const targetProjectId = searchParams.get("projectId");
-    if (targetProjectId) {
-      await injectVercelEnvVariables({
-        accessToken: access_token,
-        projectIdOrName: targetProjectId,
-        teamId: returnedTeamId,
-        variables: [
-          { key: "PI_NETWORK_ENV", value: "production", type: "plain" },
-          { key: "PI_API_ENDPOINT", value: "https://api.minepi.com", type: "plain" },
-        ],
-      });
-    }
-    */
-
     // 4. Securely redirect user back to Vercel or your configure dashboard
     const destination = getSafeRedirectUrl(next, request.url, resolvedConfigId);
     return NextResponse.redirect(destination);
   } catch (error) {
-    console.error("[OAUTH CALLBACK ERROR]", error);
+    console.error("[OAUTH CALLBACK ERROR]", error instanceof Error ? error.message : "Unknown error");
     return NextResponse.json(
       { error: "Internal server error during handshake" },
       { status: 500 }
     );
   }
+}
+
+/**
+ * Explicitly disallow POST on this route so it never exposes Pi sign-in
+ * or session minting. Use `/api/auth/pi-verify` for Pi authentication.
+ */
+export async function POST() {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "PI_AUTH_CALLBACK_DISABLED",
+      message:
+        "Use /api/auth/pi-verify for server-side Pi SDK authentication.",
+    },
+    { status: 403 }
+  );
 }

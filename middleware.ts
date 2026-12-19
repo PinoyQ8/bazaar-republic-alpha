@@ -1,22 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isLockedDevSeedPath,
+  isMainnetBlockedMutationPath,
+  isMainnetListingRequest,
+} from "@/lib/mainnetListingGuard";
 
 const PASSPORT_COOKIE_NAME = "bzr_passport";
 const DEMO_COOKIE_NAME = "bzr_demo_session";
 const PASSPORT_MAX_AGE_MS = 60 * 60 * 24 * 30 * 1000; // 30 days (matches lib/auth/founderPassport.ts)
-
-const MAINNET_EXACT_HOSTS = new Set([
-  "bazaardao6650.pinet.com",
-  "project-bazaar-mainnet.vercel.app",
-]);
-
-function isMainnetHost(rawHost: string): boolean {
-  const host = rawHost.trim().toLowerCase().split(":")[0];
-  if (!host) return false;
-  if (MAINNET_EXACT_HOSTS.has(host)) return true;
-  if (host.endsWith(".project-bazaar-mainnet.vercel.app")) return true;
-  if (host.endsWith(".bazaardao6650.pinet.com")) return true;
-  return false;
-}
 
 function isBypassedPath(pathname: string): boolean {
   if (
@@ -53,7 +44,11 @@ function isPublicMainnetPage(pathname: string): boolean {
     pathname === "/academy" ||
     pathname.startsWith("/academy/") ||
     pathname === "/demo" ||
-    pathname.startsWith("/demo/")
+    pathname.startsWith("/demo/") ||
+    pathname === "/privacy" ||
+    pathname.startsWith("/privacy/") ||
+    pathname === "/terms" ||
+    pathname.startsWith("/terms/")
   );
 }
 
@@ -111,55 +106,62 @@ async function computeHmacBase64Url(secret: string, encoded: string): Promise<st
 async function verifyPassportCookie(rawCookie?: string): Promise<{
   valid: boolean;
   active: boolean;
+  isFounder: boolean;
   uid?: string;
   tier?: string;
 }> {
-  if (!rawCookie || typeof rawCookie !== "string") {
-    return { valid: false, active: false };
-  }
-
-  const dotIndex = rawCookie.indexOf(".");
-  if (dotIndex <= 0) return { valid: false, active: false };
-
-  const encoded = rawCookie.slice(0, dotIndex);
-  const sig = rawCookie.slice(dotIndex + 1);
-  if (!encoded || !sig || sig.includes(".")) {
-    return { valid: false, active: false };
-  }
-
   const secret = (
     process.env.PASSPORT_COOKIE_SECRET ||
     process.env.PI_MAINNET_API_KEY ||
     process.env.PI_NETWORK_API_KEY ||
     process.env.PI_API_KEY ||
-    "bazaar-republic-passport-v1"
+    ""
   ).trim();
+
+  // Fail closed whenever the HMAC secret is unconfigured
+  if (!secret) {
+    return { valid: false, active: false, isFounder: false };
+  }
+
+  if (!rawCookie || typeof rawCookie !== "string") {
+    return { valid: false, active: false, isFounder: false };
+  }
+
+  const dotIndex = rawCookie.indexOf(".");
+  if (dotIndex <= 0) return { valid: false, active: false, isFounder: false };
+
+  const encoded = rawCookie.slice(0, dotIndex);
+  const sig = rawCookie.slice(dotIndex + 1);
+  if (!encoded || !sig || sig.includes(".")) {
+    return { valid: false, active: false, isFounder: false };
+  }
 
   try {
     const expectedSig = await computeHmacBase64Url(secret, encoded);
     if (!timingSafeEqualString(sig, expectedSig)) {
-      return { valid: false, active: false };
+      return { valid: false, active: false, isFounder: false };
     }
 
     const json = decodeBase64UrlJson(encoded);
     const uid = typeof json?.uid === "string" ? json.uid.trim() : "";
     if (!uid) {
-      return { valid: false, active: false };
+      return { valid: false, active: false, isFounder: false };
     }
 
     const issuedAt = typeof json?.issuedAt === "number" ? json.issuedAt : 0;
     if (issuedAt > 0 && Date.now() - issuedAt > PASSPORT_MAX_AGE_MS) {
-      return { valid: false, active: false };
+      return { valid: false, active: false, isFounder: false };
     }
 
     return {
       valid: true,
       active: Boolean(json?.active),
+      isFounder: Boolean(json?.isFounder),
       uid,
       tier: typeof json?.tier === "string" ? json.tier : undefined,
     };
   } catch {
-    return { valid: false, active: false };
+    return { valid: false, active: false, isFounder: false };
   }
 }
 
@@ -206,16 +208,54 @@ async function verifyDemoSessionCookieEdge(rawCookie?: string): Promise<boolean>
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const isMainnet = isMainnetListingRequest(req);
+  const isProdOrMainnet =
+    isMainnet ||
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production";
+
+  // Lock down dev/seed diagnostic routes in production and Mainnet environments
+  if (isProdOrMainnet && isLockedDevSeedPath(pathname)) {
+    const passport = await verifyPassportCookie(
+      req.cookies.get(PASSPORT_COOKIE_NAME)?.value
+    );
+    const allowed = isMainnet
+      ? passport.valid && passport.active && passport.isFounder
+      : passport.valid && passport.active;
+    if (!allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "DEV_SEED_ENDPOINT_LOCKED",
+          message:
+            "Unauthenticated access to dev/seed endpoints is blocked in production and Mainnet environments.",
+        },
+        { status: 403 }
+      );
+    }
+  }
+
+  // Enforce Mainnet Pi-only policy for fiat/cash POS checkout and PI <-> mBZR mutations
+  if (isMainnet) {
+    const blockedMutation = isMainnetBlockedMutationPath(pathname, req.method);
+    if (blockedMutation.blocked) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: blockedMutation.error,
+          mainnetPolicyEnforced: true,
+          message: blockedMutation.message,
+        },
+        { status: 403 }
+      );
+    }
+  }
+
   if (isBypassedPath(pathname)) {
     return NextResponse.next();
   }
 
-  const host =
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    req.nextUrl.hostname;
-
-  if (!isMainnetHost(host)) {
+  if (!isMainnet) {
     return NextResponse.next();
   }
 

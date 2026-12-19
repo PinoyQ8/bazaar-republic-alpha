@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/pos/staff-auth";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import {
   commitPosOrderPaidTx,
   isValidObjectId,
@@ -14,6 +15,13 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const mainnetBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_FIAT_CASH_DISABLED",
+    "Fiat/cash POS checkout is disabled on Mainnet listing hosts. All Mainnet transactions must be conducted in Pi."
+  );
+  if (mainnetBlock) return mainnetBlock;
+
   const auth = await requireStaffSession(req);
   if (!auth.ok) {
     return NextResponse.json(

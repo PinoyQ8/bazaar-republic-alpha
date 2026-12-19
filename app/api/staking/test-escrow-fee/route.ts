@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordEscrowSettlementFee } from "@/app/lib/economics/epochSettlementHelper";
+import { rejectIfUnauthenticatedDevSeedRoute } from "@/lib/devSeedRouteGuard";
 
 interface TestEscrowFeeBody {
   escrowId?: string;
@@ -10,6 +11,9 @@ interface TestEscrowFeeBody {
 }
 
 export async function POST(req: NextRequest) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
   try {
     const body = (await req.json().catch(() => ({}))) as TestEscrowFeeBody;
 

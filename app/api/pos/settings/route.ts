@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authorizePosAdmin, requireStaffSession } from "@/lib/pos/staff-auth";
+import { isMainnetListingRequest } from "@/lib/mainnetListingGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +87,22 @@ export async function PATCH(req: NextRequest) {
       body.defaultSaleMode === "ESCROW_48H" ? "ESCROW_48H" : "INSTANT_POS";
     const allowOfflineCash =
       typeof body.allowOfflineCash === "boolean" ? body.allowOfflineCash : true;
+
+    if (
+      isMainnetListingRequest(req) &&
+      (fiatCurrency !== "PI" || allowOfflineCash)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "MAINNET_FIAT_CASH_DISABLED",
+          mainnetPolicyEnforced: true,
+          message:
+            "Non-Pi store currencies and offline cash checkout cannot be enabled on Mainnet listing hosts.",
+        },
+        { status: 403 }
+      );
+    }
     const allowOfflineTab =
       typeof body.allowOfflineTab === "boolean" ? body.allowOfflineTab : false;
     const receiptHeader =

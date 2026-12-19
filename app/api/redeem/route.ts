@@ -1,5 +1,6 @@
 // Location: app/api/redeem/route.ts
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/prisma';
@@ -16,6 +17,13 @@ export const dynamic = 'force-dynamic';
 const MONTHLY_PENALTY_DECAY = 0.025; // Aligned with app/alpha-track/page.tsx:54
 
 export async function POST(req: Request) {
+  const mainnetBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_MBZR_REDEEM_DISABLED",
+    "mBZR-to-PI redemption mutations are disabled on Mainnet listing hosts. Mainnet transactions are Pi-only."
+  );
+  if (mainnetBlock) return mainnetBlock;
+
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
 

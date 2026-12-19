@@ -1,4 +1,5 @@
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -119,6 +120,13 @@ async function loadPioneerEpochUsageAndGovernance(
 }
 
 export async function POST(req: NextRequest) {
+  const mainnetBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_MBZR_SWAP_DISABLED",
+    "PI/mBZR swap mutations are disabled on Mainnet listing hosts. Mainnet transactions are Pi-only."
+  );
+  if (mainnetBlock) return mainnetBlock;
+
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
 
