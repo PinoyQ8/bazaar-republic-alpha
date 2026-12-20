@@ -1,6 +1,7 @@
-// Location: hooks/useAutoRestock.ts
 'use client';
+// Location: hooks/useAutoRestock.ts
 
+import { getWebAuthnEnvironmentStatus } from "@/app/utils/webauthSupport";
 import { useState, useCallback } from 'react';
 
 export interface RestockOrderParams {
@@ -105,7 +106,14 @@ export function useAutoRestock() {
 
           setStatusText('AWAITING_BIOMETRIC_TOUCH');
           const challengeBytes = base64UrlToUint8Array(optData.options.challenge);
-          const assertion = (await navigator.credentials.get({
+          const webAuthnEnv = getWebAuthnEnvironmentStatus();
+if (!webAuthnEnv.supported) {
+  throw new Error(
+    webAuthnEnv.reason ||
+      "WebAuthn passkey prompt is unavailable in this frame. Open top-level HTTPS or Pi Browser."
+  );
+}
+const assertion = (await navigator.credentials.get({
             publicKey: {
               challenge: challengeBytes as unknown as BufferSource,
               rpId: optData.options.rpId || window.location.hostname || 'localhost',
