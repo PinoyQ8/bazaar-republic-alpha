@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import {
   Contract,
-  Networks,
   rpc,
   scValToNative,
   TransactionBuilder,
@@ -10,21 +9,32 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const CONTRACT_ID =
+const CONTRACT_ID = (
+  process.env.VERIFIER_CONTRACT_ID ||
   process.env.NEXT_PUBLIC_VERIFIER_CONTRACT_ID ||
-  "CC6QWTVPHQV76HRFPJSJTOYCU7RPCEITAQ3BSMYYZ3OP54FTCKQAGAHY";
+  "CC6QWTVPHQV76HRFPJSJTOYCU7RPCEITAQ3BSMYYZ3OP54FTCKQAGAHY"
+).trim();
+
 const RPC_URL = (
   process.env.SOROBAN_RPC_URL ||
+  process.env.PI_RPC_URL ||
+  process.env.NEXT_PUBLIC_PI_RPC_URL ||
   process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-  "https://soroban-testnet.stellar.org:443"
+  "https://rpc.testnet.minepi.com"
 ).trim();
-const NETWORK_PASSPHRASE =
+
+const NETWORK_PASSPHRASE = (
   process.env.STELLAR_NETWORK_PASSPHRASE ||
+  process.env.PI_NETWORK_PASSPHRASE ||
+  process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
   process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-  Networks.TESTNET;
-const ADMIN_PUBLIC_KEY =
+  "Pi Testnet"
+).trim();
+
+const ADMIN_PUBLIC_KEY = (
   process.env.VERIFIER_ADMIN_PUBLIC_KEY ||
-  "GDI6TKITSWM446F3ROV3KHL5HGKGSOTZLG72IZCE7FBPGDBZVUMZE4JD";
+  "GDI6TKITSWM446F3ROV3KHL5HGKGSOTZLG72IZCE7FBPGDBZVUMZE4JD"
+).trim();
 
 function parseHexBytes(value: unknown): Buffer | null {
   if (typeof value !== "string") return null;
@@ -87,6 +97,8 @@ export async function POST(request: Request) {
         {
           verified: Boolean(isValid),
           contractId: CONTRACT_ID,
+          rpcUrl: RPC_URL,
+          networkPassphrase: NETWORK_PASSPHRASE,
         },
         { status: 200 }
       );
@@ -103,7 +115,7 @@ export async function POST(request: Request) {
   } catch (error: any) {
     console.error("[VERIFY_PROVIDER_ERROR]:", error?.message || error);
     return NextResponse.json(
-      { error: error?.message || "Verification failed" },
+      { error: "VERIFICATION_FAILED" },
       { status: 500 }
     );
   }
