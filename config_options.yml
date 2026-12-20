@@ -197,6 +197,12 @@ fields:
     preserve_if_blank: true
     default: ""
 
+  - name: PASSPORT_COOKIE_SECRET
+    label: Republic Passport HMAC Signing Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
   - name: POS_SYNC_INTERVAL_MS
     label: Reconnect Sync Interval (ms)
     type: hidden

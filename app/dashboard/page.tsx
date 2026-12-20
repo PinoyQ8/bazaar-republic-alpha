@@ -341,6 +341,7 @@ export default function DashboardPage({
       {/* Genesis LP Staking Pool & Epoch Ledger */}
       <StakingPoolCard
         pioneerUid={activePioneerUid}
+        stellarAddress={pioneer?.publicKey}
         governanceTier={effectiveTier}
         defaultUptimeShieldPct={Math.round(effectiveShield)}
         hasPassport={hasPassport}

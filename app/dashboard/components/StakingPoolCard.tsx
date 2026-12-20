@@ -20,8 +20,6 @@ import {
   normalizeTierLevel,
 } from "@/app/lib/governance/tierRbac";
 
-const DEFAULT_PIONEER_UID = "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3";
-
 interface PoolPayload {
   poolId: string;
   status: string;
@@ -123,7 +121,7 @@ function formatShortDate(iso?: string): string {
 }
 
 export default function StakingPoolCard({
-  pioneerUid = DEFAULT_PIONEER_UID,
+  pioneerUid = "",
   stellarAddress,
   refreshIntervalMs = 20000,
   defaultUptimeShieldPct = 95,
@@ -154,10 +152,7 @@ export default function StakingPoolCard({
   );
 
   const effectiveUid = useMemo(
-    () =>
-      pioneerUid && pioneerUid.trim().length > 0
-        ? pioneerUid.trim()
-        : DEFAULT_PIONEER_UID,
+    () => (pioneerUid && pioneerUid.trim().length > 0 ? pioneerUid.trim() : ""),
     [pioneerUid]
   );
 
@@ -227,6 +222,13 @@ export default function StakingPoolCard({
       });
       return;
     }
+    if (!effectiveUid) {
+      setBanner({
+        type: "err",
+        text: "Active Pioneer passport session required before locking liquidity.",
+      });
+      return;
+    }
     setBanner(null);
     setSubmitting(true);
     try {
@@ -275,6 +277,13 @@ export default function StakingPoolCard({
       });
       return;
     }
+    if (!effectiveUid) {
+      setBanner({
+        type: "err",
+        text: "Active Pioneer passport session required to claim rewards.",
+      });
+      return;
+    }
     setBanner(null);
     setClaimingId(stakeId ?? "ALL");
     try {
@@ -313,6 +322,13 @@ export default function StakingPoolCard({
       setBanner({
         type: "err",
         text: vaultPermission.reason ?? "Insufficient tier clearance to unbond stake.",
+      });
+      return;
+    }
+    if (!effectiveUid) {
+      setBanner({
+        type: "err",
+        text: "Active Pioneer passport session required to unbond stake.",
       });
       return;
     }
@@ -571,7 +587,7 @@ export default function StakingPoolCard({
               />
               <button
                 type="submit"
-                disabled={!vaultPermission.allowed || submitting || pool?.status !== "ACTIVE"}
+                disabled={!vaultPermission.allowed || !effectiveUid || submitting || pool?.status !== "ACTIVE"}
                 title={
                   vaultPermission.allowed
                     ? "Lock Pi into Genesis LP Vault"
@@ -635,7 +651,9 @@ export default function StakingPoolCard({
 
             {stakes.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-800 p-3.5 text-center text-xs text-slate-400 font-mono break-all">
-                No active stake positions for {effectiveUid.slice(0, 8)}...
+                {effectiveUid
+                  ? `No active stake positions for ${effectiveUid.slice(0, 8)}...`
+                  : "Sign in with your Republic Passport to view your stake positions."}
               </div>
             ) : (
               <div className="space-y-2">
