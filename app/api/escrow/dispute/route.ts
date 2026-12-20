@@ -149,18 +149,11 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
     const rawEscrowId =
       typeof body?.escrowId === "string" ? body.escrowId.trim() : "";
     const rawDisputeId =
       typeof body?.disputeId === "string" ? body.disputeId.trim() : "";
-    const rawInitiatorUid =
-      typeof body?.initiatorUid === "string"
-        ? body.initiatorUid.trim()
-        : typeof body?.consumerUid === "string"
-        ? body.consumerUid.trim()
-        : typeof body?.pioneerUid === "string"
-        ? body.pioneerUid.trim()
-        : "";
     const rawReason =
       typeof body?.reason === "string" ? body.reason.trim() : "";
     const rawEvidenceHash =
@@ -246,6 +239,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Derive initiator strictly from verified caller identity
     const initiatorUid = caller.uid;
 
     // Synchronize on-chain Soroban dispute flag before flipping DB status (fail closed if on-chain lock exists)
@@ -293,7 +287,8 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             {
               success: false,
-              error: "SERVER_SIGNER_NOT_CONFIGURED: Cannot flag active on-chain escrow as DISPUTED.",
+              error:
+                "SERVER_SIGNER_NOT_CONFIGURED: Cannot flag active on-chain escrow as DISPUTED.",
             },
             { status: 503 }
           );
@@ -312,11 +307,16 @@ export async function POST(req: NextRequest) {
           );
           chainDisputeHash = chainRes?.hash || chainRes?.txHash || null;
         } catch (chainErr: any) {
-          console.error("[API_ESCROW_DISPUTE_CHAIN_ERROR]:", chainErr?.message || chainErr);
+          console.error(
+            "[API_ESCROW_DISPUTE_CHAIN_ERROR]:",
+            chainErr?.message || chainErr
+          );
           return NextResponse.json(
             {
               success: false,
-              error: `ONCHAIN_DISPUTE_FAILED: ${chainErr?.message || "Failed to flag escrow DISPUTED on Soroban."}`,
+              error: `ONCHAIN_DISPUTE_FAILED: ${
+                chainErr?.message || "Failed to flag escrow DISPUTED on Soroban."
+              }`,
             },
             { status: 502 }
           );
@@ -414,7 +414,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[API_ESCROW_DISPUTE_INIT_ERROR]:", err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Internal Server Error" },
+      { success: false, error: "ESCROW_DISPUTE_INIT_FAILED" },
       { status: 500 }
     );
   }

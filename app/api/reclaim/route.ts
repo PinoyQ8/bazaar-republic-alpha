@@ -1,54 +1,75 @@
-import { NextResponse } from 'next/server';
-import { validateToken } from '@/lib/auth/token-validation';
+// Location: app/api/reclaim/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-export async function POST(request: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const body = await request.json().catch(() => null);
+    const guard = await authorizeMutatingRoute(req, "SELF_RECLAIM");
+    if (!guard.ok) return guard.response;
 
-    const auth = await validateToken({
-      authorizationHeader: request.headers.get('authorization'),
-      token: typeof body?.accessToken === 'string' ? body.accessToken : null,
-      kind: 'PI_OAUTH_BEARER',
-      checkNodeStanding: false,
-    });
+    const body = await req.json().catch(() => ({}));
+    const requestedUid =
+      typeof body?.uid === "string" ? body.uid.trim() : "";
 
-    if (!auth.ok || !auth.uid) {
-      const code = auth.code ?? 'INVALID_TOKEN';
-      const status = auth.ok ? 401 : auth.httpStatus;
+    // Never trust a client-supplied UID override on non-admin reclaim
+    if (
+      requestedUid &&
+      !guard.isFounder &&
+      guard.authSource !== "ADMIN_SECRET" &&
+      requestedUid !== guard.callerUid
+    ) {
       return NextResponse.json(
         {
           success: false,
-          code,
-          error:
-            code === 'MISSING_TOKEN' || code === 'MALFORMED_TOKEN'
-              ? 'HANDSHAKE_FAILED: Missing Pioneer Access Token'
-              : code === 'UPSTREAM_UNAVAILABLE'
-              ? 'UPSTREAM_TIMEOUT: Failed to reach Pi Platform API'
-              : status === 502
-              ? 'HANDSHAKE_FAILED: Missing verified UID from Pi Platform'
-              : 'HANDSHAKE_FAILED: Invalid Pioneer Token',
+          code: "TOKEN_UID_MISMATCH",
+          error: "Reclaim target UID does not match verified caller.",
         },
-        { status }
+        { status: 403 }
       );
     }
 
-    const verifiedUid = auth.uid;
-    console.log(`[MESH-SCAN]: Verified Reclaim Request for: ${verifiedUid}`);
+    const targetUid =
+      (guard.isFounder || guard.authSource === "ADMIN_SECRET") && requestedUid
+        ? requestedUid
+        : guard.callerUid;
+
+    const node = await prisma.pioneerNode.findUnique({
+      where: { uid: targetUid },
+      select: {
+        uid: true,
+        username: true,
+        status: true,
+        quarantineStatus: true,
+        isFrozen: true,
+        isUnderRemoteRescue: true,
+      },
+    });
+
+    if (!node) {
+      return NextResponse.json(
+        { success: false, error: "PIONEER_NODE_NOT_FOUND" },
+        { status: 404 }
+      );
+    }
 
     return NextResponse.json(
       {
         success: true,
-        uid: verifiedUid,
-        message: 'IDENTITY_VERIFIED: Reclaim sequence initiated.',
+        uid: node.uid,
+        username: node.username,
+        authSource: guard.authSource,
+        message: "IDENTITY_VERIFIED: Reclaim sequence authorized.",
       },
       { status: 200 }
     );
-  } catch (error) {
-    console.error('[MESH-SCAN] API Fracture:', error);
+  } catch (error: unknown) {
+    console.error("[API /api/reclaim] Fracture:", error);
     return NextResponse.json(
-      { error: 'SYSTEM_FRACTURE: Internal Logic Error' },
+      { success: false, error: "SYSTEM_FRACTURE: Internal Logic Error" },
       { status: 500 }
     );
   }

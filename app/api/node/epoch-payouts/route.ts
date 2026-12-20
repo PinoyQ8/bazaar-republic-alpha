@@ -1,4 +1,5 @@
 // Location: app/api/node/epoch-payouts/route.ts
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   listCentralSoloHostEpochPayouts,
@@ -12,6 +13,21 @@ import { isValidSoloHostUserId } from "@/lib/solohost-identity";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+const BLOCKED_STANDING_STATUSES = new Set([
+  "FROZEN",
+  "QUARANTINED",
+  "SUSPENDED",
+  "REVOKED",
+]);
+
+function safeEqualSecret(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 function parseOptionalBoolean(raw: string | null): boolean | null {
   if (raw === null) return null;
@@ -94,51 +110,71 @@ export async function POST(req: NextRequest) {
 
     const dryRun = Boolean(body?.dryRun);
     const expectedAdminSecret = process.env.ADMIN_SECRET?.trim() || "";
-    const providedSecret =
-      (typeof req.headers.get("x-admin-secret") === "string"
-        ? req.headers.get("x-admin-secret")?.trim()
-        : "") ||
-      (typeof body?.adminSecret === "string" ? body.adminSecret.trim() : "");
+    const providedHeaderSecret = req.headers.get("x-admin-secret")?.trim() || "";
 
-    if (providedSecret && expectedAdminSecret && providedSecret !== expectedAdminSecret) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "UNAUTHORIZED_EPOCH_DISPATCH",
-          message: "Provided admin secret is invalid.",
-        },
-        { status: 401 }
-      );
+    let authorizedByAdminSecret = false;
+    if (providedHeaderSecret) {
+      if (!expectedAdminSecret || !safeEqualSecret(providedHeaderSecret, expectedAdminSecret)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "UNAUTHORIZED_EPOCH_DISPATCH",
+            message: "Provided admin secret is invalid.",
+          },
+          { status: 401 }
+        );
+      }
+      authorizedByAdminSecret = true;
     }
 
-    if (
-      !dryRun &&
-      process.env.REQUIRE_EPOCH_ADMIN_SECRET === "true" &&
-      (!expectedAdminSecret || providedSecret !== expectedAdminSecret)
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "UNAUTHORIZED_EPOCH_DISPATCH",
-          message: "Valid admin secret is required to commit epoch payouts.",
-        },
-        { status: 401 }
-      );
-    }
+    // Derive actor provenance strictly from verified credentials (no body.initiatedBy fallback)
+    let initiatedBy: string | null = authorizedByAdminSecret ? "ADMIN_SECRET" : null;
+    let authorizedBySession = false;
 
-    // Optional non-secret actor provenance from verified mesh_session cookie
-    let initiatedBy: string | null =
-      typeof body?.initiatedBy === "string" && body.initiatedBy.trim()
-        ? body.initiatedBy.trim()
-        : null;
     const sessionUid = readMeshSessionCookie(req);
     if (sessionUid) {
       const sessionRes = await getAuthoritativePioneerByUid(sessionUid).catch(
         () => null
       );
       if (sessionRes && sessionRes.ok) {
-        initiatedBy = sessionRes.standing.userId || initiatedBy;
+        const standing = sessionRes.standing as {
+          userId?: string | null;
+          status?: string | null;
+          isFrozen?: boolean;
+          isUnderRemoteRescue?: boolean;
+        };
+        const statusUpper = String(standing.status || "").toUpperCase();
+        if (
+          standing.isFrozen ||
+          standing.isUnderRemoteRescue ||
+          BLOCKED_STANDING_STATUSES.has(statusUpper)
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "NODE_SANCTIONED",
+              message:
+                "Caller node is frozen, quarantined, suspended, revoked, or under remote rescue.",
+            },
+            { status: 403 }
+          );
+        }
+        initiatedBy = standing.userId || sessionUid;
+        authorizedBySession = true;
       }
+    }
+
+    const isProduction = process.env.NODE_ENV === "production";
+    if (!authorizedByAdminSecret && !authorizedBySession && (!dryRun || isProduction)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNAUTHORIZED_EPOCH_DISPATCH",
+          message:
+            "Valid x-admin-secret header or verified active session is required.",
+        },
+        { status: 401 }
+      );
     }
 
     const result = await runCentralSoloHostEpochPayout({

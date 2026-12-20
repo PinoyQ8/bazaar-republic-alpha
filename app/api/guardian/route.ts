@@ -46,7 +46,7 @@ export async function POST(req: Request) {
           code: auth.code ?? 'INVALID_TOKEN',
           error: auth.message,
         },
-        { status: auth.ok ? 401 : auth.httpStatus }
+        { status: auth.httpStatus || 401 }
       );
     }
 
