@@ -1,22 +1,54 @@
 // Location: app/api/redeem/route.ts
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
-import { NextResponse } from 'next/server';
-import { randomUUID } from 'crypto';
-import { prisma } from '@/lib/prisma';
+import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { prisma } from "@/lib/prisma";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 import {
   findPioneerNodeByIdentifier,
   isPioneerNodeSanctioned,
   normalizeMbzrBalanceFields,
   PI_TO_MBZR_PEG,
   toPioneerBalanceSnapshot,
-} from '@/lib/economics/pioneerBalance';
+} from "@/lib/economics/pioneerBalance";
+import {
+  parseDecimalTo7Decimals,
+  format7Decimals,
+  piStroopsToMbzrSubunits,
+  mbzrSubunitsToPiStroops,
+} from "@/app/lib/economics/liquidityPoolMath";
+import { getStakingDb } from "@/app/lib/db/stakingDbHelper";
+import { accumulateEpochFee } from "@/app/lib/economics/epochSettlementHelper";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const MONTHLY_PENALTY_DECAY = 0.025; // Aligned with app/alpha-track/page.tsx:54
+const MAX_PENALTY_BPS = 10_000n;
+const MELT_BURN_SHARE_BPS = 5_000n; // 50% of penalty burned, 50% routed to staking yield
 
-export async function POST(req: Request) {
+function computeServerPenaltyRate(node: any, body: any): number {
+  // Derive tier penalty server-side when possible; ignore spoofed client decay beyond clamped bounds
+  const tierKey = String(node?.tier || "").toUpperCase();
+  const serverBasePenalty =
+    tierKey === "GENESIS_ELDER" || tierKey === "BAZAAR_FOUNDER"
+      ? 0
+      : tierKey === "MESH_GUARDIAN"
+        ? 0.05
+        : Number.isFinite(Number(body?.tierBasePenalty))
+          ? Math.max(0, Math.min(0.5, Number(body.tierBasePenalty)))
+          : 0.05;
+
+  const monthsElapsed = Math.max(
+    0,
+    Math.min(120, Number.isFinite(Number(body?.monthsElapsed)) ? Number(body.monthsElapsed) : 0)
+  );
+
+  return Math.max(0, Math.min(1, serverBasePenalty - monthsElapsed * MONTHLY_PENALTY_DECAY));
+}
+
+export async function POST(req: NextRequest) {
   const mainnetBlock = rejectOnMainnetListingHost(
     req,
     "MAINNET_MBZR_REDEEM_DISABLED",
@@ -27,32 +59,59 @@ export async function POST(req: Request) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
 
+  const guard = await authorizeMutatingRoute(req, "OWNER_OR_ADMIN");
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await req.json().catch(() => null);
-    const rawUid = body?.uid ?? body?.sender ?? body?.pioneerUid ?? '';
-    const rawAmount = body?.mbzrAmount ?? body?.amountMbzr ?? body?.amount;
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { success: false, error: "INVALID_JSON" },
+        { status: 400 }
+      );
+    }
 
-    const uid = typeof rawUid === 'string' ? rawUid.trim() : '';
-    const amount = Number(rawAmount);
-    const basePenalty = Number(body?.tierBasePenalty ?? 0);
-    const monthsElapsed = Math.max(0, Number(body?.monthsElapsed ?? 0));
+    const rawUid = body?.uid ?? body?.sender ?? body?.pioneerUid ?? "";
+    const requestedUid = typeof rawUid === "string" ? rawUid.trim() : "";
+    const privileged = guard.isFounder || guard.authSource === "ADMIN_SECRET";
 
-    if (!uid || !Number.isFinite(amount) || amount <= 0) {
+    if (requestedUid && !privileged && requestedUid !== guard.callerUid) {
       return NextResponse.json(
         {
           success: false,
-          error: `Valid sender/uid and positive amountMbzr/mbzrAmount are required. Received uid="${uid}", amount=${rawAmount}`,
+          code: "TOKEN_UID_MISMATCH",
+          error: "Redemption target does not match authenticated caller.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const lookupId = privileged && requestedUid ? requestedUid : guard.callerUid;
+    const rawAmount = body?.mbzrAmount ?? body?.amountMbzr ?? body?.amount;
+
+    let amountSubunits: bigint;
+    try {
+      amountSubunits = parseDecimalTo7Decimals(rawAmount);
+    } catch {
+      amountSubunits = 0n;
+    }
+
+    if (amountSubunits <= 0n) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Positive mbzrAmount / amountMbzr is required.",
         },
         { status: 400 }
       );
     }
 
-    const cleanMbzrAmount = Number(amount.toFixed(7));
+    const cleanMbzrAmount = Number(format7Decimals(amountSubunits));
     const db = prisma as any;
-    const existing = await findPioneerNodeByIdentifier(uid, db);
+    const existing = await findPioneerNodeByIdentifier(lookupId, db);
     if (!existing) {
       return NextResponse.json(
-        { success: false, error: `Pioneer node [${uid}] not found.` },
+        { success: false, error: `Pioneer node [${lookupId}] not found.` },
         { status: 404 }
       );
     }
@@ -61,34 +120,37 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: 'SECURITY_HALT: Node is quarantined or frozen. Redemption blocked.',
+          error: "SECURITY_HALT: Node is quarantined or frozen. Redemption blocked.",
         },
         { status: 403 }
       );
     }
+
+    const effectivePenaltyRate = computeServerPenaltyRate(existing, body);
+    const penaltyBps = BigInt(Math.round(effectivePenaltyRate * 10_000));
+    const totalPenaltySubunits = (amountSubunits * penaltyBps) / MAX_PENALTY_BPS;
+    const meltBurnSubunits = (totalPenaltySubunits * MELT_BURN_SHARE_BPS) / MAX_PENALTY_BPS;
+    const stakingYieldSubunits = totalPenaltySubunits - meltBurnSubunits;
+    const netRedeemableSubunits = amountSubunits - totalPenaltySubunits;
+
+    const piStroops = mbzrSubunitsToPiStroops(netRedeemableSubunits);
+    const piEquivalent = Number(format7Decimals(piStroops));
+    const meltBurnMbzr = Number(format7Decimals(meltBurnSubunits));
+    const stakingYieldMbzr = Number(format7Decimals(stakingYieldSubunits));
+    const totalPenaltyMbzr = Number(format7Decimals(totalPenaltySubunits));
+    const netRedeemableMbzr = Number(format7Decimals(netRedeemableSubunits));
 
     const currentBalance = Number(existing?.mbzrBalance ?? 0);
     if (currentBalance < cleanMbzrAmount) {
       return NextResponse.json(
         {
           success: false,
-          error: `Insufficient mBZR balance. Available: ${currentBalance.toLocaleString()} mBZR, Requested: ${cleanMbzrAmount.toLocaleString()} mBZR.`,
+          error: "INSUFFICIENT_MBZR_BALANCE",
           availableMbzrBalance: currentBalance,
         },
         { status: 400 }
       );
     }
-
-    // Aligned with page.tsx:54 -> Math.max(0, currentTier.basePenalty - (monthsElapsed * 0.025))
-    const effectivePenaltyRate = Math.max(
-      0,
-      Math.min(1, basePenalty - monthsElapsed * MONTHLY_PENALTY_DECAY)
-    );
-    const totalPenaltyMbzr = Number((cleanMbzrAmount * effectivePenaltyRate).toFixed(7));
-    const meltBurnMbzr = Number((totalPenaltyMbzr * 0.5).toFixed(7));
-    const stakingYieldMbzr = Number((totalPenaltyMbzr - meltBurnMbzr).toFixed(7));
-    const netRedeemableMbzr = Number((cleanMbzrAmount - totalPenaltyMbzr).toFixed(7));
-    const piEquivalent = Number((netRedeemableMbzr / PI_TO_MBZR_PEG).toFixed(7));
 
     const nowMs = Date.now();
     const canonicalUid = String(existing.uid);
@@ -97,7 +159,6 @@ export async function POST(req: Request) {
     const txSignature = `l2_redeem_${canonicalUid}_${uniqueSuffix}`;
 
     const result = await db.$transaction(async (tx: any) => {
-      // Atomic conditional decrement guarantees mBZR balance can never be overdrawn
       const guardedUpdate = await tx.pioneerNode.updateMany({
         where: {
           id: existing.id,
@@ -111,7 +172,7 @@ export async function POST(req: Request) {
       });
 
       if (!guardedUpdate || guardedUpdate.count === 0) {
-        throw new Error('INSUFFICIENT_MBZR_BALANCE');
+        throw new Error("INSUFFICIENT_MBZR_BALANCE");
       }
 
       const refreshed = await tx.pioneerNode.findUnique({
@@ -141,22 +202,45 @@ export async function POST(req: Request) {
           txHash,
           txSignature,
           fromUid: canonicalUid,
-          toUid: 'MINT_TREASURY_VAULT',
+          toUid: "MINT_TREASURY_VAULT",
           amount: piEquivalent,
           piAmount: piEquivalent,
           mbzrAmount: cleanMbzrAmount,
           penaltyApplied: totalPenaltyMbzr,
           meltBurnAmount: meltBurnMbzr,
           yieldAmount: stakingYieldMbzr,
-          txType: 'EARLY_REDEEM',
+          txType: "EARLY_REDEEM",
           description: `Fixed 1:1,000 peg redemption: ${cleanMbzrAmount} mBZR -> ${piEquivalent} Test-Pi`,
-          status: 'CONFIRMED',
+          status: "CONFIRMED",
           timestamp: new Date(nowMs),
         },
       });
 
       return { node, ledgerEntry };
     });
+
+        if (totalPenaltySubunits > 0n) {
+      const stakingDb = await getStakingDb().catch(() => null);
+      if (stakingDb) {
+        await accumulateEpochFee(
+          {
+            eventId: `redeem_melt_${txHash}`,
+            source: "MELT_EXIT_TARIFF",
+            feeMbzrSubunits: totalPenaltySubunits,
+            metadata: {
+              uid: canonicalUid,
+              actorUid: guard.callerUid,
+              meltBurnSubunits: meltBurnSubunits.toString(),
+              stakingYieldSubunits: stakingYieldSubunits.toString(),
+            },
+          },
+          stakingDb
+        ).catch((err) => {
+          console.error("[API/REDEEM EPOCH FEE ACCRUAL WARN]:", err);
+        });
+      }
+    }
+
 
     const pioneerBalances = toPioneerBalanceSnapshot(result.node);
 
@@ -171,6 +255,7 @@ export async function POST(req: Request) {
         pioneerBalances,
         telemetry: {
           pioneerUid: canonicalUid,
+          actorUid: guard.callerUid,
           pegRatio: PI_TO_MBZR_PEG,
           effectivePenaltyRate,
           meltBurnMbzr,
@@ -183,21 +268,22 @@ export async function POST(req: Request) {
           newDormancyPiBalance: pioneerBalances.dormancyPiBalance,
         },
       },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error: any) {
-    if (error?.message === 'INSUFFICIENT_MBZR_BALANCE') {
+    if (error?.message === "INSUFFICIENT_MBZR_BALANCE") {
       return NextResponse.json(
         {
           success: false,
-          error: 'Insufficient mBZR balance for redemption. Refresh your balance and try again.',
+          error:
+            "Insufficient mBZR balance for redemption. Refresh your balance and try again.",
         },
         { status: 400 }
       );
     }
-    console.error('[API/REDEEM ERROR]:', error);
+    console.error("[API/REDEEM ERROR]:", error);
     return NextResponse.json(
-      { success: false, error: error?.message || 'Failed to process redemption.' },
+      { success: false, error: "REDEEM_TRANSACTION_FAILED" },
       { status: 500 }
     );
   }
