@@ -1,15 +1,8 @@
-﻿"use client";
+"use client";
 
-import { createContext, useContext, useEffect, useState, useRef } from "react";
-import { useAuth } from "@/app/context/AuthContext";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-
-declare global {
-  interface Window {
-    Pi: any;
-  }
-}
-
+import { useAuth } from "@/app/context/AuthContext";
 interface PioneerIdentity {
   uid: string;
   username: string;
@@ -31,67 +24,52 @@ const MeshContext = createContext<MeshContextType>({
 
 export function MeshInitializer({ children }: { children: React.ReactNode }) {
   const [isSyncing, setIsSyncing] = useState(true);
-  const { pioneer, login } = useAuth();
+  const { pioneer, syncSessionFromServer } = useAuth();
   const initAttempted = useRef(false);
 
   useEffect(() => {
     if (initAttempted.current) return;
     initAttempted.current = true;
 
+    let cancelled = false;
+
     const initMesh = async () => {
       try {
-        const w = window as any;
-        if (typeof window !== "undefined" && w.Pi && !w.__PI_INITIALIZED__) {
+        if (typeof window !== "undefined" && window.Pi?.init) {
+          const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
           try {
-            w.Pi.init({
-              version: "2.0",
-              sandbox: typeof navigator !== "undefined" && !/PiBrowser/i.test(navigator.userAgent),
-            });
-            w.__PI_INITIALIZED__ = true;
-            console.log("[MESH-SCAN] Pi SDK Successfully Initialized.");
-          } catch (sdkError) {
-            w.__PI_INITIALIZED__ = true;
-            console.warn("[MESH-SCAN] Pi.init() warning or already initialized:", sdkError);
+            window.Pi.init({ version: "2.0", sandbox: !isPiBrowser });
+          } catch (sdkErr) {
+            console.warn("[MESH-SCAN] Pi.init warning:", sdkErr);
           }
         }
 
-        const cachedUser = localStorage.getItem("pi_auth_user");
-        if (cachedUser) {
-          const parsedUser = JSON.parse(cachedUser);
-          console.log("[MESH-SCAN] Cached Pioneer session detected. Bypassing re-auth loop.");
-
-          login({
-            uid: parsedUser.uid,
-            username: parsedUser.username,
-            isAuthenticated: true,
-            role: "Pioneer",
-            tier: parsedUser.tier || "CITIZEN",
-            status: parsedUser.status || "ACTIVE",
-            trustScore: parsedUser.trustScore || 100,
-            isHydrated: true,
-            accessToken: parsedUser.accessToken || "CACHED_SESSION_TOKEN",
-          } as any);
-
-          setIsSyncing(false);
-          return;
+        if (typeof syncSessionFromServer === "function") {
+          await syncSessionFromServer();
         }
-
-        console.log("[MESH-SCAN] No cache found. Genesis Shield Active.");
-      } catch (error) {
-        console.error("[MESH-BRIDGE] Initializer Fracture:", error);
+      } catch (err) {
+        console.error("[MESH-BRIDGE] Initializer fault:", err);
       } finally {
-        setIsSyncing(false);
+        if (!cancelled) {
+          setIsSyncing(false);
+        }
       }
     };
 
-    setTimeout(() => initMesh(), 300);
-  }, [login]);
+    void initMesh();
+    return () => {
+      cancelled = true;
+    };
+  }, [syncSessionFromServer]);
 
   const contextValue: MeshContextType = {
-    isPiReady: pioneer.isAuthenticated,
+    isPiReady: pioneer.isHydrated,
     isAuthenticated: pioneer.isAuthenticated,
     accessToken: pioneer.accessToken,
-    user: pioneer.uid && pioneer.username ? { uid: pioneer.uid, username: pioneer.username } : null,
+    user:
+      pioneer.uid && pioneer.username
+        ? { uid: pioneer.uid, username: pioneer.username }
+        : null,
   };
 
   if (isSyncing) {
@@ -107,12 +85,7 @@ export function MeshInitializer({ children }: { children: React.ReactNode }) {
 
   return (
     <MeshContext.Provider value={contextValue}>
-      <div
-        data-mesh-status={contextValue.user?.username === "PinoyQ8_Dev" ? "TUNNEL_OVERRIDE" : "LIVE_MAINNET"}
-        className="w-full h-full contents"
-      >
-        {children}
-      </div>
+      <div className="w-full h-full contents">{children}</div>
     </MeshContext.Provider>
   );
 }

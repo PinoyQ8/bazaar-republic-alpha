@@ -99,8 +99,6 @@ export function PiAuthBridge({ children }: { children: ReactNode }) {
         username: data.username || authResult.user.username,
       });
       setAccessToken(authResult.accessToken);
-      
-      localStorage.setItem('pi_access_token', authResult.accessToken);
       localStorage.setItem('mesh_pioneer_uid', data.uid || authResult.user.uid);
 
       console.log("[MESH-BRIDGE]: Mobile Node successfully synchronized with MESH.");

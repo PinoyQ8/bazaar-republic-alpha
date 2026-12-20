@@ -50,11 +50,7 @@ export default function HeirSuccessionPanel({
       try {
         const token = (
           accessToken ||
-          pioneer?.accessToken ||
-          (typeof window !== "undefined"
-            ? window.localStorage.getItem("pi_access_token") || ""
-            : "")
-        ).trim();
+          pioneer?.accessToken || "").trim();
         const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
 
         const [successionRes, heirsRes] = await Promise.all([
