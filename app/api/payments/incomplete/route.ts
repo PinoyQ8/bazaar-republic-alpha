@@ -34,8 +34,25 @@ export async function POST(req: NextRequest) {
     const env = getMeshServerEnv({
       hostOrOrigin,
       explicitNetwork: typeof body?.network === "string" ? body.network : null,
-      requireApiKey: true,
+      requireApiKey: false,
     });
+
+    if (!env.piApiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PI_API_KEY_NOT_CONFIGURED",
+          network: env.network,
+          realm: env.realm,
+          error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
+            env.network === "mainnet"
+              ? "PI_MAINNET_API_KEY"
+              : "PI_TESTNET_API_KEY"
+          }).`,
+        },
+        { status: 503 }
+      );
+    }
 
     const inspected = await fetchAndAssertPiPaymentNetwork(env, paymentId);
     if (!inspected.ok || !inspected.payment) {

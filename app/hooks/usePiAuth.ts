@@ -3,6 +3,11 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  useAuth,
+  type NodeStatus,
+  type NodeTier,
+} from '@/context/AuthContext';
+import {
   ensurePiSdkInitialized,
   isMainnetHost,
   resolvePiClientId,
@@ -27,6 +32,7 @@ function createOAuthState(): string {
 
 export function usePiAuth() {
   const router = useRouter();
+  const { login } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,6 +85,11 @@ export function usePiAuth() {
           throw new Error('PI_AUTH_EMPTY_TOKEN: Failed to retrieve access token.');
         }
 
+        const walletAddress =
+          typeof authResult.user?.wallet_address === 'string'
+            ? authResult.user.wallet_address.trim()
+            : '';
+
         // Forward token + verified client user payload
         const verifyRes = await fetch('/api/auth/pi-verify', {
           method: 'POST',
@@ -91,6 +102,7 @@ export function usePiAuth() {
             accessToken: authResult.accessToken,
             uid: authResult.user?.uid,
             username: authResult.user?.username,
+            ...(walletAddress ? { walletAddress } : {}),
           }),
         });
 
@@ -100,19 +112,47 @@ export function usePiAuth() {
           throw new Error(data.error || data.message || 'Server-side verification failed');
         }
 
-        // 🛡️ COMMIT PIONEER STATE & TOKEN TO PERSISTENT MEMORY
+        // 🛡️ COMMIT PIONEER STATE & TOKEN TO PERSISTENT MEMORY & AUTH CONTEXT
+        const standing = data.standing || data.pioneer || data;
         const pioneer = data.pioneer || data;
-        const pioneerUid = (pioneer.uid || authResult.user?.uid || '').trim();
+        const pioneerUid = (standing.uid || pioneer.uid || authResult.user?.uid || '').trim();
         if (!pioneerUid) {
           throw new Error('PI_AUTH_MISSING_UID: Verified Pioneer UID was not returned.');
         }
         const pioneerUsername =
-          (pioneer.username || authResult.user?.username || '').trim() || pioneerUid;
+          (standing.username || pioneer.username || authResult.user?.username || '').trim() ||
+          pioneerUid;
+        const resolvedWallet =
+          (standing.walletAddress || pioneer.walletAddress || walletAddress || '').trim() ||
+          undefined;
+        const resolvedRole =
+          standing.assignedChamber ||
+          pioneer.assignedChamber ||
+          (standing.isFounder || data.isFounder ? 'FOUNDER' : 'CITIZEN');
+        const resolvedStatus = (
+          standing.isFrozen || pioneer.isFrozen
+            ? 'FROZEN'
+            : standing.status || pioneer.status || 'ACTIVE'
+        ) as NodeStatus;
 
-        localStorage.setItem('pi_access_token', authResult.accessToken);
-        localStorage.setItem('mesh_session_active', 'true');
-        localStorage.setItem('mesh_pioneer_id', pioneerUsername);
-        localStorage.setItem('mesh_pioneer_uid', pioneerUid);
+        login({
+          uid: pioneerUid,
+          username: pioneerUsername,
+          publicKey: resolvedWallet,
+          tier: (standing.tier || pioneer.tier || 'CITIZEN') as NodeTier,
+          role: resolvedRole,
+          status: resolvedStatus,
+          trustScore:
+            typeof standing.trustScore === 'number'
+              ? standing.trustScore
+              : typeof pioneer.trustScore === 'number'
+              ? pioneer.trustScore
+              : 100,
+          accessToken: authResult.accessToken,
+          isAuthenticated: true,
+          isDemo: false,
+        });
+
         localStorage.setItem('mesh_genesis_cleared', String(Boolean(pioneer.genesisCompleted)));
         localStorage.setItem('mesh_master_ts', Date.now().toString());
 
@@ -147,7 +187,7 @@ export function usePiAuth() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, login]);
 
   return { authenticate, loading, error };
 }

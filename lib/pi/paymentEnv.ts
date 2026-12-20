@@ -16,8 +16,6 @@ export interface ResolvedMeshEnv {
 const TESTNET_HOSTS = new Set([
   "bazaarrepublic3496.pinet.com",
   "mesh-academy-alpha.vercel.app",
-  "localhost",
-  "127.0.0.1",
 ]);
 
 const MAINNET_HOSTS = new Set([

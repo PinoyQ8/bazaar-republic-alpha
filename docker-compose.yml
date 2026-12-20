@@ -20,7 +20,7 @@ services:
 
   web:
     # Pinned semver release tag matching package.json/solohost.json (:latest is for rolling CI builds only)
-    image: docker.io/pinoyq8/bazaar-republic-alpha:v0.2.0
+    image: docker.io/pinoyq8/bazaar-republic-alpha:v0.2.1
     restart: always
     labels:
       pi.ui.primary: "true"
@@ -50,6 +50,7 @@ services:
       - PI_MAINNET_API_KEY=${PI_MAINNET_API_KEY:-}
       - PI_API_KEY=${PI_API_KEY:-}
       - STAFF_SESSION_SECRET=${STAFF_SESSION_SECRET:-}
+      - PASSPORT_COOKIE_SECRET=${PASSPORT_COOKIE_SECRET:-}
       - FOUNDER_PI_UID=${FOUNDER_PI_UID:-}
       - GENESIS_SECURITY_CIRCLE_UIDS=${GENESIS_SECURITY_CIRCLE_UIDS:-}
       - OPERATOR_STELLAR_SECRET=${OPERATOR_STELLAR_SECRET:-}

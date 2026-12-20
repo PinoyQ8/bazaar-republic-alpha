@@ -1,14 +1,14 @@
 {
   "name": "bazaar-republic-alpha",
   "displayName": "Bazaar Republic Alpha",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The alpha genesis release of Bazaar Republic — a decentralized autonomous organization (DAO) and LAN-capable E-Network & SMB POS marketplace built natively on the Pi Network infrastructure. Powered by the MESH Protocol for decentralized coordination and secure local node validation.",
   "author": "Bazaar Tech",
   "repository": "https://github.com/PinoyQ8/bazaar-republic-alpha",
   "category": "Utility",
   "runtime": {
     "type": "docker",
-    "image": "docker.io/pinoyq8/bazaar-republic-alpha:v0.2.0",
+    "image": "docker.io/pinoyq8/bazaar-republic-alpha:v0.2.1",
     "composeFile": "docker-compose.yml",
     "port": 3000,
     "pull_policy": "missing"
