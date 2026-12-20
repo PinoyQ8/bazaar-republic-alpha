@@ -20,8 +20,10 @@ function getCookieSecret(): string {
   return (
     process.env.PASSPORT_COOKIE_SECRET ||
     process.env.PI_MAINNET_API_KEY ||
+    process.env.PI_TESTNET_API_KEY ||
     process.env.PI_NETWORK_API_KEY ||
     process.env.PI_API_KEY ||
+    process.env.STAFF_SESSION_SECRET ||
     ""
   ).trim();
 }

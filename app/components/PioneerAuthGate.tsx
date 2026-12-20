@@ -121,26 +121,65 @@ export default function PioneerAuthGate({
           return;
         }
 
+        const walletAddress =
+          typeof (authResult.user as { wallet_address?: unknown } | undefined)
+            ?.wallet_address === "string"
+            ? (
+                (authResult.user as { wallet_address?: string })
+                  .wallet_address || ""
+              ).trim()
+            : "";
+
         const verifyRes = await fetch("/api/auth/pi-verify", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ accessToken: authResult.accessToken }),
+          body: JSON.stringify({
+            accessToken: authResult.accessToken,
+            ...(walletAddress ? { walletAddress } : {}),
+          }),
         });
 
         const verifyData = await verifyRes.json().catch(() => null);
-        const verifiedUid = verifyData?.pioneer?.uid;
-        const verifiedUsername = verifyData?.pioneer?.username;
+        const standing = verifyData?.standing || verifyData?.pioneer;
+        const verifiedUid = standing?.uid || verifyData?.pioneer?.uid;
+        const verifiedUsername =
+          standing?.username || verifyData?.pioneer?.username;
 
         if (verifyRes.ok && verifyData?.success && verifiedUid) {
           settledRef.current = true;
-          const serverStatus = verifyData?.pioneer?.isFrozen
-            ? "FROZEN"
-            : verifyData?.pioneer?.status || "ACTIVE";
+          const serverStatus =
+            standing?.isFrozen || verifyData?.pioneer?.isFrozen
+              ? "FROZEN"
+              : standing?.status || verifyData?.pioneer?.status || "ACTIVE";
+          const verifiedWallet =
+            (
+              standing?.walletAddress ||
+              verifyData?.pioneer?.walletAddress ||
+              walletAddress ||
+              ""
+            ).trim() || undefined;
+          const verifiedRole =
+            standing?.assignedChamber ||
+            verifyData?.pioneer?.assignedChamber ||
+            (standing?.isFounder || verifyData?.isFounder ? "FOUNDER" : "CITIZEN");
+
           login({
             uid: verifiedUid,
             username: verifiedUsername || authResult.user?.username || verifiedUid,
+            publicKey: verifiedWallet,
+            tier: standing?.tier || verifyData?.pioneer?.tier || "CITIZEN",
+            role: verifiedRole,
+            trustScore:
+              typeof standing?.trustScore === "number"
+                ? standing.trustScore
+                : typeof verifyData?.pioneer?.trustScore === "number"
+                ? verifyData.pioneer.trustScore
+                : 100,
             status: serverStatus,
             accessToken: authResult.accessToken,
+            isAuthenticated: true,
+            isDemo: false,
           });
           if (onLinkEstablished) {
             onLinkEstablished(verifiedUid);

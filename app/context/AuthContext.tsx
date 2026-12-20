@@ -453,6 +453,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
+        const walletProvider =
+          typeof window !== "undefined"
+            ? (window as any).freighterApi || (window as any).stellar || (window as any).piWallet
+            : null;
+        const isPiBrowser =
+          typeof window !== "undefined" &&
+          (Boolean((window as any).Pi) ||
+            (typeof navigator !== "undefined" &&
+              navigator.userAgent.includes("PiBrowser")));
+
+        if (!walletProvider || typeof walletProvider.signTransaction !== "function") {
+          throw new Error(
+            isPiBrowser
+              ? "Direct Soroban wallet signing (Freighter/Stellar adapter) is unavailable inside Pi Browser. Use a compatible Stellar wallet browser or wait for native Pi Payment staking support."
+              : "No browser wallet signTransaction adapter detected. Connect a compatible wallet or route signing through a relayer."
+          );
+        }
+
         // Dedicated staking vault contract: kept isolated from buyer escrow vault
         const targetContractId = (
           process.env.NEXT_PUBLIC_STAKE_CONTRACT_ID ||
@@ -511,10 +529,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const rpcUrl = (
+          process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
           process.env.NEXT_PUBLIC_PI_RPC_URL ||
           "https://rpc.testnet.minepi.com"
         ).trim();
         const networkPassphrase = (
+          process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
           process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
           "Pi Testnet"
         ).trim();
@@ -565,17 +585,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const assembledTx = StellarSdk.rpc.assembleTransaction(tx, simulatedTx).build();
-
-        const walletProvider =
-          typeof window !== "undefined"
-            ? (window as any).freighterApi || (window as any).stellar || (window as any).piWallet
-            : null;
-
-        if (!walletProvider || typeof walletProvider.signTransaction !== "function") {
-          throw new Error(
-            "No browser wallet signTransaction adapter detected. Connect a compatible wallet or route signing through a relayer."
-          );
-        }
 
         const signResult = await walletProvider.signTransaction(assembledTx.toXDR(), {
           networkPassphrase,
