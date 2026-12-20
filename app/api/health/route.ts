@@ -21,6 +21,9 @@ import {
 } from '@/lib/solohost-registry';
 
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const DB_PING_TIMEOUT_MS = 2000;
 
 function detectLocalIpv4(): string {
   const interfaces = os.networkInterfaces();
@@ -51,6 +54,20 @@ function isUsablePioneerRecord(record: {
   return true;
 }
 
+async function pingDatabase(db: any): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      db.$runCommandRaw({ ping: 1 }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DB Timeout')), DB_PING_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function GET(req?: NextRequest) {
   ensureReconnectWorkerStarted();
   let dbStatus = 'DISCONNECTED';
@@ -68,14 +85,11 @@ export async function GET(req?: NextRequest) {
 
   try {
     const db = prisma as any;
-    await Promise.race([
-      db.$runCommandRaw({ ping: 1 }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('DB Timeout')), 2000)),
-    ]);
+    await pingDatabase(db);
     dbStatus = 'CONNECTED';
 
     // 1. Resolve verified HttpOnly mesh_session if present on the request
-    const sessionUid = req ? readMeshSessionCookie(req) : '';
+    const sessionUid = req ? (readMeshSessionCookie(req) || '').trim() : '';
     if (sessionUid) {
       const sessionRes = await getAuthoritativePioneerByUid(sessionUid).catch(() => null);
       if (sessionRes && sessionRes.ok) {
@@ -207,10 +221,11 @@ export async function GET(req?: NextRequest) {
   const runtimeType = isSoloHost ? 'SOLOHOST' : process.env.RUNTIME_TYPE || 'STANDALONE';
   const runtime = process.env.RUNTIME_LABEL || process.env.SOLOHOST_RUNTIME || `${hostName}-Runtime`;
   const operator = identity.operator;
+  const isHealthy = dbStatus === 'CONNECTED';
 
   return NextResponse.json(
     {
-      status: dbStatus === 'CONNECTED' ? 'HEALTHY' : 'DEGRADED',
+      status: isHealthy ? 'HEALTHY' : 'DEGRADED',
       timestamp: new Date().toISOString(),
       activeNodes,
       database: dbStatus,
@@ -254,6 +269,9 @@ export async function GET(req?: NextRequest) {
         paymentEligible: identity.paymentEligible,
       },
     },
-    { status: 200 }
+    {
+      status: isHealthy ? 200 : 503,
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
+    }
   );
 }
