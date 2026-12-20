@@ -74,8 +74,6 @@ async function requestFreshPiAccessToken(): Promise<string | null> {
   const freshToken =
     typeof authResult?.accessToken === "string" ? authResult.accessToken.trim() : "";
   if (!freshToken) return null;
-
-  window.localStorage.setItem("pi_access_token", freshToken);
   return freshToken;
 }
 

@@ -59,12 +59,7 @@ export default function VaultSector() {
     try {
       const token =
         sanitizeBearerToken(accessToken) ||
-        sanitizeBearerToken(pioneer?.accessToken) ||
-        sanitizeBearerToken(
-          typeof window !== "undefined"
-            ? window.localStorage.getItem("pi_access_token")
-            : null
-        );
+        sanitizeBearerToken(pioneer?.accessToken);
       const headers: Record<string, string> = {};
       if (token) {
         headers.Authorization = `Bearer ${token}`;

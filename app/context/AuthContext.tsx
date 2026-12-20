@@ -264,7 +264,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         const res = await fetch(
           `/api/passport?uid=${encodeURIComponent(targetUid)}`,
-          { cache: "no-store" }
+          { cache: "no-store", credentials: "include" }
         );
         if (!res.ok) return null;
 
@@ -284,8 +284,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             status: (node.isFrozen
               ? "FROZEN"
               : (node.status as NodeStatus) || prev.status || "ACTIVE") as NodeStatus,
-            trustScore: node.trustScore ?? prev.trustScore ?? 100,
-            isAuthenticated: true,
+            trustScore: node.trustScore ?? prev.trustScore ?? 100,
             isHydrated: true,
             isDemo: false,
           };
@@ -341,7 +340,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         status: (cachedUser?.status as NodeStatus) || prev.status || "ACTIVE",
         trustScore: cachedUser?.trustScore ?? prev.trustScore ?? 100,
         accessToken: storedToken,
-        isAuthenticated: Boolean(meshUid && (sessionActive || storedToken)),
+        isAuthenticated: false,
         isHydrated: true,
       }));
 
@@ -384,6 +383,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       const res = await fetch("/api/founder/account-role", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(realToken ? { Authorization: `Bearer ${realToken}` } : {}),
@@ -440,6 +440,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         method: "POST",
         credentials: "include",
       }).catch(() => {});
+      void fetch("/api/passport/demo", { method: "DELETE", credentials: "include" }).catch(() => {});
     }
     setPioneer({ ...FALLBACK_PIONEER, isHydrated: true });
   }, []);

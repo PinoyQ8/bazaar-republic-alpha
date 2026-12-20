@@ -84,11 +84,7 @@ export default function GenesisTesterResetCard({
     try {
       let token = (
         accessToken ||
-        pioneer?.accessToken ||
-        (typeof window !== "undefined"
-          ? window.localStorage.getItem("pi_access_token") || ""
-          : "")
-      ).trim();
+        pioneer?.accessToken || "").trim();
 
       if (
         !token &&

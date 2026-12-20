@@ -136,13 +136,7 @@ export default function GuardianMeshPage() {
         ? String((pioneer as { accessToken?: string }).accessToken).trim()
         : '';
     if (ctxToken) return ctxToken;
-    if (typeof window !== 'undefined') {
-      return (
-        window.sessionStorage.getItem('pi_oauth_access_token') ||
-        window.localStorage.getItem('pi_access_token') ||
-        ''
-      ).trim();
-    }
+    return '';
     return '';
   };
 
