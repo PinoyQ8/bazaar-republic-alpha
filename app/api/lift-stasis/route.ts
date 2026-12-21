@@ -2,6 +2,7 @@
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
+import { readMeshSessionCookie } from "@/lib/solohost-auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -65,9 +66,7 @@ export async function POST(request: NextRequest) {
     const hasToken =
       Boolean(authHeader && authHeader.trim().length > 0) ||
       Boolean(bodyToken && bodyToken.trim().length > 0);
-    const sessionCookieUid = (
-      request.cookies.get("mesh_session")?.value || ""
-    ).trim();
+    const sessionCookieUid = readMeshSessionCookie(request);
 
     let callerUid = "";
 

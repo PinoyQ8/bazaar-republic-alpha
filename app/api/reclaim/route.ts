@@ -1,7 +1,10 @@
 // Location: app/api/reclaim/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
+import {
+  authorizeMutatingRoute,
+  isNodeBlockedForSelfReclaim,
+} from "@/lib/auth/route-guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -32,6 +35,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (guard.authSource === "ADMIN_SECRET" && !requestedUid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "MISSING_TARGET_UID",
+          error: "Admin reclaim requests must specify a target uid.",
+        },
+        { status: 400 }
+      );
+    }
+
     const targetUid =
       (guard.isFounder || guard.authSource === "ADMIN_SECRET") && requestedUid
         ? requestedUid
@@ -56,6 +70,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Block admin sanctions (QUARANTINED / SUSPENDED / REVOKED) and active remote rescue
+    if (isNodeBlockedForSelfReclaim(node)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "NODE_SANCTIONED",
+          error: "RECLAIM_BLOCKED_BY_SANCTION",
+        },
+        { status: 403 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -64,7 +90,7 @@ export async function POST(req: NextRequest) {
         authSource: guard.authSource,
         message: "IDENTITY_VERIFIED: Reclaim sequence authorized.",
       },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error: unknown) {
     console.error("[API /api/reclaim] Fracture:", error);

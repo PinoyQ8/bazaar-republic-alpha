@@ -9,6 +9,7 @@ import {
 } from "@/app/lib/governance/tierRbac";
 import { isVerifiedFounderUid } from "@/lib/founder-auth";
 import { verifySyncWorkerSecret } from "@/lib/pos/staff-auth";
+import { readMeshSessionCookie } from "@/lib/solohost-auth";
 import { verifyMeshHmac } from "@/lib/crypto/hmac";
 
 export interface VerifiedEscrowCaller {
@@ -169,23 +170,8 @@ async function verifyPiBearerToken(token: string): Promise<{
   }
 }
 
-function readCookieValue(req: NextRequest | Request, name: string): string {
-  const maybeNext = req as NextRequest;
-  if (maybeNext?.cookies && typeof maybeNext.cookies.get === "function") {
-    return (maybeNext.cookies.get(name)?.value || "").trim();
-  }
-  const cookieHeader = req.headers.get("cookie") || "";
-  for (const part of cookieHeader.split(";")) {
-    const [rawKey, ...rest] = part.trim().split("=");
-    if (rawKey === name) {
-      return decodeURIComponent(rest.join("=")).trim();
-    }
-  }
-  return "";
-}
-
 /**
- * Verifies the caller's live Pi session (Bearer token via /v2/me, with narrow non-prod fallback),
+ * Verifies the caller's live Pi session (Bearer token via /v2/me, or HMAC-verified mesh_session),
  * loads their PioneerNode, and blocks frozen/quarantined/suspended accounts.
  */
 export async function verifyEscrowCaller(
@@ -228,9 +214,8 @@ export async function verifyEscrowCaller(
     verifiedUsername = verified.username ?? null;
   } else {
     const isNonProd = process.env.NODE_ENV !== "production";
-    const sessionCookieUid = readCookieValue(req, "mesh_session");
+    const sessionCookieUid = readMeshSessionCookie(req);
     const hasCookieSession =
-      isNonProd &&
       Boolean(sessionCookieUid) &&
       (!requestedUid || sessionCookieUid === requestedUid);
     const hasExplicitDevOverride =

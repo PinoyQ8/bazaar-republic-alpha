@@ -27,6 +27,20 @@ function resolveTargetUid(
     };
   }
 
+  if (guard.authSource === "ADMIN_SECRET" && !cleanRequested) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          code: "MISSING_TARGET_UID",
+          error: "Admin balance requests must specify a target uid.",
+        },
+        { status: 400 }
+      ),
+    };
+  }
+
   return {
     ok: true,
     uid: privileged && cleanRequested ? cleanRequested : guard.callerUid,

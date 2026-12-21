@@ -2,10 +2,13 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { validateToken } from "@/lib/auth/token-validation";
+import { requireEnvSecret } from "@/lib/auth/env-secrets";
 import {
   getAuthoritativePioneerByUid,
   readMeshSessionCookie,
 } from "@/lib/solohost-auth";
+
+export { requireEnvSecret };
 
 export const BLOCKED_STANDING = new Set([
   "FROZEN",
@@ -20,6 +23,14 @@ export const ADMIN_BLOCKED_STANDING = new Set([
   "REVOKED",
 ]);
 
+export const BLOCKED_QUARANTINE_STATUSES = new Set([
+  "QUARANTINED",
+  "ACTIVE",
+  "REVOKED",
+  "FROZEN",
+  "SUSPENDED",
+]);
+
 export type GuardMode =
   | "ADMIN_MUTATION"   // quarantine, resolve, settle-epoch
   | "SELF_RECLAIM"     // reclaim (allows self-frozen owner to evaluate PIONEER_RECLAIM)
@@ -32,11 +43,46 @@ export interface GuardResult {
   isFounder: boolean;
 }
 
-function safeEqualSecret(provided: string, expected: string): boolean {
+export function safeEqualSecret(provided: string, expected: string): boolean {
   if (!provided || !expected) return false;
   const a = Buffer.from(provided, "utf8");
   const b = Buffer.from(expected, "utf8");
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function hasBlockedQuarantineStatus(raw?: string | null): boolean {
+  const upper = String(raw || "").trim().toUpperCase();
+  return BLOCKED_QUARANTINE_STATUSES.has(upper);
+}
+
+export function isNodeBlockedForSelfReclaim(node?: {
+  status?: string | null;
+  quarantineStatus?: string | null;
+  isUnderRemoteRescue?: boolean | null;
+} | null): boolean {
+  if (!node) return false;
+  const statusUpper = String(node.status || "").trim().toUpperCase();
+  return (
+    Boolean(node.isUnderRemoteRescue) ||
+    hasBlockedQuarantineStatus(node.quarantineStatus) ||
+    ADMIN_BLOCKED_STANDING.has(statusUpper)
+  );
+}
+
+export function isNodeBlockedForStandardMutation(node?: {
+  status?: string | null;
+  quarantineStatus?: string | null;
+  isFrozen?: boolean | null;
+  isUnderRemoteRescue?: boolean | null;
+} | null): boolean {
+  if (!node) return false;
+  const statusUpper = String(node.status || "").trim().toUpperCase();
+  return (
+    Boolean(node.isUnderRemoteRescue) ||
+    Boolean(node.isFrozen) ||
+    hasBlockedQuarantineStatus(node.quarantineStatus) ||
+    BLOCKED_STANDING.has(statusUpper)
+  );
 }
 
 function getFounderUids(): Set<string> {
@@ -51,7 +97,7 @@ function getFounderUids(): Set<string> {
 }
 
 export async function authorizeMutatingRoute(
-  req: NextRequest,
+  req: NextRequest | Request,
   mode: GuardMode
 ): Promise<{ ok: false; response: NextResponse } | GuardResult> {
   const founderUids = getFounderUids();
@@ -71,18 +117,16 @@ export async function authorizeMutatingRoute(
       };
     }
 
-    if (mode === "ADMIN_MUTATION") {
-      return {
-        ok: true,
-        callerUid: "ADMIN_SECRET",
-        authSource: "ADMIN_SECRET",
-        isFounder: true,
-      };
-    }
+    return {
+      ok: true,
+      callerUid: "ADMIN_SECRET",
+      authSource: "ADMIN_SECRET",
+      isFounder: true,
+    };
   }
 
   // 2. Primary: Pi OAuth Bearer token via centralized validator
-  // Keep checkNodeStanding: false on SELF_RECLAIM so frozen owners aren't locked out early.
+  // Keep checkNodeStanding: false on SELF_RECLAIM so self-frozen owners aren't locked out early.
   const isSelfReclaim = mode === "SELF_RECLAIM";
   const authHeader = req.headers.get("authorization");
   let callerUid = "";
@@ -151,16 +195,8 @@ export async function authorizeMutatingRoute(
     }
   }
 
-  const statusUpper = String(node?.status || "").toUpperCase();
-  const quarantineUpper = String(node?.quarantineStatus || "").toUpperCase();
-  const underRemoteRescue = Boolean(node?.isUnderRemoteRescue);
-
   if (mode === "SELF_RECLAIM") {
-    if (
-      underRemoteRescue ||
-      quarantineUpper === "QUARANTINED" ||
-      ADMIN_BLOCKED_STANDING.has(statusUpper)
-    ) {
+    if (isNodeBlockedForSelfReclaim(node)) {
       return {
         ok: false,
         response: NextResponse.json(
@@ -169,12 +205,7 @@ export async function authorizeMutatingRoute(
         ),
       };
     }
-  } else if (
-    underRemoteRescue ||
-    Boolean(node?.isFrozen) ||
-    quarantineUpper === "QUARANTINED" ||
-    BLOCKED_STANDING.has(statusUpper)
-  ) {
+  } else if (isNodeBlockedForStandardMutation(node)) {
     return {
       ok: false,
       response: NextResponse.json(

@@ -1,7 +1,14 @@
 // Location: lib/solohost-auth.ts
+import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isVerifiedFounderUid } from '@/lib/founder-auth';
+import {
+  MESH_SESSION_SECRET_ENV_KEYS,
+  normalizeBase64Url,
+  requireEnvSecret,
+  resolveOptionalEnvSecret,
+} from '@/lib/auth/env-secrets';
 import { DEMO_COOKIE_NAME } from '@/lib/mainnetDemo';
 import { separateSoloHostIdentities } from '@/lib/solohost-identity';
 import {
@@ -80,6 +87,146 @@ export type StandingResolutionResult =
 
 const MESH_SESSION_COOKIE = 'mesh_session';
 const MESH_SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
+const MESH_SESSION_MAX_AGE_MS = MESH_SESSION_MAX_AGE * 1000;
+const MESH_SESSION_CLOCK_SKEW_MS = 60 * 1000; // 60s skew allowance
+
+export interface VerifiedMeshSessionCookie {
+  valid: true;
+  uid: string;
+  iat: number;
+  exp: number;
+}
+
+export interface InvalidMeshSessionCookie {
+  valid: false;
+  reason:
+    | 'MISSING_COOKIE'
+    | 'SECRET_MISSING'
+    | 'MALFORMED_TOKEN'
+    | 'INVALID_SIGNATURE'
+    | 'INVALID_PAYLOAD'
+    | 'EXPIRED';
+}
+
+export type MeshSessionCookieVerification =
+  | VerifiedMeshSessionCookie
+  | InvalidMeshSessionCookie;
+
+function encodeJsonBase64Url(obj: Record<string, unknown>): string {
+  return normalizeBase64Url(
+    Buffer.from(JSON.stringify(obj), 'utf8').toString('base64')
+  );
+}
+
+function decodeJsonBase64Url(encoded: string): Record<string, unknown> | null {
+  try {
+    const normalized = normalizeBase64Url(encoded);
+    const base64 = normalized.replace(/-/g, '+').replace(/_/g, '/');
+    const padded =
+      base64.length % 4 === 0
+        ? base64
+        : base64 + '='.repeat(4 - (base64.length % 4));
+    const parsed = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function computeMeshSessionHmac(encodedPayload: string, secret: string): string {
+  return normalizeBase64Url(
+    crypto
+      .createHmac('sha256', secret)
+      .update(encodedPayload)
+      .digest('base64')
+  );
+}
+
+/**
+ * Signs a verified Pioneer UID into an HMAC-SHA256 `mesh_session` cookie payload (`base64url(json).base64url(sig)`).
+ * Fails closed when no session signing secret is configured.
+ */
+export function signMeshSessionCookieValue(
+  verifiedUid: string,
+  nowMs: number = Date.now()
+): string {
+  const cleanUid = String(verifiedUid || '').trim();
+  if (!cleanUid) {
+    throw new Error('MESH_SESSION_UID_REQUIRED');
+  }
+  const secret = requireEnvSecret(
+    MESH_SESSION_SECRET_ENV_KEYS,
+    'mesh_session cookie signing'
+  );
+  const encoded = encodeJsonBase64Url({
+    uid: cleanUid,
+    iat: nowMs,
+    exp: nowMs + MESH_SESSION_MAX_AGE_MS,
+  });
+  const sig = computeMeshSessionHmac(encoded, secret);
+  return `${encoded}.${sig}`;
+}
+
+/**
+ * Verifies an HMAC-SHA256 signed `mesh_session` cookie value using `crypto.timingSafeEqual`
+ * and strict TTL bounds. Unsigned raw UID cookies are unconditionally rejected.
+ */
+export function verifyMeshSessionCookieValue(
+  rawCookie?: string | null,
+  nowMs: number = Date.now()
+): MeshSessionCookieVerification {
+  const trimmed = typeof rawCookie === 'string' ? rawCookie.trim() : '';
+  if (!trimmed) {
+    return { valid: false, reason: 'MISSING_COOKIE' };
+  }
+
+  const secret = resolveOptionalEnvSecret(MESH_SESSION_SECRET_ENV_KEYS);
+  if (!secret) {
+    return { valid: false, reason: 'SECRET_MISSING' };
+  }
+
+  const dotIndex = trimmed.indexOf('.');
+  if (dotIndex <= 0) {
+    return { valid: false, reason: 'MALFORMED_TOKEN' };
+  }
+
+  const encoded = normalizeBase64Url(trimmed.slice(0, dotIndex));
+  const providedSig = normalizeBase64Url(trimmed.slice(dotIndex + 1));
+  if (!encoded || !providedSig || providedSig.includes('.')) {
+    return { valid: false, reason: 'MALFORMED_TOKEN' };
+  }
+
+  const expectedSig = computeMeshSessionHmac(encoded, secret);
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return { valid: false, reason: 'INVALID_SIGNATURE' };
+  }
+
+  const parsed = decodeJsonBase64Url(encoded);
+  const uid = typeof parsed?.uid === 'string' ? parsed.uid.trim() : '';
+  const iat = typeof parsed?.iat === 'number' ? parsed.iat : NaN;
+  const exp = typeof parsed?.exp === 'number' ? parsed.exp : NaN;
+
+  if (!uid || !Number.isFinite(iat) || !Number.isFinite(exp) || exp <= iat) {
+    return { valid: false, reason: 'INVALID_PAYLOAD' };
+  }
+
+  if (
+    nowMs > exp ||
+    iat > nowMs + MESH_SESSION_CLOCK_SKEW_MS ||
+    nowMs - iat > MESH_SESSION_MAX_AGE_MS
+  ) {
+    return { valid: false, reason: 'EXPIRED' };
+  }
+
+  return { valid: true, uid, iat, exp };
+}
 
 const HTTPS_PUBLIC_SUFFIXES = [
   '.pinet.com',
@@ -123,7 +270,8 @@ export function setMeshSessionCookie(
   verifiedUid: string
 ): void {
   const secure = isRequestHttps(req);
-  res.cookies.set(MESH_SESSION_COOKIE, verifiedUid, {
+  const signedToken = signMeshSessionCookieValue(verifiedUid);
+  res.cookies.set(MESH_SESSION_COOKIE, signedToken, {
     httpOnly: true,
     secure,
     sameSite: secure ? 'none' : 'lax',
@@ -177,7 +325,7 @@ export function isActiveStandingForPassport(standing: {
   return !INACTIVE_PASSPORT_STATUSES.has(statusUpper);
 }
 
-export function readMeshSessionCookie(req: NextRequest | Request): string {
+function extractRawMeshSessionCookie(req: NextRequest | Request): string {
   const maybeNext = req as NextRequest;
   if (maybeNext?.cookies && typeof maybeNext.cookies.get === 'function') {
     return (maybeNext.cookies.get(MESH_SESSION_COOKIE)?.value || '').trim();
@@ -194,6 +342,13 @@ export function readMeshSessionCookie(req: NextRequest | Request): string {
     }
   }
   return '';
+}
+
+export function readMeshSessionCookie(req: NextRequest | Request): string {
+  const raw = extractRawMeshSessionCookie(req);
+  if (!raw) return '';
+  const verified = verifyMeshSessionCookieValue(raw);
+  return verified.valid ? verified.uid : '';
 }
 
 export function extractBearerAccessToken(
