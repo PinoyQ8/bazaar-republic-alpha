@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
+import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from "@/lib/auth/client-token";
 
 type RecoveryPhase = "SELECT" | "CONFIRM" | "RESOLUTION";
 type RecoveryVector = "PIONEER_RECLAIM" | "HEIR_TRANSFER" | null;
@@ -30,12 +34,11 @@ function AccountRecoveryContent() {
     pioneer?.uid ||
     ""
   ).trim();
-  const activeToken = (
-    freshToken ||
-    accessToken ||
-    pioneer?.accessToken ||
-    ""
-  ).trim();
+  const activeToken =
+    sanitizeClientBearerToken(freshToken) ||
+    sanitizeClientBearerToken(accessToken) ||
+    sanitizeClientBearerToken(pioneer?.accessToken) ||
+    "";
 
   const [phase, setPhase] = useState<RecoveryPhase>("SELECT");
   const [vector, setVector] = useState<RecoveryVector>(null);
@@ -121,17 +124,16 @@ function AccountRecoveryContent() {
         return;
       }
 
-      const headers: Record<string, string> = {
+      const headers = buildBearerAuthHeaders(resolvedToken, {
         "Content-Type": "application/json",
-      };
-      if (resolvedToken) {
-        headers.Authorization = `Bearer ${resolvedToken}`;
-      } else if (process.env.NODE_ENV !== "production") {
+      });
+      if (!headers.Authorization && process.env.NODE_ENV !== "production") {
         headers["x-pioneer-local"] = "1";
       }
 
       const response = await fetch("/api/lift-stasis", {
         method: "POST",
+        credentials: "include",
         headers,
         body: JSON.stringify({
           citizen_uid: resolvedUid,

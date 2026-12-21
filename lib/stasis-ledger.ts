@@ -1,7 +1,18 @@
 // 🛡️ BAZAAR REPUBLIC: SOROBAN RPC INTERCEPTOR
+import { isPiMainnetEnv, resolveSorobanRpcUrl } from "@/lib/soroban-config";
+
 export async function queryStasisLedger(pioneerUid: string): Promise<boolean> {
-  const rpcUrl = process.env.NEXT_PUBLIC_SOROBAN_RPC_URL;
-  const contractId = process.env.NEXT_PUBLIC_STASIS_CONTRACT_ID;
+  const isMainnet = isPiMainnetEnv();
+  const rpcUrl = resolveSorobanRpcUrl();
+  const contractId = (
+    isMainnet
+      ? process.env.STASIS_MAINNET_CONTRACT_ID ||
+        process.env.NEXT_PUBLIC_STASIS_MAINNET_CONTRACT_ID ||
+        ""
+      : process.env.STASIS_CONTRACT_ID ||
+        process.env.NEXT_PUBLIC_STASIS_CONTRACT_ID ||
+        ""
+  ).trim();
 
   if (!rpcUrl || !contractId) {
     console.error("[MESH-CRITICAL] On-chain variables missing in Edge environment.");
@@ -25,7 +36,11 @@ export async function queryStasisLedger(pioneerUid: string): Promise<boolean> {
 
     // For the initial firewall merge, we return a simulated "false" (Not Frozen) 
     // to ensure the UI does not deadlock while you map the XDR types.
-    console.log(`[MESH-SCAN] Querying Testnet Contract ${contractId} for Node: ${pioneerUid}`);
+    const networkLabel = isMainnet ? "Pi Mainnet" : "Pi Testnet";
+    void requestBody;
+    console.log(
+      `[MESH-SCAN] Querying ${networkLabel} Contract ${contractId} via ${rpcUrl} for Node: ${pioneerUid}`
+    );
     const isFrozen = false; 
     
     return isFrozen;

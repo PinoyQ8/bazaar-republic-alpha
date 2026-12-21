@@ -21,6 +21,7 @@ import { useAuth } from '@/context/AuthContext';
 import PioneerAuthGate from '@/app/components/PioneerAuthGate';
 import {
   getWebAuthnEnvironmentStatus,
+  isWebAuthnPolicyOrFrameError,
   type WebAuthnEnvironmentStatus,
 } from '@/app/utils/webauthSupport';
 
@@ -66,7 +67,7 @@ export default function MeshHarnessPage() {
   const logContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const status = getWebAuthnEnvironmentStatus();
+    const status = getWebAuthnEnvironmentStatus('create');
     setEnvStatus(status);
     setLogs([
       {
@@ -98,7 +99,7 @@ export default function MeshHarnessPage() {
     setPasskeyBound(false);
     setBoundKeyId(null);
 
-    const status = getWebAuthnEnvironmentStatus();
+    const status = getWebAuthnEnvironmentStatus('create');
     setEnvStatus(status);
 
     if (!status.supported) {
@@ -186,6 +187,7 @@ export default function MeshHarnessPage() {
       addLog('Syncing SPKI public key to /api/auth/passkey/register...', 'info');
       const syncRes = await fetch('/api/auth/passkey/register', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'x-pioneer-uid': activeUid,
@@ -215,11 +217,18 @@ export default function MeshHarnessPage() {
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : 'Passkey registration failed.';
-      const friendly =
-        msg.includes('publickey-credentials-create') ||
-        msg.toLowerCase().includes('permissions policy')
-          ? 'Embedded frame blocks passkey creation. Open the direct HTTPS URL top-level in Pi Browser.'
-          : msg;
+      const isPolicyOrFrame = isWebAuthnPolicyOrFrameError(err);
+      const friendly = isPolicyOrFrame
+        ? 'Embedded frame blocks passkey creation. Open the direct HTTPS URL top-level in Pi Browser.'
+        : msg;
+      if (isPolicyOrFrame) {
+        setEnvStatus((prev) => ({
+          ...prev,
+          supported: false,
+          code: 'POLICY_BLOCKED',
+          reason: friendly,
+        }));
+      }
       setErrorMessage(friendly);
       addLog(`Registration blocked: ${friendly}`, 'error');
     } finally {
@@ -263,9 +272,13 @@ export default function MeshHarnessPage() {
                   <ShieldAlert size={13} className="shrink-0 text-amber-400" />
                 )}
                 <span className="truncate">
-                  {envStatus.isSecureContext
+                  {envStatus.supported
                     ? 'Secure Context (HTTPS / Localhost)'
-                    : 'Insecure Plain HTTP Origin'}
+                    : envStatus.isEmbeddedFrame
+                      ? 'Embedded Frame Blocks WebAuthn'
+                      : envStatus.isSecureContext
+                        ? 'WebAuthn Unavailable in Context'
+                        : 'Insecure Plain HTTP Origin'}
                 </span>
               </span>
               <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded border border-current/30 text-[10px] font-bold">
@@ -326,7 +339,9 @@ export default function MeshHarnessPage() {
                   <span className="truncate">
                     {envStatus.supported
                       ? 'Bind Device Passkey'
-                      : 'Requires HTTPS / Localhost'}
+                      : envStatus.isEmbeddedFrame
+                        ? 'Unavailable in Embedded Frame'
+                        : 'Requires HTTPS / Localhost'}
                   </span>
                 </>
               )}

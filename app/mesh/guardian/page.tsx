@@ -3,6 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/app/context/AuthContext';
+import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from '@/lib/auth/client-token';
 
 interface AuditData {
   balance: number;
@@ -130,22 +134,19 @@ export default function GuardianMeshPage() {
   // Live Telemetry State
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
 
-  const getAuthToken = (): string => {
-    const ctxToken =
-      typeof (pioneer as { accessToken?: unknown } | null)?.accessToken === 'string'
-        ? String((pioneer as { accessToken?: string }).accessToken).trim()
-        : '';
-    if (ctxToken) return ctxToken;
-    return '';
-    return '';
-  };
+  const getAuthToken = (): string | null =>
+    sanitizeClientBearerToken(
+      (pioneer as { accessToken?: unknown } | null)?.accessToken
+    );
 
   const fetchTelemetry = async () => {
     try {
-      const token = getAuthToken();
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch('/api/mesh/guardian', { cache: 'no-store', headers });
+      const headers = buildBearerAuthHeaders(getAuthToken());
+      const res = await fetch('/api/mesh/guardian', {
+        cache: 'no-store',
+        credentials: 'include',
+        headers,
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success) {
         setError(
@@ -194,11 +195,12 @@ export default function GuardianMeshPage() {
     setError(null);
     setLoading(true);
     try {
-      const token = getAuthToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = 'Bearer ' + token;
+      const headers = buildBearerAuthHeaders(getAuthToken(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch('/api/guardian', {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify({
           action: 'AUDIT',
@@ -224,11 +226,12 @@ export default function GuardianMeshPage() {
     setHashes([]);
     setCopiedProof(false);
     try {
-      const token = getAuthToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = 'Bearer ' + token;
+      const headers = buildBearerAuthHeaders(getAuthToken(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch('/api/guardian', {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify({
           action: 'EXECUTE',

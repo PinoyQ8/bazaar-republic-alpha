@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import {
   getWebAuthnEnvironmentStatus,
+  isWebAuthnPolicyOrFrameError,
   type WebAuthnEnvironmentStatus,
 } from '@/app/utils/webauthSupport';
 
@@ -30,7 +31,7 @@ export function usePasskeyAuth() {
   }));
 
   useEffect(() => {
-    setEnvStatus(getWebAuthnEnvironmentStatus());
+    setEnvStatus(getWebAuthnEnvironmentStatus('create'));
   }, []);
 
   const registerPasskey = async (pioneerUid: string) => {
@@ -43,7 +44,7 @@ export function usePasskeyAuth() {
         throw new Error('Authenticate with Pi Browser first before registering a passkey.');
       }
 
-      const status = getWebAuthnEnvironmentStatus();
+      const status = getWebAuthnEnvironmentStatus('create');
       setEnvStatus(status);
       if (!status.supported) {
         throw new Error(
@@ -99,6 +100,7 @@ export function usePasskeyAuth() {
 
       const res = await fetch('/api/auth/passkey/register', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'x-pioneer-uid': cleanUid,
@@ -121,8 +123,11 @@ export function usePasskeyAuth() {
 
       return data.credentialId || credentialId;
     } catch (err: unknown) {
-      const msg =
+      const rawMsg =
         err instanceof Error ? err.message : 'Passkey enrollment failed.';
+      const msg = isWebAuthnPolicyOrFrameError(err)
+        ? 'Embedded frame or Permissions Policy blocks passkey creation. Open your direct HTTPS app URL top-level in Pi Browser.'
+        : rawMsg;
       setError(msg);
       console.error('[PASSKEY_REGISTER_ERROR]:', msg);
       return null;

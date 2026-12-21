@@ -5,7 +5,10 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, Fingerprint, Loader2, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
-import { getWebAuthnEnvironmentStatus } from "@/app/utils/webauthSupport";
+import {
+  getWebAuthnEnvironmentStatus,
+  isWebAuthnPolicyOrFrameError,
+} from "@/app/utils/webauthSupport";
 
 function toBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -26,10 +29,10 @@ export default function PasskeyEnrollmentCard() {
     supported: boolean;
     isEmbeddedFrame: boolean;
     reason?: string;
-  }>({ supported: true, isEmbeddedFrame: false });
+  }>({ supported: false, isEmbeddedFrame: false });
 
   useEffect(() => {
-    setEnvStatus(getWebAuthnEnvironmentStatus());
+    setEnvStatus(getWebAuthnEnvironmentStatus("create"));
     const activeUid =
       (pioneer?.uid || "").trim() ||
       (typeof window !== "undefined"
@@ -47,7 +50,7 @@ export default function PasskeyEnrollmentCard() {
       try {
         const res = await fetch(
           `/api/auth/passkey/register?uid=${encodeURIComponent(activeUid)}`,
-          { cache: "no-store" }
+          { cache: "no-store", credentials: "include" }
         );
         if (!res.ok) return;
         const data = await res.json();
@@ -100,7 +103,7 @@ export default function PasskeyEnrollmentCard() {
   const handleEnrollPasskey = async () => {
     setErrorMessage(null);
 
-    const status = getWebAuthnEnvironmentStatus();
+    const status = getWebAuthnEnvironmentStatus("create");
     setEnvStatus(status);
 
     if (!status.supported) {
@@ -174,6 +177,7 @@ export default function PasskeyEnrollmentCard() {
 
       const res = await fetch("/api/auth/passkey/register", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           "x-pioneer-uid": activeUid,
@@ -197,13 +201,15 @@ export default function PasskeyEnrollmentCard() {
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Passkey enrollment failed.";
-      if (
-        msg.includes("publickey-credentials-create") ||
-        msg.toLowerCase().includes("permissions policy")
-      ) {
-        setErrorMessage(
-          "This frame/sandbox blocks passkey creation. Open your direct app URL in Pi Browser to enroll biometrics, or continue with Pi Browser sign-in."
-        );
+      if (isWebAuthnPolicyOrFrameError(err)) {
+        const frameMsg =
+          "This frame/sandbox blocks passkey creation. Open your direct app URL in Pi Browser to enroll biometrics, or continue with Pi Browser sign-in.";
+        setEnvStatus((prev) => ({
+          ...prev,
+          supported: false,
+          reason: frameMsg,
+        }));
+        setErrorMessage(frameMsg);
       } else {
         setErrorMessage(msg);
       }
@@ -260,7 +266,13 @@ export default function PasskeyEnrollmentCard() {
             <>
               <Fingerprint className="h-4 w-4 shrink-0" />
               <span>
-                {enrolledId ? "Re-Bind Device Passkey" : "Bind Biometric Passkey"}
+                {!envStatus.supported
+                  ? envStatus.isEmbeddedFrame
+                    ? "Unavailable in Embedded Frame"
+                    : "Passkey Unavailable Here"
+                  : enrolledId
+                    ? "Re-Bind Device Passkey"
+                    : "Bind Biometric Passkey"}
               </span>
             </>
           )}

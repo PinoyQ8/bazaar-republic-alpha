@@ -1,4 +1,9 @@
 // app/vault-sync/manifest-vault.ts
+import {
+  resolveNetworkPassphrase,
+  resolveSorobanRpcUrl,
+  resolveVaultContractId,
+} from "@/lib/soroban-config";
 
 export interface VaultPayload<T = unknown> {
   nodeId: string;
@@ -10,34 +15,54 @@ export interface VaultPayload<T = unknown> {
   protocolVersion: number;
 }
 
-export const MESH_VAULT_CONFIG = {
-  sectorIdentity: "BAZAAR_REPUBLIC_VAULT",
-  networkState: process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE || "Pi Testnet",
-  contractId: process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID || "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY",
-  rpcUrl: process.env.NEXT_PUBLIC_PI_RPC_URL || "https://rpc.testnet.minepi.com",
-  protocolVersion: 28,
+export interface VaultRuntimeOverrides {
+  networkPassphrase?: string | null;
+  vaultContractId?: string | null;
+  sorobanRpcUrl?: string | null;
+}
 
-  // 🧭 SYNCHRONIZATION THRESHOLDS
-  syncLimits: {
-    maxOfflineDurationMs: 86400000, // 24-hour offline grace period
-    autoSyncIntervalMs: 300000,      // 5-minute background polling
-  },
-
-  // 🗄️ STATE MEMORY KEYS
-  ledgerKeys: {
-    masterTimestamp: "VAULT_SYNC_TS",
-    pioneerTier: "MESH_TIER",
-    activeNode: "MESH_GENESIS_USER",
-    lastLedgerSequence: "VAULT_LAST_LEDGER"
-  },
-
-  // 🔐 ZERO-TRUST SECURITY PARAMETERS
-  security: {
-    encryptionStandard: "MESH-AES-GCM",
-    requireBiometricPrompt: true, // Enabled for Pi OS / WebAuthn passkey integration
-    approvedNodes: ["S23_MOBILE_NODE", "X570_WORKSTATION"],
-  }
+const SYNC_LIMITS = {
+  maxOfflineDurationMs: 86400000, // 24-hour offline grace period
+  autoSyncIntervalMs: 300000, // 5-minute background polling
 } as const;
+
+const LEDGER_KEYS = {
+  masterTimestamp: "VAULT_SYNC_TS",
+  pioneerTier: "MESH_TIER",
+  activeNode: "MESH_GENESIS_USER",
+  lastLedgerSequence: "VAULT_LAST_LEDGER",
+} as const;
+
+const SECURITY_PARAMS = {
+  encryptionStandard: "MESH-AES-GCM",
+  requireBiometricPrompt: true, // Enabled for Pi OS / WebAuthn passkey integration
+  approvedNodes: ["S23_MOBILE_NODE", "X570_WORKSTATION"],
+} as const;
+
+/**
+ * Resolves live vault manifest config through canonical `lib/soroban-config.ts`
+ * helpers (or explicit `/api/runtime-config` values) so Mainnet builds never
+ * inherit raw Testnet RPC URLs, passphrases, or contract IDs.
+ */
+export function getMeshVaultConfig(runtimeOverride?: VaultRuntimeOverrides) {
+  return {
+    sectorIdentity: "BAZAAR_REPUBLIC_VAULT" as const,
+    networkState:
+      (runtimeOverride?.networkPassphrase || "").trim() ||
+      resolveNetworkPassphrase(),
+    contractId:
+      (runtimeOverride?.vaultContractId || "").trim() ||
+      resolveVaultContractId(),
+    rpcUrl:
+      (runtimeOverride?.sorobanRpcUrl || "").trim() || resolveSorobanRpcUrl(),
+    protocolVersion: 28 as const,
+    syncLimits: SYNC_LIMITS,
+    ledgerKeys: LEDGER_KEYS,
+    security: SECURITY_PARAMS,
+  };
+}
+
+export const MESH_VAULT_CONFIG = getMeshVaultConfig();
 
 /**
  * 🛠️ THE BRIDGE: INTEGRITY VALIDATOR
@@ -60,17 +85,21 @@ export function validateVaultIntegrity(localTimestamp: string | null): boolean {
  * Structures telemetry and vault states destined for MongoDB Layer-2 persistence.
  */
 export function formatVaultPayload<T>(
-  pioneerId: string, 
-  payloadData: T, 
-  cryptographicSignature?: string
+  pioneerId: string,
+  payloadData: T,
+  cryptographicSignature?: string,
+  runtimeOverride?: VaultRuntimeOverrides
 ): VaultPayload<T> {
+  const cfg = runtimeOverride
+    ? getMeshVaultConfig(runtimeOverride)
+    : getMeshVaultConfig();
   return {
     nodeId: pioneerId,
     timestamp: Date.now(),
-    network: MESH_VAULT_CONFIG.networkState,
-    contractId: MESH_VAULT_CONFIG.contractId,
+    network: cfg.networkState,
+    contractId: cfg.contractId,
     data: payloadData,
     signature: cryptographicSignature || "PENDING_RELAYER_ATTESTATION",
-    protocolVersion: MESH_VAULT_CONFIG.protocolVersion
+    protocolVersion: cfg.protocolVersion,
   };
 }

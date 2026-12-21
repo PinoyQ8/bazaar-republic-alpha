@@ -8,6 +8,8 @@ export type WebAuthnEnvironmentCode =
   | "POLICY_BLOCKED"
   | "UNSUPPORTED";
 
+export type WebAuthnOperation = "create" | "get" | "both";
+
 export interface WebAuthnEnvironmentStatus {
   supported: boolean;
   isEmbeddedFrame: boolean;
@@ -32,6 +34,26 @@ function isLocalhostHost(hostname: string): boolean {
 }
 
 /**
+ * Detects browser WebAuthn errors caused by embedded Pi Sandbox iframes,
+ * Permissions Policy restrictions, or unsupported WebViews.
+ */
+export function isWebAuthnPolicyOrFrameError(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : "";
+  const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  return (
+    name === "SecurityError" ||
+    name === "NotSupportedError" ||
+    msg.includes("publickey-credentials-create") ||
+    msg.includes("publickey-credentials-get") ||
+    msg.includes("permissions policy") ||
+    msg.includes("feature policy") ||
+    msg.includes("cross-origin") ||
+    msg.includes("not allowed in this document") ||
+    msg.includes("iframe")
+  );
+}
+
+/**
  * Pure helper evaluating WebAuthn / Samsung Knox passkey readiness for a given browser context.
  * Exported for deterministic unit verification as well as live runtime checks.
  */
@@ -43,12 +65,16 @@ export function evaluateWebAuthnEnvironment(ctx: {
   isEmbeddedFrame: boolean;
   hasPublicKeyCredential: boolean;
   hasCredentialsApi: boolean;
+  hasCredentialsCreate?: boolean;
+  hasCredentialsGet?: boolean;
+  operation?: WebAuthnOperation;
   policyAllowsCreate?: boolean;
   policyAllowsGet?: boolean;
 }): WebAuthnEnvironmentStatus {
   const hostname = String(ctx.hostname || "").trim();
   const origin = String(ctx.origin || "").trim();
   const protocol = String(ctx.protocol || "").toLowerCase();
+  const operation: WebAuthnOperation = ctx.operation || "both";
   const localHost = isLocalhostHost(hostname);
   const secure = Boolean(ctx.isSecureContext) && (protocol === "https:" || localHost);
 
@@ -77,7 +103,16 @@ export function evaluateWebAuthnEnvironment(ctx: {
     };
   }
 
-  if (!ctx.hasPublicKeyCredential || !ctx.hasCredentialsApi) {
+  const canCreate = ctx.hasCredentialsCreate ?? ctx.hasCredentialsApi;
+  const canGet = ctx.hasCredentialsGet ?? ctx.hasCredentialsApi;
+  const hasRequiredCredentialsMethod =
+    operation === "create"
+      ? canCreate
+      : operation === "get"
+        ? canGet
+        : canCreate && canGet;
+
+  if (!ctx.hasPublicKeyCredential || !ctx.hasCredentialsApi || !hasRequiredCredentialsMethod) {
     return {
       supported: false,
       isEmbeddedFrame: ctx.isEmbeddedFrame,
@@ -90,7 +125,14 @@ export function evaluateWebAuthnEnvironment(ctx: {
     };
   }
 
-  if (ctx.policyAllowsCreate === false || ctx.policyAllowsGet === false) {
+  const blockedByCreatePolicy =
+    (operation === "create" || operation === "both") &&
+    ctx.policyAllowsCreate === false;
+  const blockedByGetPolicy =
+    (operation === "get" || operation === "both") &&
+    ctx.policyAllowsGet === false;
+
+  if (blockedByCreatePolicy || blockedByGetPolicy) {
     return {
       supported: false,
       isEmbeddedFrame: ctx.isEmbeddedFrame,
@@ -127,7 +169,9 @@ export function evaluateWebAuthnEnvironment(ctx: {
   };
 }
 
-export function getWebAuthnEnvironmentStatus(): WebAuthnEnvironmentStatus {
+export function getWebAuthnEnvironmentStatus(
+  operation: WebAuthnOperation = "both"
+): WebAuthnEnvironmentStatus {
   if (typeof window === "undefined") {
     return {
       supported: false,
@@ -152,12 +196,28 @@ export function getWebAuthnEnvironmentStatus(): WebAuthnEnvironmentStatus {
   };
   const policy = docWithPolicy.permissionsPolicy || docWithPolicy.featurePolicy;
 
-  const policyAllowsCreate = policy?.allowsFeature
-    ? policy.allowsFeature("publickey-credentials-create")
-    : undefined;
-  const policyAllowsGet = policy?.allowsFeature
-    ? policy.allowsFeature("publickey-credentials-get")
-    : undefined;
+  const checkPolicyFeature = (feature: string): boolean | undefined => {
+    if (!policy?.allowsFeature) return undefined;
+    try {
+      return Boolean(policy.allowsFeature(feature));
+    } catch {
+      return false;
+    }
+  };
+
+  const policyAllowsCreate = checkPolicyFeature("publickey-credentials-create");
+  const policyAllowsGet = checkPolicyFeature("publickey-credentials-get");
+
+  const hasCredentialsCreate = Boolean(
+    typeof navigator !== "undefined" &&
+      navigator.credentials &&
+      typeof navigator.credentials.create === "function"
+  );
+  const hasCredentialsGet = Boolean(
+    typeof navigator !== "undefined" &&
+      navigator.credentials &&
+      typeof navigator.credentials.get === "function"
+  );
 
   return evaluateWebAuthnEnvironment({
     protocol: window.location.protocol,
@@ -166,11 +226,10 @@ export function getWebAuthnEnvironmentStatus(): WebAuthnEnvironmentStatus {
     isSecureContext: Boolean(window.isSecureContext),
     isEmbeddedFrame,
     hasPublicKeyCredential: typeof window.PublicKeyCredential !== "undefined",
-    hasCredentialsApi: Boolean(
-      typeof navigator !== "undefined" &&
-        navigator.credentials &&
-        typeof navigator.credentials.create === "function"
-    ),
+    hasCredentialsApi: hasCredentialsCreate || hasCredentialsGet,
+    hasCredentialsCreate,
+    hasCredentialsGet,
+    operation,
     policyAllowsCreate,
     policyAllowsGet,
   });
