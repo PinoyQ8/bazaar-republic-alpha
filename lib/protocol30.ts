@@ -224,6 +224,16 @@ export function resolveBaseContractAddress(raw: unknown): string | null {
   return null;
 }
 
+/**
+ * Resolves any G..., M..., C..., or W... Soroban address to its unmuxed base
+ * Soroban `Address` (`G...` for accounts/muxed accounts, `C...` for contracts/muxed contracts).
+ * Safe for Soroban contract parameters typed `Address` (not `MuxedAddress`).
+ */
+export function resolveUnmuxedSorobanAddress(raw: unknown): string | null {
+  const parsed = parseSorobanAddress(raw);
+  return parsed.valid ? parsed.baseAddress : null;
+}
+
 // ============================================================================
 // CAP-88: Millisecond Ledger Timestamps & Sub-Second Monotonic Progression
 // ============================================================================
@@ -281,8 +291,12 @@ export function normalizeLedgerTimestampMs(
     }
     if (/^\d+\.\d+$/.test(trimmed)) {
       const [sec, frac] = trimmed.split(".");
+      const whole = BigInt(sec);
+      if (whole >= CAP88_MS_THRESHOLD) {
+        return whole;
+      }
       const paddedMs = (frac + "000").slice(0, 3);
-      return BigInt(sec) * 1000n + BigInt(paddedMs);
+      return whole * 1000n + BigInt(paddedMs);
     }
     const parsedMs = Date.parse(trimmed);
     return Number.isFinite(parsedMs) && parsedMs >= 0
@@ -406,7 +420,7 @@ export function isTimelockActive(
   }
 
   const currentMs =
-    typeof nowMs === "bigint" ? nowMs : BigInt(Math.trunc(nowMs));
+    normalizeLedgerTimestampMs(nowMs) ?? BigInt(Date.now());
   const active = currentMs < expiresMs;
 
   let expiresAtIso: string | null = null;

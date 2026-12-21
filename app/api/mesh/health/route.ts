@@ -2,6 +2,8 @@
 import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { resolveVaultContractId } from "@/lib/soroban-config";
 import {
   getAuthoritativePioneerByUid,
   readMeshSessionCookie,
@@ -124,6 +126,13 @@ export async function GET(req?: NextRequest) {
     boundPioneer: null,
   });
 
+  const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const vaultContract =
+    resolveVaultContractId({
+      ...process.env,
+      NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? "true" : "false",
+    }) || null;
+
   const memoryUsage = process.memoryUsage();
   const nodeId = identity.nodeId || rawConfiguredNodeId || "Node-001-X570-Taichi";
   const isHealthy = dbStatus === "CONNECTED";
@@ -132,6 +141,10 @@ export async function GET(req?: NextRequest) {
     {
       status: isHealthy ? "HEALTHY" : "DEGRADED",
       database: dbStatus,
+      network: meshEnv.network,
+      realm: meshEnv.realm,
+      piSandbox: meshEnv.sandbox,
+      vaultContract,
       operatorSource: identity.operatorSource,
       bindingVerified: isHealthy ? identity.bindingVerified : false,
       paymentEligible: isHealthy ? identity.paymentEligible : false,

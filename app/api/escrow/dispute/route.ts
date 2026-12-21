@@ -11,6 +11,7 @@ import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 import {
   verifyEscrowCaller,
   isPartyOrSteward,
@@ -295,9 +296,9 @@ export async function POST(req: NextRequest) {
         }
         try {
           const signer = Keypair.fromSecret(rawSecret);
-          const claimantAddr = StrKey.isValidEd25519PublicKey(liveVault.consumer)
+          const claimantAddr = isValidSorobanAddress(liveVault.consumer)
             ? liveVault.consumer
-            : StrKey.isValidEd25519PublicKey(escrow.consumerUid)
+            : isValidSorobanAddress(escrow.consumerUid)
             ? escrow.consumerUid
             : signer.publicKey();
           const chainRes: any = await bazaarVaultService.disputeEscrow(

@@ -2,7 +2,8 @@
 import os from 'os';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { BAZAAR_VAULT_CONTRACT_ID } from '@/services/bazaarVaultService';
+import { getMeshServerEnv } from '@/lib/pi/paymentEnv';
+import { resolveVaultContractId } from '@/lib/soroban-config';
 import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
 import {
   getAuthoritativePioneerByUid,
@@ -55,6 +56,9 @@ function isUsablePioneerRecord(record: {
 }
 
 async function pingDatabase(db: any): Promise<void> {
+  if (!db || typeof db.$runCommandRaw !== 'function') {
+    throw new Error('DB_CLIENT_UNAVAILABLE');
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const res = await Promise.race([
@@ -73,7 +77,8 @@ async function pingDatabase(db: any): Promise<void> {
 
 export async function GET(req?: NextRequest) {
   ensureReconnectWorkerStarted();
-  let dbStatus = 'DISCONNECTED';
+  let dbStatus: 'CONNECTED' | 'DISCONNECTED' = 'DISCONNECTED';
+  let dbError: string | null = null;
   let activeNodes = 0;
   let centralBinding: CentralNodeRegistryBinding | null = null;
   let verifiedSession: BoundOperatorContext | null = null;
@@ -207,7 +212,8 @@ export async function GET(req?: NextRequest) {
     }
   } catch (err: any) {
     dbStatus = 'DISCONNECTED';
-    console.warn('[HEALTH_CHECK_WARNING] Database check degraded:', err?.message || err);
+    dbError = err?.message || 'Database connection unreachable';
+    console.warn('[HEALTH_CHECK_WARNING] Database check degraded:', dbError);
   }
 
   const identity = resolveAndValidateSoloHostRuntimeIdentity({
@@ -216,6 +222,13 @@ export async function GET(req?: NextRequest) {
     verifiedSession,
     boundPioneer: boundOperator,
   });
+
+  const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const resolvedVaultContract = resolveVaultContractId({
+    ...process.env,
+    NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? 'true' : 'false',
+  });
+  const vaultContract = resolvedVaultContract || null;
 
   const deviceId = process.env.DEVICE_ID || hostName;
   const nodeId = identity.nodeId || process.env.NODE_ID?.trim() || `UNASSIGNED-${hostName}`;
@@ -226,6 +239,11 @@ export async function GET(req?: NextRequest) {
   const runtime = process.env.RUNTIME_LABEL || process.env.SOLOHOST_RUNTIME || `${hostName}-Runtime`;
   const operator = identity.operator;
   const isHealthy = dbStatus === 'CONNECTED';
+  const effectiveBindingVerified = isHealthy ? identity.bindingVerified : false;
+  const effectivePaymentEligible = isHealthy ? identity.paymentEligible : false;
+  const effectivePaymentEligibilityReason = isHealthy
+    ? identity.paymentEligibilityReason
+    : 'DATABASE_DISCONNECTED';
 
   return NextResponse.json(
     {
@@ -233,28 +251,33 @@ export async function GET(req?: NextRequest) {
       timestamp: new Date().toISOString(),
       activeNodes,
       database: dbStatus,
-      vaultContract: BAZAAR_VAULT_CONTRACT_ID,
+      ...(dbError ? { dbError } : {}),
+      network: meshEnv.network,
+      realm: meshEnv.realm,
+      piSandbox: meshEnv.sandbox,
+      vaultContract,
       runtime,
       runtimeType,
       isSoloHost,
       identityValid: identity.identityValid,
       identityErrors: identity.identityErrors,
       identityWarnings: identity.identityWarnings,
-      paymentEligible: identity.paymentEligible,
-      paymentEligibilityReason: identity.paymentEligibilityReason,
+      bindingVerified: effectiveBindingVerified,
+      paymentEligible: effectivePaymentEligible,
+      paymentEligibilityReason: effectivePaymentEligibilityReason,
       identity: {
         valid: identity.valid,
         soloHostId: identity.soloHostId,
         nodeId: identity.nodeId,
         nodeLabel: identity.nodeLabel,
         nodeTier: identity.nodeTier,
-        bindingVerified: identity.bindingVerified,
+        bindingVerified: effectiveBindingVerified,
         userId: identity.userId,
         operator: identity.operator,
         operatorResolved: identity.operatorResolved,
         operatorSource: identity.operatorSource,
-        paymentEligible: identity.paymentEligible,
-        paymentEligibilityReason: identity.paymentEligibilityReason,
+        paymentEligible: effectivePaymentEligible,
+        paymentEligibilityReason: effectivePaymentEligibilityReason,
         crossHostMismatch: identity.crossHostMismatch,
         errors: identity.errors,
         warnings: identity.warnings,
@@ -264,13 +287,14 @@ export async function GET(req?: NextRequest) {
         soloHostId: identity.soloHostId,
         nodeLabel,
         nodeTier: identity.nodeTier,
-        bindingVerified: identity.bindingVerified,
+        bindingVerified: effectiveBindingVerified,
         deviceId,
         ip: nodeIp,
         operator,
         operatorSource: identity.operatorSource,
         userId: identity.userId,
-        paymentEligible: identity.paymentEligible,
+        paymentEligible: effectivePaymentEligible,
+        paymentEligibilityReason: effectivePaymentEligibilityReason,
       },
     },
     {

@@ -7,14 +7,23 @@ import {
   stroopsToMbzr,
   mbzrToStroops,
 } from './constants';
-import { normalizeEscrowSymbol } from '../soroban-config';
+import { normalizeEscrowSymbol, resolveVaultContractId } from '../soroban-config';
+import { resolveBaseContractAddress } from '../protocol30';
 
 /**
- * Instantiate BazaarVault Soroban client
+ * Instantiate BazaarVault Soroban client (CAP-84 safe: unwraps W... muxed contracts to base C...)
  */
-export function getBazaarVaultClient(contractId = BAZAAR_VAULT_CONTRACT_ID): BazaarVault.Client {
+export function getBazaarVaultClient(
+  contractId = resolveVaultContractId() || BAZAAR_VAULT_CONTRACT_ID
+): BazaarVault.Client {
+  const baseContractId = resolveBaseContractAddress(contractId);
+  if (!baseContractId) {
+    throw new Error(
+      `[MESH:VAULT] Invalid vault contract ID: "${contractId}" (expected C... or CAP-84 W... StrKey).`
+    );
+  }
   return new BazaarVault.Client({
-    contractId,
+    contractId: baseContractId,
     networkPassphrase: STELLAR_NETWORK_PASSPHRASE,
     rpcUrl: SOROBAN_RPC_URL,
   });

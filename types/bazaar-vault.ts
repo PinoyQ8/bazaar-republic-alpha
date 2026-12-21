@@ -8,6 +8,7 @@ export interface VaultEscrowRecord {
   protocol_version: number;
   token_contract?: string;
   expires_at?: bigint;
+  muxed_id?: bigint | null;
 }
 
 export interface LockFundsParams {
