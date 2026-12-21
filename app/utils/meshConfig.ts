@@ -10,6 +10,8 @@ export const NEO_PROTOCOL_VERSION = "1.2.0";
 export const PROTOCOL_HORIZON = "28";
 
 import {
+  CANONICAL_PI_MAINNET_PASSPHRASE,
+  CANONICAL_PI_MAINNET_RPC_URL,
   CANONICAL_PI_TESTNET_RPC_URL,
   CANONICAL_PI_TESTNET_PASSPHRASE,
   CANONICAL_PI_TOKEN_CONTRACT_ID,
@@ -98,11 +100,12 @@ export function getMasterMeshConfig(): MasterMeshConfig {
       : "";
 
   // Dynamic blockchain parameters based on active network tier
+  // Never fall back to public Stellar Mainnet RPC/passphrase or Testnet overrides on Pi Mainnet.
   const rpcUrl =
     network === "MAINNET"
       ? (
           process.env.NEXT_PUBLIC_PI_MAINNET_RPC_URL ||
-          "https://rpc.minepi.com"
+          CANONICAL_PI_MAINNET_RPC_URL
         ).trim()
       : (
           process.env.NEXT_PUBLIC_PI_RPC_URL || DEFAULT_TESTNET_RPC_URL
@@ -111,7 +114,8 @@ export function getMasterMeshConfig(): MasterMeshConfig {
   const networkPassphrase =
     network === "MAINNET"
       ? (
-          process.env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE || "Pi Network"
+          process.env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE ||
+          CANONICAL_PI_MAINNET_PASSPHRASE
         ).trim()
       : (
           process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
@@ -121,16 +125,16 @@ export function getMasterMeshConfig(): MasterMeshConfig {
   const sorobanRpcUrl =
     network === "MAINNET"
       ? (
-          process.env.NEXT_PUBLIC_SOROBAN_MAINNET_RPC_URL ||
-          "https://mainnet.sorobanrpc.com"
+          process.env.NEXT_PUBLIC_PI_MAINNET_RPC_URL ||
+          CANONICAL_PI_MAINNET_RPC_URL
         ).trim()
       : resolveSorobanRpcUrl();
 
   const stellarPassphrase =
     network === "MAINNET"
       ? (
-          process.env.NEXT_PUBLIC_STELLAR_MAINNET_PASSPHRASE ||
-          "Public Global Stellar Network ; July 2015"
+          process.env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE ||
+          CANONICAL_PI_MAINNET_PASSPHRASE
         ).trim()
       : resolveNetworkPassphrase();
 

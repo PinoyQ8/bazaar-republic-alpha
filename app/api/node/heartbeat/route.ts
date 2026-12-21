@@ -29,6 +29,68 @@ import {
 } from "@/lib/solohost-registry";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+const HEARTBEAT_DB_PING_TIMEOUT_MS = 2000;
+
+function isDatabaseUnavailableError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof (error as { code?: unknown })?.code === "string"
+      ? (error as { code: string }).code
+      : "";
+  if (code === "P1001" || code === "P1002" || code === "P2010") {
+    return true;
+  }
+  const msg = error instanceof Error ? error.message : String(error);
+  return /DB_PING_TIMEOUT|DB_CLIENT_UNAVAILABLE|DB_PING_NON_OK|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ServerSelection|MongoNetwork|topology|ReplicaSetNoPrimary|Can't reach database server/i.test(
+    msg
+  );
+}
+
+async function assertHeartbeatDatabaseConnected(): Promise<void> {
+  const db = prisma as any;
+  if (!db || typeof db.$runCommandRaw !== "function") {
+    throw new Error("DB_CLIENT_UNAVAILABLE");
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const res = await Promise.race([
+      db.$runCommandRaw({ ping: 1 }),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("DB_PING_TIMEOUT")),
+          HEARTBEAT_DB_PING_TIMEOUT_MS
+        );
+      }),
+    ]);
+    if (
+      res &&
+      typeof res === "object" &&
+      "ok" in res &&
+      Number((res as { ok?: unknown }).ok) !== 1
+    ) {
+      throw new Error("DB_PING_NON_OK");
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function buildDbUnavailableHeartbeatResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      status: "DEGRADED",
+      database: "DISCONNECTED",
+      error: "DATABASE_UNAVAILABLE",
+      bindingVerified: false,
+      paymentEligible: false,
+      paymentEligibilityReason: "DATABASE_DISCONNECTED",
+    },
+    { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
+}
 
 function isCentralNodeSanctioned(
   binding: CentralNodeRegistryBinding | null
@@ -49,6 +111,7 @@ function isCentralNodeSanctioned(
 
 export async function POST(req: NextRequest) {
   try {
+    await assertHeartbeatDatabaseConnected();
     const body = await req.json().catch(() => ({}));
     const rawSoloHostId =
       typeof body.soloHostId === "string" && body.soloHostId.trim()
@@ -617,6 +680,9 @@ export async function POST(req: NextRequest) {
         ? error.message
         : "Internal server error during heartbeat sync.";
     console.error("[HEARTBEAT-FAIL] Telemetry sync error:", message);
+    if (isDatabaseUnavailableError(error)) {
+      return buildDbUnavailableHeartbeatResponse();
+    }
     return NextResponse.json(
       { success: false, error: message },
       { status: 500 }
@@ -626,6 +692,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    await assertHeartbeatDatabaseConnected();
     const { searchParams } = new URL(req.url);
     const fleetFlag = searchParams.get("fleet")?.trim().toLowerCase();
     if (fleetFlag === "1" || fleetFlag === "true") {
@@ -842,6 +909,9 @@ export async function GET(req: NextRequest) {
       paymentEligibilityReason: resolvedOp.paymentEligibilityReason,
     });
   } catch (error: unknown) {
+    if (isDatabaseUnavailableError(error)) {
+      return buildDbUnavailableHeartbeatResponse();
+    }
     const message =
       error instanceof Error ? error.message : "Failed to read node heartbeat.";
     return NextResponse.json(

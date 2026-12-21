@@ -9,6 +9,7 @@ import {
   type SoloHostOperatingMode,
 } from "@/lib/solohost-origin";
 import { resolveAndValidateSoloHostRuntimeIdentity } from "@/lib/solohost-identity";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import { resolveVaultContractId } from "@/lib/soroban-config";
 import { ensureReconnectWorkerStarted } from "@/lib/pos/reconnect-worker";
 
@@ -72,7 +73,11 @@ export async function GET(req: NextRequest) {
     process.env.POS_ALLOW_OFFLINE_CASH,
     true
   );
-  const vaultContractId = resolveVaultContractId();
+  const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const vaultContractId = resolveVaultContractId({
+    ...process.env,
+    NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? "true" : "false",
+  });
 
   const identity = resolveAndValidateSoloHostRuntimeIdentity({
     hostName: os.hostname(),
@@ -93,6 +98,11 @@ export async function GET(req: NextRequest) {
       currency,
       taxRateBps,
       allowOfflineCash,
+      network: meshEnv.network,
+      realm: meshEnv.realm,
+      piSandbox: meshEnv.sandbox,
+      sorobanRpcUrl: meshEnv.rpcUrl,
+      networkPassphrase: meshEnv.networkPassphrase,
       vaultContractId,
       wanReachable: wanStatus.reachable,
       posEnabled,
