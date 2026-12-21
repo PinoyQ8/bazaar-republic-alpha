@@ -13,7 +13,7 @@
  * - 1,000,000,000 mBZR maximum supply ceiling (10^16 subunits)
  * - CR >= 1.0 collateral backing floor
  * - 1,000 Pi GENESIS_LP_1000_PI pool cap (10^10 stroops)
- * - < 85% uptime suspension / >= 92% target shield rules
+ * - < 90% uptime suspension / >= 92% target shield rules (Whitepaper v2.1 §8.1)
  * - PI_TO_MBZR & MBZR_TO_PI swap quota checks (exactPeg/feeFree, OBSERVER,
  *   UPTIME_SUSPENDED, EPOCH_QUOTA_EXCEEDED, LIFETIME_MINT_CAP_PI)
  * - Read-only previewOverridesTelemetry without mutating balances or ledger records.
@@ -366,7 +366,7 @@ function resolvePioneerUptimePct(pioneer?: PioneerQuotaProfileInput | null): num
 }
 
 /**
- * Evaluate Pioneer / node uptime shield against < 85% suspension and >= 92% target shield rules.
+ * Evaluate Pioneer / node uptime shield against < 90% operational floor and >= 92% target shield rules.
  */
 export function evaluateUptimeShieldStatus(
   uptimePercentage: number,
@@ -403,7 +403,7 @@ export function evaluateUptimeShieldStatus(
     };
   }
 
-  // Linear ramp between safeMin (85%) and safeTarget (92%)
+  // Linear ramp between safeMin (90%) and safeTarget (92%)
   const activityMultiplierBps =
     safeMin === MIN_UPTIME_THRESHOLD_PCT && safeTarget === TARGET_UPTIME_SHIELD_PCT
       ? computeUptimeActivityMultiplierBps(clampedUptime)
@@ -855,7 +855,7 @@ function computePioneerEpochQuotaPiStroops(params: {
  * - Dynamic Tokenomics Engine (AUTO / MANUAL) effective quotas, fees, rebates, and staker/POL splits
  * - GENESIS_LP_1000_PI 1,000 Pi pool cap & 1:1,000 peg
  * - 1,000,000,000 mBZR maximum supply ceiling & CR >= 1.0 backing floor
- * - Pioneer tier (OBSERVER block), < 85% uptime suspension / >= 92% shield,
+ * - Pioneer tier (OBSERVER block), < 90% uptime suspension / >= 92% shield,
  *   EPOCH_QUOTA_EXCEEDED, and LIFETIME_MINT_CAP_PI (1,000 Pi)
  * - exactPeg / feeFree 100% rebate handling
  *
@@ -1030,7 +1030,7 @@ export function evaluateGenesisSwapQuota(
     }
   }
 
-  // Pioneer-scoped checks (OBSERVER, uptime < 85%, balance, lifetime cap, epoch quota)
+  // Pioneer-scoped checks (OBSERVER, uptime < 90%, balance, lifetime cap, epoch quota)
   if (!reasonCode && params.pioneer) {
     if (OBSERVER_TIERS.has(factors.tier)) {
       reasonCode = "OBSERVER";

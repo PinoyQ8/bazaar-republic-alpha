@@ -126,13 +126,13 @@ async function main() {
     assert.equal(blockedOverCap.reasonCode, "POOL_CAP_BREACHED");
   });
 
-  await runTest("2. Uptime shield rules: < 85% suspension, 85..91% ramp, >= 92% target shield", () => {
-    const suspended = evaluateUptimeShieldStatus(84.9);
+  await runTest("2. Uptime shield rules: < 90% suspension, 90..91.9% grace ramp, >= 92% target shield", () => {
+    const suspended = evaluateUptimeShieldStatus(89.9);
     assert.equal(suspended.status, "SUSPENDED");
     assert.equal(suspended.isSuspended, true);
     assert.equal(suspended.activityMultiplierBps, 0n);
 
-    const ramping = evaluateUptimeShieldStatus(88);
+    const ramping = evaluateUptimeShieldStatus(90.5);
     assert.equal(ramping.status, "RAMPING");
     assert.equal(ramping.isSuspended, false);
     assert.equal(ramping.isTargetShielded, false);
@@ -146,7 +146,7 @@ async function main() {
     const pool = buildActiveGenesisPool();
     const epoch = buildActiveEpoch();
 
-    // < 85% uptime suspends PI_TO_MBZR mint swaps
+    // < 90% uptime suspends PI_TO_MBZR mint swaps
     const suspendedSwap = evaluateGenesisSwapQuota({
       direction: "PI_TO_MBZR",
       grossInputUnits: piWholeToStroops(1n),
@@ -159,13 +159,13 @@ async function main() {
     assert.equal(suspendedSwap.httpStatus, 403);
     assert.equal(suspendedSwap.quota.pioneerEffectiveEpochQuotaPiStroops, 0n);
 
-    // 88% ramping pioneer gets strictly lower epoch quota than 96% shielded pioneer
+    // 90.5% grace-buffer ramping pioneer gets strictly lower epoch quota than 96% shielded pioneer
     const rampingSwap = evaluateGenesisSwapQuota({
       direction: "PI_TO_MBZR",
       grossInputUnits: piWholeToStroops(1n),
       pool,
       activeEpoch: epoch,
-      pioneer: buildPioneer({ uptimePercentage: 88 }),
+      pioneer: buildPioneer({ uptimePercentage: 90.5 }),
     });
     const shieldedSwap = evaluateGenesisSwapQuota({
       direction: "PI_TO_MBZR",

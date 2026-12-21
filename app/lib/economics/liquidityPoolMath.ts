@@ -24,7 +24,11 @@ export const STAKER_SHARE_BPS = 7_000n;  // 70.00% of fees -> Stakers / Nodes
 export const POL_SHARE_BPS = 3_000n;     // 30.00% of fees -> Protocol-Owned Liquidity
 export const MELT_TARIFF_BPS = 50n;      // 0.50% L1 exit/melt tariff
 
-export const MIN_UPTIME_THRESHOLD_PCT = 85;
+/** Whitepaper v2.1 §7.2 Article V constitutional governance lower bound (85%). */
+export const CONSTITUTIONAL_MIN_UPTIME_FLOOR_PCT = 85;
+/** Whitepaper v2.1 §8.1 operational SLA floor: < 90% triggers QUARANTINED / 0 epoch yield. */
+export const MIN_UPTIME_THRESHOLD_PCT = 90;
+/** Whitepaper v2.1 §8.1 Uptime Shield target: >= 92% earns full 1.00x (10,000 bps) weight. */
 export const TARGET_UPTIME_SHIELD_PCT = 92;
 
 export type LockTierDays = 30 | 60 | 90;
@@ -283,10 +287,10 @@ export function getLockMultiplierBps(lockTierDays: LockTierDays): bigint {
 }
 
 /**
- * Compute activity multiplier in basis points from Uptime Shield percentage:
- * - < 85%: 0n (circuit breaker / ineligible)
- * - >= 92%: 10,000n (1.00x full shield)
- * - 85%..91%: linear ramp scaled against 92% shield
+ * Compute activity multiplier in basis points from Uptime Shield percentage (Whitepaper v2.1 §8.1):
+ * - < 90%: 0n (QUARANTINED / circuit breaker / ineligible for epoch yield)
+ * - >= 92%: 10,000n (1.00x full Uptime Shield)
+ * - 90.0%..91.9%: 2% grace buffer linear ramp scaled against 92% shield
  */
 export function computeUptimeActivityMultiplierBps(uptimeShieldPct: number): bigint {
   if (Number.isNaN(uptimeShieldPct) || uptimeShieldPct < MIN_UPTIME_THRESHOLD_PCT) {

@@ -13,39 +13,85 @@ import {
   toPioneerBalanceSnapshot,
 } from "@/lib/economics/pioneerBalance";
 import {
+  BPS_DENOMINATOR,
+  MELT_TARIFF_BPS,
+  STAKER_SHARE_BPS,
+  computeMeltExit,
   parseDecimalTo7Decimals,
   format7Decimals,
-  piStroopsToMbzrSubunits,
-  mbzrSubunitsToPiStroops,
 } from "@/app/lib/economics/liquidityPoolMath";
 import { getStakingDb } from "@/app/lib/db/stakingDbHelper";
 import { accumulateEpochFee } from "@/app/lib/economics/epochSettlementHelper";
+import {
+  LIQUIDITY_POOL_COLLECTIONS,
+  LIQUIDITY_POOL_ID,
+  type LiquidityPoolConfigRecord,
+} from "@/app/lib/db/liquidityPoolSeed";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MONTHLY_PENALTY_DECAY = 0.025; // Aligned with app/alpha-track/page.tsx:54
-const MAX_PENALTY_BPS = 10_000n;
-const MELT_BURN_SHARE_BPS = 5_000n; // 50% of penalty burned, 50% routed to staking yield
+const MAX_MELT_TARIFF_BPS = 300n; // Aligned with tokenomics/schema.ts meltExitTariffBps.max (3.00%)
 
-function computeServerPenaltyRate(node: any, body: any): number {
-  // Derive tier penalty server-side when possible; ignore spoofed client decay beyond clamped bounds
-  const tierKey = String(node?.tier || "").toUpperCase();
-  const serverBasePenalty =
-    tierKey === "GENESIS_ELDER" || tierKey === "BAZAAR_FOUNDER"
-      ? 0
-      : tierKey === "MESH_GUARDIAN"
-        ? 0.05
-        : Number.isFinite(Number(body?.tierBasePenalty))
-          ? Math.max(0, Math.min(0.5, Number(body.tierBasePenalty)))
-          : 0.05;
+/**
+ * Resolves the authoritative melt exit tariff strictly server-side in BigInt basis points.
+ * Client-supplied `tierBasePenalty` and `monthsElapsed` fields are unconditionally ignored.
+ * Per Whitepaper v2.1 §4.3:
+ * - Default Exit Tariff: 50 bps (0.50%), split 35 bps (70%) SoloHost/LP + 15 bps (30%) DAO Treasury.
+ * - Sandbox Exemption: 0 bps ONLY when `FEE_FREE_SANDBOX=true` outside production.
+ */
+async function resolveServerMeltTariffBps(): Promise<{
+  tariffBps: bigint;
+  feeFreeSandbox: boolean;
+}> {
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production";
+  const feeFreeSandbox =
+    !isProduction && process.env.FEE_FREE_SANDBOX === "true";
 
-  const monthsElapsed = Math.max(
-    0,
-    Math.min(120, Number.isFinite(Number(body?.monthsElapsed)) ? Number(body.monthsElapsed) : 0)
-  );
+  if (feeFreeSandbox) {
+    return { tariffBps: 0n, feeFreeSandbox: true };
+  }
 
-  return Math.max(0, Math.min(1, serverBasePenalty - monthsElapsed * MONTHLY_PENALTY_DECAY));
+  let tariffBps = MELT_TARIFF_BPS;
+  try {
+    const stakingDb = await getStakingDb().catch(() => null);
+    if (stakingDb) {
+      const pool = (await stakingDb
+        .collection<LiquidityPoolConfigRecord>(LIQUIDITY_POOL_COLLECTIONS.config)
+        .findOne(
+          { poolId: LIQUIDITY_POOL_ID },
+          { projection: { meltExitTariffBps: 1 } }
+        )) as Pick<LiquidityPoolConfigRecord, "meltExitTariffBps"> | null;
+      const configured = pool?.meltExitTariffBps;
+      if (typeof configured === "number" && Number.isInteger(configured)) {
+        const candidate = BigInt(configured);
+        if (candidate >= MELT_TARIFF_BPS && candidate <= MAX_MELT_TARIFF_BPS) {
+          tariffBps = candidate;
+        }
+      }
+    }
+  } catch {
+    // Fall back safely to canonical 50 bps v2.1 floor
+  }
+
+  return { tariffBps, feeFreeSandbox: false };
+}
+
+function parseNodeBalanceSubunits(node: {
+  mbzrBalanceSubunits?: string | null;
+  mbzrBalance?: number | null;
+}): bigint {
+  if (
+    typeof node.mbzrBalanceSubunits === "string" &&
+    /^\d+$/.test(node.mbzrBalanceSubunits.trim())
+  ) {
+    return BigInt(node.mbzrBalanceSubunits.trim());
+  }
+  const numeric = Number(node.mbzrBalance ?? 0);
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0n;
+  return parseDecimalTo7Decimals(numeric.toFixed(7));
 }
 
 export async function POST(req: NextRequest) {
@@ -83,6 +129,17 @@ export async function POST(req: NextRequest) {
           error: "Redemption target does not match authenticated caller.",
         },
         { status: 403 }
+      );
+    }
+
+    if (guard.authSource === "ADMIN_SECRET" && !requestedUid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "MISSING_TARGET_UID",
+          error: "Admin redemption requests must specify a target uid.",
+        },
+        { status: 400 }
       );
     }
 
@@ -126,22 +183,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const effectivePenaltyRate = computeServerPenaltyRate(existing, body);
-    const penaltyBps = BigInt(Math.round(effectivePenaltyRate * 10_000));
-    const totalPenaltySubunits = (amountSubunits * penaltyBps) / MAX_PENALTY_BPS;
-    const meltBurnSubunits = (totalPenaltySubunits * MELT_BURN_SHARE_BPS) / MAX_PENALTY_BPS;
-    const stakingYieldSubunits = totalPenaltySubunits - meltBurnSubunits;
-    const netRedeemableSubunits = amountSubunits - totalPenaltySubunits;
+    // Pure BigInt 10^7 stroop/subunit melt tariff math (ignores client tierBasePenalty/monthsElapsed)
+    const { tariffBps, feeFreeSandbox } = await resolveServerMeltTariffBps();
+    const meltResult = computeMeltExit(amountSubunits, tariffBps);
+    const totalPenaltySubunits = meltResult.tariffMbzrSubunits;
+    const stakingYieldSubunits =
+      (totalPenaltySubunits * STAKER_SHARE_BPS) / BPS_DENOMINATOR; // 70% = 35 bps to SoloHost/LP
+    const daoTreasurySubunits = totalPenaltySubunits - stakingYieldSubunits; // 30% = 15 bps to DAO Treasury
+    const netRedeemableSubunits = meltResult.netMbzrSubunits;
+    const piStroops = meltResult.netPiStroops;
 
-    const piStroops = mbzrSubunitsToPiStroops(netRedeemableSubunits);
+    const effectivePenaltyRate = Number(tariffBps) / Number(BPS_DENOMINATOR);
     const piEquivalent = Number(format7Decimals(piStroops));
-    const meltBurnMbzr = Number(format7Decimals(meltBurnSubunits));
+    const daoTreasuryMbzr = Number(format7Decimals(daoTreasurySubunits));
     const stakingYieldMbzr = Number(format7Decimals(stakingYieldSubunits));
     const totalPenaltyMbzr = Number(format7Decimals(totalPenaltySubunits));
     const netRedeemableMbzr = Number(format7Decimals(netRedeemableSubunits));
 
-    const currentBalance = Number(existing?.mbzrBalance ?? 0);
-    if (currentBalance < cleanMbzrAmount) {
+    const currentBalanceSubunits = parseNodeBalanceSubunits(existing);
+    const currentBalance = Number(format7Decimals(currentBalanceSubunits));
+    if (currentBalanceSubunits < amountSubunits) {
       return NextResponse.json(
         {
           success: false,
@@ -207,10 +268,10 @@ export async function POST(req: NextRequest) {
           piAmount: piEquivalent,
           mbzrAmount: cleanMbzrAmount,
           penaltyApplied: totalPenaltyMbzr,
-          meltBurnAmount: meltBurnMbzr,
+          meltBurnAmount: daoTreasuryMbzr,
           yieldAmount: stakingYieldMbzr,
           txType: "EARLY_REDEEM",
-          description: `Fixed 1:1,000 peg redemption: ${cleanMbzrAmount} mBZR -> ${piEquivalent} Test-Pi`,
+          description: `Fixed 1:1,000 peg redemption (${tariffBps.toString()} bps melt tariff): ${format7Decimals(amountSubunits)} mBZR -> ${format7Decimals(piStroops)} Pi`,
           status: "CONFIRMED",
           timestamp: new Date(nowMs),
         },
@@ -219,7 +280,7 @@ export async function POST(req: NextRequest) {
       return { node, ledgerEntry };
     });
 
-        if (totalPenaltySubunits > 0n) {
+    if (totalPenaltySubunits > 0n) {
       const stakingDb = await getStakingDb().catch(() => null);
       if (stakingDb) {
         await accumulateEpochFee(
@@ -230,7 +291,8 @@ export async function POST(req: NextRequest) {
             metadata: {
               uid: canonicalUid,
               actorUid: guard.callerUid,
-              meltBurnSubunits: meltBurnSubunits.toString(),
+              tariffBps: tariffBps.toString(),
+              daoTreasurySubunits: daoTreasurySubunits.toString(),
               stakingYieldSubunits: stakingYieldSubunits.toString(),
             },
           },
@@ -240,7 +302,6 @@ export async function POST(req: NextRequest) {
         });
       }
     }
-
 
     const pioneerBalances = toPioneerBalanceSnapshot(result.node);
 
@@ -257,11 +318,19 @@ export async function POST(req: NextRequest) {
           pioneerUid: canonicalUid,
           actorUid: guard.callerUid,
           pegRatio: PI_TO_MBZR_PEG,
+          tariffBps: tariffBps.toString(),
+          feeFreeSandbox,
           effectivePenaltyRate,
-          meltBurnMbzr,
+          totalPenaltySubunits: totalPenaltySubunits.toString(),
+          meltBurnMbzr: daoTreasuryMbzr,
+          daoTreasuryMbzr,
+          daoTreasurySubunits: daoTreasurySubunits.toString(),
           stakingYieldMbzr,
+          stakingYieldSubunits: stakingYieldSubunits.toString(),
           netRedeemableMbzr,
+          netRedeemableSubunits: netRedeemableSubunits.toString(),
           piEquivalent,
+          piStroops: piStroops.toString(),
           newMbzrBalance: pioneerBalances.mbzrBalance,
           newMbzrBalanceSubunits: pioneerBalances.mbzrBalanceSubunits,
           newMbzrBalanceFormatted: pioneerBalances.mbzrBalanceFormatted,

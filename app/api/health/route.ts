@@ -57,12 +57,15 @@ function isUsablePioneerRecord(record: {
 async function pingDatabase(db: any): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([
+    const res = await Promise.race([
       db.$runCommandRaw({ ping: 1 }),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('DB Timeout')), DB_PING_TIMEOUT_MS);
       }),
     ]);
+    if (res && typeof res === 'object' && 'ok' in res && Number((res as { ok?: unknown }).ok) !== 1) {
+      throw new Error('DB Ping Returned Non-OK');
+    }
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -203,6 +206,7 @@ export async function GET(req?: NextRequest) {
       }
     }
   } catch (err: any) {
+    dbStatus = 'DISCONNECTED';
     console.warn('[HEALTH_CHECK_WARNING] Database check degraded:', err?.message || err);
   }
 

@@ -857,7 +857,7 @@ model LiquidityPoolConfig {
   polTreasuryShareBps      Int   @default(3000)
   meltExitTariffBps        Int   @default(50)
   unbondingCooldownSeconds Int   @default(604800)
-  minUptimeShieldPct       Float @default(85)
+  minUptimeShieldPct       Float @default(90)
 
   // Soroban Vault & Epoch Tracking
   vaultContractId    String
