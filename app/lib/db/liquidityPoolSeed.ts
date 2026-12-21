@@ -1,4 +1,5 @@
 import { Collection, Db, Document, IndexDescription, ObjectId } from "mongodb";
+import { resolveVaultContractId } from "@/lib/soroban-config";
 import {
   DEFAULT_MAX_STAKE_PER_PIONEER_PI_STROOPS,
   DEFAULT_MIN_STAKE_PI_STROOPS,
@@ -17,10 +18,7 @@ import {
 } from "../economics/liquidityPoolMath";
 
 export const LIQUIDITY_POOL_ID = "GENESIS_LP_1000_PI" as const;
-export const DEFAULT_VAULT_CONTRACT_ID =
-  process.env.BAZAAR_VAULT_CONTRACT_ID ||
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-  "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV";
+export const DEFAULT_VAULT_CONTRACT_ID = resolveVaultContractId();
 
 export const UNBONDING_COOLDOWN_SECONDS = 7 * 24 * 60 * 60; // 604,800s (7 days)
 

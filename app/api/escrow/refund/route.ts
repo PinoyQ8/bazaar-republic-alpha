@@ -5,11 +5,12 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import {
   bazaarVaultService,
-  BAZAAR_VAULT_CONTRACT_ID,
+  hasConfiguredVaultContract,
 } from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
+  resolveVaultContractId,
 } from "@/lib/soroban-config";
 import {
   verifyEscrowCaller,
@@ -114,10 +115,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Query authoritative on-chain vault state
-    const liveVault = await bazaarVaultService
-      .getVault(escrowId)
-      .catch(() => null);
+    // 2. Query authoritative on-chain vault state (skip cleanly when vaultContract is unconfigured on Mainnet)
+    const activeVaultContractId = resolveVaultContractId();
+    const liveVault = hasConfiguredVaultContract()
+      ? await bazaarVaultService.getVault(escrowId).catch(() => null)
+      : null;
 
     if (!liveVault && !existing) {
       return NextResponse.json(
@@ -255,7 +257,7 @@ export async function POST(req: NextRequest) {
             status: "REFUNDED",
             sorobanTxHash: txHash,
             txid: txHash,
-            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            contractId: activeVaultContractId || existing?.contractId || null,
             updatedAt: new Date(),
           },
         })

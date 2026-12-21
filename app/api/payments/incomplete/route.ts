@@ -4,6 +4,7 @@ import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import {
   completePiPayment,
   fetchAndAssertPiPaymentNetwork,
+  isPiAlreadyCompletedResponse,
 } from "@/lib/pi/piPlatform";
 import {
   checkPioneerPaymentStanding,
@@ -56,6 +57,12 @@ export async function POST(req: NextRequest) {
 
     const inspected = await fetchAndAssertPiPaymentNetwork(env, paymentId);
     if (!inspected.ok || !inspected.payment) {
+      const status =
+        inspected.status === 409 ||
+        inspected.status === 503 ||
+        inspected.status === 504
+          ? inspected.status
+          : 502;
       return NextResponse.json(
         {
           success: false,
@@ -63,7 +70,7 @@ export async function POST(req: NextRequest) {
           realm: env.realm,
           error: inspected.error || "Unable to inspect incomplete payment.",
         },
-        { status: inspected.status === 409 ? 409 : 502 }
+        { status }
       );
     }
 
@@ -139,26 +146,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!alreadyCompleted) {
+    let completedAlready = alreadyCompleted;
+    if (!completedAlready) {
       const completed = await completePiPayment(env, paymentId, txid);
       if (!completed.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            network: env.network,
-            realm: env.realm,
-            error:
-              typeof completed.data?.error === "string"
-                ? completed.data.error
-                : `Incomplete payment completion failed (HTTP ${completed.status}).`,
-          },
-          {
-            status:
-              completed.status >= 400 && completed.status < 600
-                ? completed.status
-                : 502,
-          }
-        );
+        if (isPiAlreadyCompletedResponse(completed)) {
+          completedAlready = true;
+        } else {
+          return NextResponse.json(
+            {
+              success: false,
+              network: env.network,
+              realm: env.realm,
+              error:
+                typeof completed.data?.error === "string"
+                  ? completed.data.error
+                  : `Incomplete payment completion failed (HTTP ${completed.status}).`,
+            },
+            {
+              status:
+                completed.status >= 400 && completed.status < 600
+                  ? completed.status
+                  : 502,
+            }
+          );
+        }
       }
     }
 
@@ -172,11 +184,12 @@ export async function POST(req: NextRequest) {
       merchantUid: resolvedMerchantUid,
       amount: resolvedAmount,
       rawPayment: payment as Record<string, unknown>,
+      precheckedStanding: preCheck,
     });
 
     return NextResponse.json({
       success: true,
-      action: alreadyCompleted
+      action: completedAlready
         ? "ALREADY_COMPLETED_SYNCED"
         : "COMPLETED_AND_SETTLED",
       network: env.network,

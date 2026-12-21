@@ -4,6 +4,7 @@ import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import {
   approvePiPayment,
   fetchAndAssertPiPaymentNetwork,
+  isPiAlreadyApprovedResponse,
 } from "@/lib/pi/piPlatform";
 import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
@@ -33,11 +34,32 @@ export async function POST(req: NextRequest) {
     const env = getMeshServerEnv({
       hostOrOrigin,
       explicitNetwork: typeof body?.network === "string" ? body.network : null,
-      requireApiKey: true,
+      requireApiKey: false,
     });
+
+    if (!env.piApiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PI_API_KEY_NOT_CONFIGURED",
+          network: env.network,
+          realm: env.realm,
+          error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
+            env.network === "mainnet"
+              ? "PI_MAINNET_API_KEY"
+              : "PI_TESTNET_API_KEY"
+          }).`,
+        },
+        { status: 503 }
+      );
+    }
 
     const check = await fetchAndAssertPiPaymentNetwork(env, paymentId);
     if (!check.ok) {
+      const status =
+        check.status === 409 || check.status === 503 || check.status === 504
+          ? check.status
+          : 502;
       return NextResponse.json(
         {
           success: false,
@@ -45,7 +67,7 @@ export async function POST(req: NextRequest) {
           realm: env.realm,
           error: check.error,
         },
-        { status: check.status === 409 ? 409 : 502 }
+        { status }
       );
     }
 
@@ -70,8 +92,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Idempotent replay: if Pi Platform already marked this payment developer_approved, return 200 immediately
+    if (check.payment?.status?.developer_approved) {
+      return NextResponse.json({
+        success: true,
+        idempotentReplay: true,
+        network: env.network,
+        realm: env.realm,
+        networkLabel: env.networkLabel,
+        payment: check.payment,
+      });
+    }
+
     const approved = await approvePiPayment(env, paymentId);
     if (!approved.ok) {
+      if (isPiAlreadyApprovedResponse(approved)) {
+        return NextResponse.json({
+          success: true,
+          idempotentReplay: true,
+          network: env.network,
+          realm: env.realm,
+          networkLabel: env.networkLabel,
+          payment: approved.data?.payment ?? check.payment ?? approved.data,
+        });
+      }
       return NextResponse.json(
         {
           success: false,
