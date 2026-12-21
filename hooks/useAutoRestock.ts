@@ -84,14 +84,10 @@ export function useAutoRestock() {
           signature: string;
         } | null = null;
 
-        const isSecure = typeof window !== 'undefined' && window.isSecureContext;
-        const canUseWebAuthn =
-          isSecure &&
-          typeof navigator !== 'undefined' &&
-          'credentials' in navigator &&
-          Boolean(navigator.credentials?.get);
+        const webAuthnEnv = getWebAuthnEnvironmentStatus('get');
+        const canUseWebAuthn = webAuthnEnv.supported;
 
-        // 1. Hardware Passkey Authentication (real server-issued challenge; never simulated on HTTP)
+        // 1. Hardware Passkey Authentication (real server-issued challenge; never simulated on HTTP or embedded frames)
         if (canUseWebAuthn) {
           setStatusText('REQUESTING_SERVER_CHALLENGE');
           const optRes = await fetch('/api/auth/passkey/verify', {
@@ -106,14 +102,7 @@ export function useAutoRestock() {
 
           setStatusText('AWAITING_BIOMETRIC_TOUCH');
           const challengeBytes = base64UrlToUint8Array(optData.options.challenge);
-          const webAuthnEnv = getWebAuthnEnvironmentStatus();
-if (!webAuthnEnv.supported) {
-  throw new Error(
-    webAuthnEnv.reason ||
-      "WebAuthn passkey prompt is unavailable in this frame. Open top-level HTTPS or Pi Browser."
-  );
-}
-const assertion = (await navigator.credentials.get({
+          const assertion = (await navigator.credentials.get({
             publicKey: {
               challenge: challengeBytes as unknown as BufferSource,
               rpId: optData.options.rpId || window.location.hostname || 'localhost',

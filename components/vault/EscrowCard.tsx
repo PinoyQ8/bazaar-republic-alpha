@@ -19,6 +19,10 @@ import {
 } from '@/components/auth/SoloHostQrModal';
 import { useAuth } from '@/context/AuthContext';
 import { safePiAuthenticate } from '@/app/utils/safePi';
+import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from '@/lib/auth/client-token';
 
 export interface VaultLookupCacheEntry {
   found: boolean;
@@ -255,9 +259,10 @@ export function EscrowCard({
         ? window.localStorage.getItem('mesh_pioneer_uid') || ''
         : '')
     ).trim();
-    let token = (
-      accessToken ||
-      pioneer?.accessToken || "").trim();
+    let token =
+      sanitizeClientBearerToken(accessToken) ||
+      sanitizeClientBearerToken(pioneer?.accessToken) ||
+      '';
 
     if (
       !token &&
@@ -265,8 +270,9 @@ export function EscrowCard({
       Boolean((window as unknown as { Pi?: unknown }).Pi)
     ) {
       const authRes = await safePiAuthenticate(['username']);
-      if (authRes?.accessToken) {
-        token = authRes.accessToken.trim();
+      const liveToken = sanitizeClientBearerToken(authRes?.accessToken);
+      if (liveToken) {
+        token = liveToken;
         if (!uid && authRes.user?.uid) {
           uid = authRes.user.uid.trim();
         }
@@ -303,13 +309,11 @@ export function EscrowCard({
 
     try {
       const { token, uid } = await resolveBearerSession();
-      const headers: Record<string, string> = {
+      const headers = buildBearerAuthHeaders(token, {
         'Content-Type': 'application/json',
-      };
+      });
       if (uid) headers['x-pioneer-uid'] = uid;
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      } else if (process.env.NODE_ENV !== 'production') {
+      if (!headers.Authorization && process.env.NODE_ENV !== 'production') {
         headers['x-pioneer-local'] = '1';
       }
 
@@ -335,6 +339,7 @@ export function EscrowCard({
 
       const res = await fetch(endpoint, {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify(payload),
       });

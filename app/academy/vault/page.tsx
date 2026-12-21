@@ -5,6 +5,10 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw, ShieldCheck, Fingerprint, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { getLaymanTierMeta } from "@/lib/governance/academyCurriculum";
+import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from "@/lib/auth/client-token";
 
 interface VaultSummary {
   uid: string;
@@ -23,20 +27,6 @@ interface VaultSummary {
   shieldStatus: string;
   shieldMasterWeight: number;
   hasRecoveryVault: boolean;
-}
-
-const PLACEHOLDER_TOKENS = new Set([
-  "null",
-  "undefined",
-  "cached_session_token",
-  "neo_sync_token",
-  "local_dev_token",
-]);
-
-function sanitizeBearerToken(raw?: string | null): string {
-  const cleaned = typeof raw === "string" ? raw.trim() : "";
-  if (!cleaned || PLACEHOLDER_TOKENS.has(cleaned.toLowerCase())) return "";
-  return cleaned;
 }
 
 export default function VaultSector() {
@@ -58,16 +48,13 @@ export default function VaultSector() {
     setError(null);
     try {
       const token =
-        sanitizeBearerToken(accessToken) ||
-        sanitizeBearerToken(pioneer?.accessToken);
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
+        sanitizeClientBearerToken(accessToken) ||
+        sanitizeClientBearerToken(pioneer?.accessToken);
+      const headers = buildBearerAuthHeaders(token);
 
       const res = await fetch(
         `/api/academy/vault?uid=${encodeURIComponent(identifier)}`,
-        { cache: "no-store", headers }
+        { cache: "no-store", credentials: "include", headers }
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.vault) {

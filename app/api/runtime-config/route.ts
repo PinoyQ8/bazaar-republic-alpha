@@ -10,7 +10,11 @@ import {
 } from "@/lib/solohost-origin";
 import { resolveAndValidateSoloHostRuntimeIdentity } from "@/lib/solohost-identity";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
-import { resolveVaultContractId } from "@/lib/soroban-config";
+import {
+  resolveStakeContractId,
+  resolveTokenContractId,
+  resolveVaultContractId,
+} from "@/lib/soroban-config";
 import { ensureReconnectWorkerStarted } from "@/lib/pos/reconnect-worker";
 
 export const dynamic = "force-dynamic";
@@ -74,10 +78,13 @@ export async function GET(req: NextRequest) {
     true
   );
   const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
-  const vaultContractId = resolveVaultContractId({
+  const runtimeSorobanEnv = {
     ...process.env,
     NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? "true" : "false",
-  });
+  };
+  const vaultContractId = resolveVaultContractId(runtimeSorobanEnv);
+  const stakeContractId = resolveStakeContractId(runtimeSorobanEnv);
+  const tokenContractId = resolveTokenContractId(runtimeSorobanEnv);
 
   const identity = resolveAndValidateSoloHostRuntimeIdentity({
     hostName: os.hostname(),
@@ -104,6 +111,8 @@ export async function GET(req: NextRequest) {
       sorobanRpcUrl: meshEnv.rpcUrl,
       networkPassphrase: meshEnv.networkPassphrase,
       vaultContractId,
+      stakeContractId,
+      tokenContractId,
       wanReachable: wanStatus.reachable,
       posEnabled,
       isSoloHost,

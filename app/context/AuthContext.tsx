@@ -14,6 +14,11 @@ import * as StellarSdk from "@stellar/stellar-sdk";
 import { isFounderSubject, normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 import { isMainnetListingHost } from "@/lib/mainnetListingGuard";
 import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from "@/lib/auth/client-token";
+import { fetchRuntimeSorobanSnapshot } from "@/app/utils/meshConfig";
+import {
   resolveNetworkPassphrase,
   resolveSorobanRpcUrl,
   resolveStakeContractId,
@@ -67,17 +72,49 @@ export interface AuthContextType {
   isDemo: boolean;
 }
 
-const PLACEHOLDER_TOKENS = new Set([
-  "",
-  "CACHED_SESSION_TOKEN",
-  "NEO_SYNC_TOKEN",
-  "LOCAL_DEV_TOKEN",
-]);
+/**
+ * Non-authoritative UI hint persisted in localStorage so returning visits can
+ * render labels while `/api/auth/session` verifies the HttpOnly `mesh_session`
+ * cookie. Never persists `accessToken` or authoritative authentication flags.
+ */
+function persistPioneerUiHint(state: PioneerState): void {
+  if (typeof window === "undefined") return;
+  try {
+    const uiHint = {
+      uid: state.uid,
+      username: state.username,
+      publicKey: state.publicKey,
+      tier: state.tier,
+      role: state.role,
+      status: state.status,
+      trustScore: state.trustScore,
+      isDemo: Boolean(state.isDemo),
+    };
+    window.localStorage.setItem("pi_auth_user", JSON.stringify(uiHint));
+    if (state.uid) {
+      window.localStorage.setItem("mesh_pioneer_uid", state.uid);
+    }
+    if (state.username) {
+      window.localStorage.setItem("mesh_pioneer_id", state.username);
+    }
+    // Never mirror Pi OAuth Bearer tokens into localStorage; keep in memory only.
+    window.localStorage.removeItem("pi_access_token");
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
-function sanitizeToken(raw?: string | null): string | null {
-  const cleaned = typeof raw === "string" ? raw.trim() : "";
-  if (!cleaned || PLACEHOLDER_TOKENS.has(cleaned)) return null;
-  return cleaned;
+function clearLegacyTokenAndSessionHints(clearProfileHint = false): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem("pi_access_token");
+    window.localStorage.removeItem("mesh_session_active");
+    if (clearProfileHint) {
+      window.localStorage.removeItem("pi_auth_user");
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 const FALLBACK_PIONEER: PioneerState = {
@@ -144,8 +181,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         typeof data.isAuthenticated === "boolean" ? data.isAuthenticated : true;
       const nextToken =
         data.accessToken !== undefined
-          ? sanitizeToken(data.accessToken)
-          : sanitizeToken(prev.accessToken);
+          ? sanitizeClientBearerToken(data.accessToken)
+          : sanitizeClientBearerToken(prev.accessToken);
 
       const newState: PioneerState = {
         ...prev,
@@ -159,18 +196,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
 
       if (typeof window !== "undefined") {
-        localStorage.setItem("pi_auth_user", JSON.stringify(newState));
+        persistPioneerUiHint(newState);
         if (nextAuthenticated) {
-          localStorage.setItem("mesh_session_active", "true");
+          window.localStorage.setItem("mesh_session_active", "true");
         } else {
-          localStorage.removeItem("mesh_session_active");
-        }
-        if (newState.uid) localStorage.setItem("mesh_pioneer_uid", newState.uid);
-        if (newState.username) localStorage.setItem("mesh_pioneer_id", newState.username);
-        if (nextToken) {
-          localStorage.setItem("pi_access_token", nextToken);
-        } else {
-          localStorage.removeItem("pi_access_token");
+          window.localStorage.removeItem("mesh_session_active");
         }
       }
       return newState;
@@ -211,10 +241,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                   isDemo: false,
                 };
                 if (typeof window !== "undefined") {
-                  localStorage.setItem("pi_auth_user", JSON.stringify(syncedState));
-                  localStorage.setItem("mesh_session_active", "true");
-                  localStorage.setItem("mesh_pioneer_uid", node.uid);
-                  if (node.username) localStorage.setItem("mesh_pioneer_id", node.username);
+                  persistPioneerUiHint(syncedState);
+                  window.localStorage.setItem("mesh_session_active", "true");
                 }
                 return syncedState;
               });
@@ -222,10 +250,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             }
 
             if (sessionData?.isDemo && !sessionData?.pioneer?.uid) {
-              if (typeof window !== "undefined") {
-                localStorage.removeItem("pi_auth_user");
-                localStorage.removeItem("mesh_session_active");
-              }
+              clearLegacyTokenAndSessionHints(true);
               const demoState: PioneerState = {
                 ...FALLBACK_PIONEER,
                 role: "DEMO_READ_ONLY",
@@ -244,16 +269,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 sessionData.error === "NODE_SUSPENDED" ||
                 sessionData.error === "NODE_REVOKED")
             ) {
-              if (typeof window !== "undefined") {
-                localStorage.removeItem("pi_auth_user");
-                localStorage.removeItem("mesh_session_active");
-              }
+              clearLegacyTokenAndSessionHints(true);
               setPioneer({ ...FALLBACK_PIONEER, isHydrated: true, isDemo: false });
               return null;
             }
+
+            // Authoritative server response says no active HttpOnly mesh_session:
+            // keep localStorage hints strictly non-authoritative and do not promote via /api/passport.
+            clearLegacyTokenAndSessionHints(false);
+            setPioneer((prev) => ({
+              ...prev,
+              accessToken: null,
+              isAuthenticated: false,
+              isHydrated: true,
+              isDemo: false,
+            }));
+            return null;
           }
         } catch {
-          // Fall back to passport sync if /api/auth/session is temporarily unavailable
+          // Fall back to read-only profile metadata sync if /api/auth/session is temporarily unreachable
         }
       }
 
@@ -297,10 +331,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             isDemo: false,
           };
           if (typeof window !== "undefined") {
-            localStorage.setItem("pi_auth_user", JSON.stringify(syncedState));
-            localStorage.setItem("mesh_session_active", "true");
-            localStorage.setItem("mesh_pioneer_uid", node.uid);
-            if (node.username) localStorage.setItem("mesh_pioneer_id", node.username);
+            persistPioneerUiHint(syncedState);
+            if (syncedState.isAuthenticated) {
+              window.localStorage.setItem("mesh_session_active", "true");
+            } else {
+              window.localStorage.removeItem("mesh_session_active");
+            }
           }
           return syncedState;
         });
@@ -321,6 +357,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       if (typeof window === "undefined") return;
 
+      // Scrub any legacy browser-stored Pi OAuth token; HttpOnly mesh_session is authoritative.
+      localStorage.removeItem("pi_access_token");
+
+      // Read localStorage mirrors strictly as non-authoritative UI hints (never auth or Bearer tokens).
       const cachedRaw = localStorage.getItem("pi_auth_user");
       const cachedUser = cachedRaw ? JSON.parse(cachedRaw) : null;
       const meshUid =
@@ -333,10 +373,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         localStorage.getItem("mesh_pioneer_id") ||
         localStorage.getItem("BZR_PIONEER_USER") ||
         undefined;
-      const sessionActive = localStorage.getItem("mesh_session_active") === "true";
-      const storedToken = sanitizeToken(
-        cachedUser?.accessToken || localStorage.getItem("pi_access_token")
-      );
 
       setPioneer((prev) => ({
         ...prev,
@@ -347,7 +383,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         role: cachedUser?.role || prev.role || "NONE",
         status: (cachedUser?.status as NodeStatus) || prev.status || "ACTIVE",
         trustScore: cachedUser?.trustScore ?? prev.trustScore ?? 100,
-        accessToken: storedToken,
+        accessToken: null,
         isAuthenticated: false,
         isHydrated: true,
       }));
@@ -366,17 +402,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error("MISSING_TARGET_UID: Authenticate a Pioneer session first.");
       }
 
-      const explicitToken = sanitizeToken(params.piAccessToken ?? params.accessToken);
-      if (explicitToken && typeof window !== "undefined") {
-        window.localStorage.setItem("pi_access_token", explicitToken);
-      }
+      const explicitToken = sanitizeClientBearerToken(
+        params.piAccessToken ?? params.accessToken
+      );
 
       const realToken =
-        explicitToken ||
-        sanitizeToken(pioneer.accessToken) ||
-        (typeof window !== "undefined"
-          ? sanitizeToken(window.localStorage.getItem("pi_access_token"))
-          : null);
+        explicitToken || sanitizeClientBearerToken(pioneer.accessToken);
 
       const useDevOverride =
         !realToken &&
@@ -392,10 +423,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const res = await fetch("/api/founder/account-role", {
         method: "POST",
         credentials: "include",
-        headers: {
+        headers: buildBearerAuthHeaders(realToken, {
           "Content-Type": "application/json",
-          ...(realToken ? { Authorization: `Bearer ${realToken}` } : {}),
-        },
+        }),
         body: JSON.stringify({
           targetUid,
           username: pioneer.username,
@@ -480,18 +510,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
+        const runtimeSnapshot = await fetchRuntimeSorobanSnapshot();
+        const runtimeIsMainnet =
+          runtimeSnapshot?.piSandbox === false ||
+          Boolean(
+            runtimeSnapshot?.network &&
+              runtimeSnapshot.network.toUpperCase().includes("MAINNET")
+          );
         const clientIsMainnet =
+          runtimeIsMainnet ||
           process.env.NEXT_PUBLIC_PI_SANDBOX === "false" ||
           (typeof window !== "undefined" && isMainnetListingHost(window.location.hostname));
         const clientEnv = {
           NEXT_PUBLIC_PI_SANDBOX: clientIsMainnet ? "false" : "true",
           NEXT_PUBLIC_PI_RPC_URL: process.env.NEXT_PUBLIC_PI_RPC_URL,
           NEXT_PUBLIC_PI_TESTNET_RPC: process.env.NEXT_PUBLIC_PI_TESTNET_RPC,
-          NEXT_PUBLIC_SOROBAN_RPC_URL: process.env.NEXT_PUBLIC_SOROBAN_RPC_URL,
           NEXT_PUBLIC_PI_MAINNET_RPC_URL: process.env.NEXT_PUBLIC_PI_MAINNET_RPC_URL,
           NEXT_PUBLIC_PI_NETWORK_PASSPHRASE: process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE,
-          NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE:
-            process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE,
           NEXT_PUBLIC_PI_MAINNET_PASSPHRASE: process.env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE,
           NEXT_PUBLIC_STAKE_CONTRACT_ID: process.env.NEXT_PUBLIC_STAKE_CONTRACT_ID,
           NEXT_PUBLIC_STAKE_MAINNET_CONTRACT_ID:
@@ -506,8 +541,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         };
 
         // Dedicated staking vault contract: kept isolated from buyer escrow vault
-        const targetContractId = resolveStakeContractId(clientEnv);
-        const buyerEscrowContractId = resolveVaultContractId(clientEnv);
+        const targetContractId =
+          (runtimeSnapshot?.stakeContractId || "").trim() ||
+          resolveStakeContractId(clientEnv);
+        const buyerEscrowContractId =
+          (runtimeSnapshot?.vaultContractId || "").trim() ||
+          resolveVaultContractId(clientEnv);
         if (buyerEscrowContractId && targetContractId === buyerEscrowContractId) {
           throw new Error(
             "MESH-SCAN: Staking contract must be isolated from buyer escrow vault contract. Configure NEXT_PUBLIC_STAKE_CONTRACT_ID."
@@ -518,7 +557,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           process.env.NEXT_PUBLIC_STAKE_METHOD || "lock_funds"
         ).trim();
 
-        const tokenContractId = resolveTokenContractId(clientEnv);
+        const tokenContractId =
+          (runtimeSnapshot?.tokenContractId || "").trim() ||
+          resolveTokenContractId(clientEnv);
 
         const userPublicKey = (
           pioneer?.publicKey ||
@@ -552,8 +593,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
-        const rpcUrl = resolveSorobanRpcUrl(clientEnv);
-        const networkPassphrase = resolveNetworkPassphrase(clientEnv);
+        const rpcUrl =
+          (runtimeSnapshot?.sorobanRpcUrl || "").trim() ||
+          resolveSorobanRpcUrl(clientEnv);
+        const networkPassphrase =
+          (runtimeSnapshot?.networkPassphrase || "").trim() ||
+          resolveNetworkPassphrase(clientEnv);
 
         const server = new StellarSdk.rpc.Server(rpcUrl, {
           allowHttp: rpcUrl.startsWith("http://"),
@@ -653,9 +698,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             ...prev,
             trustScore: Math.min((prev.trustScore || 50) + 10, 100),
           };
-          if (typeof window !== "undefined") {
-            localStorage.setItem("pi_auth_user", JSON.stringify(newState));
-          }
+          persistPioneerUiHint(newState);
           return newState;
         });
       } catch (error) {

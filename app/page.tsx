@@ -20,6 +20,7 @@ import {
   type NodeTier,
 } from "@/app/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
+import { sanitizeClientBearerToken } from "@/lib/auth/client-token";
 import { type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 import { SoloHostLoginGate } from "@/components/auth/SoloHostLoginGate";
 import {
@@ -136,7 +137,7 @@ function HomePageContent() {
     if (!deepLinkChecked || !isHydrated || !requiresPassportVerification) return;
     if (passportRefreshAttemptedRef.current) return;
 
-    const candidateToken = pioneer?.accessToken?.trim() || "";
+    const candidateToken = sanitizeClientBearerToken(pioneer?.accessToken);
     if (!candidateToken) return;
 
     passportRefreshAttemptedRef.current = true;
@@ -216,7 +217,8 @@ function HomePageContent() {
 
       try {
         const authResult = await safePiAuthenticate(PI_AUTH_SCOPES);
-        if (!authResult?.accessToken) {
+        const liveAccessToken = sanitizeClientBearerToken(authResult?.accessToken);
+        if (!liveAccessToken) {
           throw new Error("Pi Sign-In did not return an access token.");
         }
 
@@ -225,9 +227,9 @@ function HomePageContent() {
           credentials: "include",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${authResult.accessToken}`,
+            Authorization: `Bearer ${liveAccessToken}`,
           },
-          body: JSON.stringify({ accessToken: authResult.accessToken }),
+          body: JSON.stringify({ accessToken: liveAccessToken }),
         });
 
         const verifyData = await verifyRes.json().catch(() => null);

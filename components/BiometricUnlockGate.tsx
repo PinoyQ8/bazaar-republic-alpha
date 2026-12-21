@@ -5,7 +5,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Fingerprint, Loader2, ShieldAlert, Wifi } from "lucide-react";
 import { useAuth, type NodeStatus, type NodeTier } from "@/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
-import { getWebAuthnEnvironmentStatus } from "@/app/utils/webauthSupport";
+import {
+  getWebAuthnEnvironmentStatus,
+  isWebAuthnPolicyOrFrameError,
+} from "@/app/utils/webauthSupport";
 
 export interface BiometricUnlockGateProps {
   children: React.ReactNode;
@@ -55,7 +58,7 @@ export default function BiometricUnlockGate({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [nodeFrozen, setNodeFrozen] = useState(false);
-  const [webAuthnAllowed, setWebAuthnAllowed] = useState(true);
+  const [webAuthnAllowed, setWebAuthnAllowed] = useState(false);
   const [isLanHttp, setIsLanHttp] = useState(false);
 
   const autoAttemptedRef = useRef(false);
@@ -201,7 +204,7 @@ export default function BiometricUnlockGate({
       return false;
     }
 
-    const env = getWebAuthnEnvironmentStatus();
+    const env = getWebAuthnEnvironmentStatus("get");
     setWebAuthnAllowed(env.supported);
 
     if (!env.supported) {
@@ -268,10 +271,7 @@ export default function BiometricUnlockGate({
         err instanceof Error
           ? err.message
           : "Biometric prompt was cancelled or timed out.";
-      if (
-        msg.includes("publickey-credentials-get") ||
-        msg.toLowerCase().includes("permissions policy")
-      ) {
+      if (isWebAuthnPolicyOrFrameError(err)) {
         setWebAuthnAllowed(false);
         setErrorMessage(
           "This frame/sandbox blocks biometric prompts. Sign in with Pi Browser or open your direct app URL top-level."
