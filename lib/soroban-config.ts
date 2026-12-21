@@ -28,6 +28,14 @@ export const CANONICAL_MESH_TOKEN_CONTRACT_ID =
 export const CANONICAL_MESH_UNBOUNDING_CONTRACT_ID =
   "CALIB43TY6L3POFFJQWXA47OHR27JLRB5SKHQ6VHNN56X247PARUZ72X";
 
+const KNOWN_TESTNET_CONTRACTS = new Set([
+  CANONICAL_VAULT_CONTRACT_ID,
+  CANONICAL_PI_TOKEN_CONTRACT_ID,
+  CANONICAL_MESH_VAULTS_CONTRACT_ID,
+  CANONICAL_MESH_TOKEN_CONTRACT_ID,
+  CANONICAL_MESH_UNBOUNDING_CONTRACT_ID,
+]);
+
 export const SOROBAN_SYMBOL_MAX_LENGTH = 32;
 export const SOROBAN_SYMBOL_REGEX = /^[a-zA-Z0-9_]{1,32}$/;
 
@@ -168,7 +176,7 @@ export function resolveVaultContractId(env: EnvRecord = process.env): string {
       cleanEnvValue(env.BAZAAR_VAULT_MAINNET_CONTRACT_ID) ||
       cleanEnvValue(env.NEXT_PUBLIC_BAZAAR_VAULT_MAINNET_CONTRACT_ID) ||
       "";
-    if (candidate && candidate !== CANONICAL_VAULT_CONTRACT_ID) {
+    if (candidate && !KNOWN_TESTNET_CONTRACTS.has(candidate)) {
       return candidate;
     }
     return "";
@@ -192,7 +200,7 @@ export function resolveTokenContractId(env: EnvRecord = process.env): string {
       cleanEnvValue(env.PI_MAINNET_TOKEN_CONTRACT) ||
       cleanEnvValue(env.NEXT_PUBLIC_PI_MAINNET_TOKEN_CONTRACT) ||
       "";
-    return candidate && candidate !== CANONICAL_PI_TOKEN_CONTRACT_ID
+    return candidate && !KNOWN_TESTNET_CONTRACTS.has(candidate)
       ? candidate
       : "";
   }
@@ -212,11 +220,13 @@ export function resolveTokenContractId(env: EnvRecord = process.env): string {
  */
 export function resolveStakeContractId(env: EnvRecord = process.env): string {
   if (isPiMainnetEnv(env)) {
-    return (
+    const candidate =
       cleanEnvValue(env.STAKE_MAINNET_CONTRACT_ID) ||
       cleanEnvValue(env.NEXT_PUBLIC_STAKE_MAINNET_CONTRACT_ID) ||
-      ""
-    );
+      "";
+    return candidate && !KNOWN_TESTNET_CONTRACTS.has(candidate)
+      ? candidate
+      : "";
   }
 
   return (

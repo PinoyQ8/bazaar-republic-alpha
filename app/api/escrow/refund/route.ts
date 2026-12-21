@@ -231,7 +231,7 @@ export async function POST(req: NextRequest) {
       }
 
       const effectiveCallerAddr =
-        onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+        onChainConsumer && isValidSorobanAddress(onChainConsumer)
           ? onChainConsumer
           : initiatorAddress;
 

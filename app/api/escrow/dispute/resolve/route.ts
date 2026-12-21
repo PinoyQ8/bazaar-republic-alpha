@@ -247,7 +247,7 @@ async function resolvePioneerWalletAddress(
 ): Promise<string | null> {
   const cleaned = String(uidOrAddress || "").trim();
   if (!cleaned) return null;
-  if (StrKey.isValidEd25519PublicKey(cleaned)) return cleaned;
+  if (isValidSorobanAddress(cleaned)) return cleaned;
 
   const node = await prisma.pioneerNode
     .findFirst({
@@ -256,7 +256,7 @@ async function resolvePioneerWalletAddress(
     })
     .catch(() => null);
 
-  if (node?.walletAddress && StrKey.isValidEd25519PublicKey(node.walletAddress)) {
+  if (node?.walletAddress && isValidSorobanAddress(node.walletAddress)) {
     return node.walletAddress;
   }
 
@@ -270,7 +270,7 @@ async function resolvePioneerWalletAddress(
       .catch(() => null);
     const doc = res?.cursor?.firstBatch?.[0];
     const wallet = String(doc?.walletAddress || "").trim();
-    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) {
+    if (wallet && isValidSorobanAddress(wallet)) {
       return wallet;
     }
   }
@@ -852,7 +852,7 @@ export async function POST(req: NextRequest) {
               escrowId: normalizedSymbolId!,
               adminAddress:
                 typeof adminAddress === "string" &&
-                StrKey.isValidEd25519PublicKey(adminAddress.trim())
+                isValidSorobanAddress(adminAddress.trim())
                   ? adminAddress.trim()
                   : signer.publicKey(),
               payoutToAddress: resolvedWinnerWallet,

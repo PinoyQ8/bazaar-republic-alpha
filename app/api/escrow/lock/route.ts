@@ -15,6 +15,7 @@ import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 
@@ -161,7 +162,7 @@ async function resolveWalletAddress(
 ): Promise<string | null> {
   const cleaned = String(candidate ?? "").trim();
   if (!cleaned) return null;
-  if (StrKey.isValidEd25519PublicKey(cleaned)) return cleaned;
+  if (isValidSorobanAddress(cleaned)) return cleaned;
 
   if (db?.pioneerNode) {
     const node = await db.pioneerNode
@@ -171,7 +172,7 @@ async function resolveWalletAddress(
       })
       .catch(() => null);
     const wallet = String(node?.walletAddress || "").trim();
-    if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+    if (wallet && isValidSorobanAddress(wallet)) return wallet;
   }
 
   if (db?.serviceProvider) {
@@ -190,7 +191,7 @@ async function resolveWalletAddress(
           .catch(() => null);
     const providerUid = String(provider?.providerUid || "").trim();
     if (providerUid) {
-      if (StrKey.isValidEd25519PublicKey(providerUid)) return providerUid;
+      if (isValidSorobanAddress(providerUid)) return providerUid;
       if (db?.pioneerNode) {
         const providerNode = await db.pioneerNode
           .findFirst({
@@ -199,7 +200,7 @@ async function resolveWalletAddress(
           })
           .catch(() => null);
         const wallet = String(providerNode?.walletAddress || "").trim();
-        if (wallet && StrKey.isValidEd25519PublicKey(wallet)) return wallet;
+        if (wallet && isValidSorobanAddress(wallet)) return wallet;
       }
     }
   }
@@ -509,7 +510,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error:
-            "UNRESOLVED_WALLET_ADDRESS: Valid Stellar G-addresses are required (or bound on PioneerNode/ServiceProvider) for both consumer and provider to keep buyer escrow funds isolated.",
+            "UNRESOLVED_WALLET_ADDRESS: Valid Stellar/Soroban addresses (G..., M..., C..., or W...) are required (or bound on PioneerNode/ServiceProvider) for both consumer and provider to keep buyer escrow funds isolated.",
         },
         { status: 400 }
       );

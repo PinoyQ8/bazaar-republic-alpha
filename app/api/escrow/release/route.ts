@@ -11,6 +11,7 @@ import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 import {
   verifyEscrowCaller,
   isBuyerOrSteward,
@@ -188,18 +189,18 @@ export async function POST(req: NextRequest) {
       const signer = Keypair.fromSecret(rawSecret);
       const onChainConsumer = String(liveVault.consumer || "").trim();
       const callerAddress =
-        rawCaller && StrKey.isValidEd25519PublicKey(rawCaller)
+        rawCaller && isValidSorobanAddress(rawCaller)
           ? rawCaller
           : caller.walletAddress &&
-            StrKey.isValidEd25519PublicKey(caller.walletAddress)
+            isValidSorobanAddress(caller.walletAddress)
           ? caller.walletAddress
-          : onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+          : onChainConsumer && isValidSorobanAddress(onChainConsumer)
           ? onChainConsumer
           : signer.publicKey();
 
       if (
         onChainConsumer &&
-        StrKey.isValidEd25519PublicKey(onChainConsumer) &&
+        isValidSorobanAddress(onChainConsumer) &&
         callerAddress !== onChainConsumer &&
         callerAddress !== signer.publicKey() &&
         !caller.isSteward
@@ -215,7 +216,7 @@ export async function POST(req: NextRequest) {
       }
 
       const effectiveCallerAddr =
-        onChainConsumer && StrKey.isValidEd25519PublicKey(onChainConsumer)
+        onChainConsumer && isValidSorobanAddress(onChainConsumer)
           ? onChainConsumer
           : callerAddress;
 

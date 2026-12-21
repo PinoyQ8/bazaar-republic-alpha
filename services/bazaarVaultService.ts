@@ -18,8 +18,10 @@ import { signEscrowAuthWithMlDsa65 } from "@/lib/pqEscrowAuth";
 import {
   isTimelockActive,
   isValidSorobanAddress,
+  parseSorobanAddress,
   resolveBaseAccountAddress,
   resolveBaseContractAddress,
+  resolveUnmuxedSorobanAddress,
 } from "@/lib/protocol30";
 import {
   resolveVaultContractId,
@@ -44,6 +46,8 @@ export const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
 export const PI_BASE_FEE = "1000000"; // 0.1 Test-Pi inclusion buffer
 
+const MAX_U64 = (1n << 64n) - 1n;
+
 const SIMULATION_FALLBACK_ACCOUNT =
   "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3";
 
@@ -57,17 +61,22 @@ export class BazaarVaultService {
   private networkPassphrase: string;
 
   constructor(
-    contractId: string = BAZAAR_VAULT_CONTRACT_ID,
-    rpcUrl: string = SOROBAN_RPC_URL,
-    horizonUrl: string = PI_HORIZON_URL,
-    networkPassphrase: string = NETWORK_PASSPHRASE
+    contractId: string = resolveVaultContractId(),
+    rpcUrl: string = resolveSorobanRpcUrl(),
+    horizonUrl: string = resolvePiHorizonUrl(),
+    networkPassphrase: string = resolveNetworkPassphrase()
   ) {
-    this.assertValidStellarAddress(contractId, "vault contract");
+    const baseContractId = resolveBaseContractAddress(contractId);
+    if (!baseContractId) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid vault contract address: ${contractId} (expected C... or CAP-84 W... contract StrKey)`
+      );
+    }
     this.rpcServer = new StellarRpc.Server(rpcUrl, {
       allowHttp: rpcUrl.startsWith("http://"),
     });
     this.horizonServer = new Horizon.Server(horizonUrl);
-    this.contract = new Contract(contractId);
+    this.contract = new Contract(baseContractId);
     this.networkPassphrase = networkPassphrase;
   }
 
@@ -87,6 +96,16 @@ export class BazaarVaultService {
     }
     const parsed = BigInt(raw);
     this.assertPositiveBigInt(parsed, label);
+    return parsed;
+  }
+
+  private parsePositiveU64(raw: bigint | number | string, label: string): bigint {
+    const parsed = this.parsePositiveBigInt(raw, label);
+    if (parsed > MAX_U64) {
+      throw new Error(
+        `[VAULT-GUARD] ${label} exceeds u64 max (${MAX_U64.toString()}): ${parsed.toString()}.`
+      );
+    }
     return parsed;
   }
 
@@ -122,8 +141,13 @@ export class BazaarVaultService {
   }
 
   async getPiAccount(accountId: string): Promise<Horizon.AccountResponse> {
-    this.assertValidStellarAddress(accountId, "account");
-    return this.horizonServer.loadAccount(accountId.trim());
+    const baseAccount = resolveBaseAccountAddress(accountId);
+    if (!baseAccount) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid Horizon L1 account address: ${accountId} (expected G... or M... account StrKey)`
+      );
+    }
+    return this.horizonServer.loadAccount(baseAccount);
   }
 
   private parseEscrowRecord(raw: any): VaultEscrowRecord {
@@ -134,8 +158,13 @@ export class BazaarVaultService {
     const amount = getField("amount");
     const rawStatus = getField("status");
     const protocolVersion = getField("protocol_version") ?? 30;
-    const tokenContract = getField("token_contract") || SAC_TOKEN_CONTRACT;
+    const tokenContract = getField("token_contract") || resolveTokenContractId();
     const expiresAt = getField("expires_at") || BigInt(0);
+    const rawMuxedId = getField("muxed_id");
+    const muxedId =
+      rawMuxedId !== undefined && rawMuxedId !== null && rawMuxedId !== ""
+        ? BigInt(rawMuxedId)
+        : null;
 
     let normalizedStatus: EscrowStatus = "Locked";
     if (Array.isArray(rawStatus) && rawStatus.length > 0) {
@@ -161,6 +190,7 @@ export class BazaarVaultService {
           ? tokenContract
           : tokenContract?.toString?.() || "",
       expires_at: BigInt(expiresAt),
+      muxed_id: muxedId,
     };
   }
 
@@ -226,17 +256,34 @@ export class BazaarVaultService {
   ): Promise<VaultTxResponse> {
     const sanitizedId = this.normalizeAndValidateId(params.escrowId);
     const amountVal = this.parsePositiveBigInt(params.amount, "amount");
-    const durationVal = this.parsePositiveBigInt(
+    const durationVal = this.parsePositiveU64(
       params.durationSecs ?? 172800,
       "durationSecs"
     );
-    const tokenContract = String(params.tokenContract || SAC_TOKEN_CONTRACT).trim();
+    const rawTokenContract = String(
+      params.tokenContract || resolveTokenContractId()
+    ).trim();
     const consumerAddress = String(params.consumerAddress || "").trim();
     const providerAddress = String(params.providerAddress || "").trim();
 
-    this.assertValidStellarAddress(tokenContract, "tokenContract");
-    this.assertValidStellarAddress(consumerAddress, "consumerAddress");
-    this.assertValidStellarAddress(providerAddress, "providerAddress");
+    const baseTokenContract = resolveBaseContractAddress(rawTokenContract);
+    if (!baseTokenContract) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid tokenContract address: ${rawTokenContract} (expected C... or CAP-84 W... contract StrKey)`
+      );
+    }
+    const baseConsumerAddress = resolveUnmuxedSorobanAddress(consumerAddress);
+    if (!baseConsumerAddress) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid consumerAddress: ${consumerAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
+    const parsedProvider = parseSorobanAddress(providerAddress);
+    if (!parsedProvider.valid) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid providerAddress: ${providerAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
 
     if (consumerAddress === providerAddress) {
       throw new Error("[VAULT-GUARD] consumerAddress and providerAddress must be distinct.");
@@ -249,12 +296,20 @@ export class BazaarVaultService {
       );
     }
 
+    // CAP-84: Route muxed providers (W... muxed contract or M... muxed account) to lock_funds_muxed
+    // so Soroban receives a valid MuxedAddress and preserves muxed_id attribution on-chain.
+    const isMuxedProvider =
+      parsedProvider.kind === "MUXED_CONTRACT" ||
+      parsedProvider.kind === "MUXED_ACCOUNT";
+
     const callOp = this.contract.call(
-      "lock_funds",
+      isMuxedProvider ? "lock_funds_muxed" : "lock_funds",
       nativeToScVal(sanitizedId, { type: "symbol" }),
-      Address.fromString(tokenContract).toScVal(),
-      Address.fromString(consumerAddress).toScVal(),
-      Address.fromString(providerAddress).toScVal(),
+      Address.fromString(baseTokenContract).toScVal(),
+      Address.fromString(baseConsumerAddress).toScVal(),
+      Address.fromString(
+        isMuxedProvider ? parsedProvider.address : parsedProvider.baseAddress
+      ).toScVal(),
       nativeToScVal(amountVal, { type: "i128" }),
       nativeToScVal(durationVal, { type: "u64" })
     );
@@ -275,13 +330,18 @@ export class BazaarVaultService {
   ): Promise<VaultTxResponse> {
     const sanitizedId = this.normalizeAndValidateId(escrowId);
     const trimmedCaller = String(callerAddress || "").trim();
-    this.assertValidStellarAddress(trimmedCaller, "callerAddress");
+    const baseCaller = resolveUnmuxedSorobanAddress(trimmedCaller);
+    if (!baseCaller) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid callerAddress: ${callerAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
     await this.assertEscrowInStatus(sanitizedId, trimmedCaller, ["Locked"], "releaseFunds");
 
     const callOp = this.contract.call(
       "release_funds",
       nativeToScVal(sanitizedId, { type: "symbol" }),
-      Address.fromString(trimmedCaller).toScVal()
+      Address.fromString(baseCaller).toScVal()
     );
 
     return this.executeContractCall(trimmedCaller, callOp, signer);
@@ -294,7 +354,12 @@ export class BazaarVaultService {
   ): Promise<VaultTxResponse> {
     const sanitizedId = this.normalizeAndValidateId(escrowId);
     const trimmedInitiator = String(initiatorAddress || "").trim();
-    this.assertValidStellarAddress(trimmedInitiator, "initiatorAddress");
+    const baseInitiator = resolveUnmuxedSorobanAddress(trimmedInitiator);
+    if (!baseInitiator) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid initiatorAddress: ${initiatorAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
     const vault = await this.assertEscrowInStatus(
       sanitizedId,
       trimmedInitiator,
@@ -313,7 +378,7 @@ export class BazaarVaultService {
     const callOp = this.contract.call(
       "refund_funds",
       nativeToScVal(sanitizedId, { type: "symbol" }),
-      Address.fromString(trimmedInitiator).toScVal()
+      Address.fromString(baseInitiator).toScVal()
     );
 
     return this.executeContractCall(trimmedInitiator, callOp, signer);
@@ -326,13 +391,18 @@ export class BazaarVaultService {
   ): Promise<VaultTxResponse> {
     const sanitizedId = this.normalizeAndValidateId(escrowId);
     const trimmedClaimant = String(claimantAddress || "").trim();
-    this.assertValidStellarAddress(trimmedClaimant, "claimantAddress");
+    const baseClaimant = resolveUnmuxedSorobanAddress(trimmedClaimant);
+    if (!baseClaimant) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid claimantAddress: ${claimantAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
     await this.assertEscrowInStatus(sanitizedId, trimmedClaimant, ["Locked"], "disputeEscrow");
 
     const callOp = this.contract.call(
       "dispute_escrow",
       nativeToScVal(sanitizedId, { type: "symbol" }),
-      Address.fromString(trimmedClaimant).toScVal()
+      Address.fromString(baseClaimant).toScVal()
     );
 
     return this.executeContractCall(trimmedClaimant, callOp, signer);
@@ -381,8 +451,18 @@ export class BazaarVaultService {
     const adminAddress = String(params.adminAddress || "").trim();
     const payoutToAddress = String(params.payoutToAddress || "").trim();
 
-    this.assertValidStellarAddress(adminAddress, "adminAddress");
-    this.assertValidStellarAddress(payoutToAddress, "payoutToAddress");
+    const baseAdminAddress = resolveUnmuxedSorobanAddress(adminAddress);
+    if (!baseAdminAddress) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid adminAddress: ${adminAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
+    const basePayoutToAddress = resolveUnmuxedSorobanAddress(payoutToAddress);
+    if (!basePayoutToAddress) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid payoutToAddress: ${payoutToAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
 
     if (
       params.nonce === undefined ||
@@ -393,10 +473,10 @@ export class BazaarVaultService {
         "[VAULT-GUARD] Explicit non-zero nonce is required for resolveDisputeWithPq."
       );
     }
-    const nonceVal = this.parsePositiveBigInt(params.nonce, "nonce");
+    const nonceVal = this.parsePositiveU64(params.nonce, "nonce");
 
     const rawContractId = String(
-      params.contractId || this.contract.contractId() || BAZAAR_VAULT_CONTRACT_ID
+      params.contractId || this.contract.contractId() || resolveVaultContractId()
     ).trim();
     this.assertValidStellarAddress(rawContractId, "targetContractId");
     const targetContractId = resolveBaseContractAddress(rawContractId);
@@ -449,8 +529,8 @@ export class BazaarVaultService {
       const callOp = this.contract.call(
         "resolve_dispute_with_pq",
         nativeToScVal(sanitizedId, { type: "symbol" }),
-        Address.fromString(adminAddress).toScVal(),
-        Address.fromString(payoutToAddress).toScVal(),
+        Address.fromString(baseAdminAddress).toScVal(),
+        Address.fromString(basePayoutToAddress).toScVal(),
         nativeToScVal(pqAuth.pqPublicKey, { type: "bytes" }),
         nativeToScVal(pqAuth.pqSignature, { type: "bytes" }),
         nativeToScVal(nonceVal, { type: "u64" })
@@ -587,5 +667,36 @@ export class BazaarVaultService {
   }
 }
 
-export const bazaarVaultService = new BazaarVaultService();
+let cachedVaultService: BazaarVaultService | null = null;
+let cachedVaultContractKey = "";
+
+/**
+ * Lazy singleton accessor so importing `@/services/bazaarVaultService` under
+ * Mainnet isolation (`NEXT_PUBLIC_PI_SANDBOX=false`) without a configured
+ * Mainnet vault contract never crashes module initialization.
+ */
+export function getBazaarVaultService(): BazaarVaultService {
+  const activeContractId = resolveVaultContractId();
+  if (!cachedVaultService || cachedVaultContractKey !== activeContractId) {
+    cachedVaultService = new BazaarVaultService(
+      activeContractId,
+      resolveSorobanRpcUrl(),
+      resolvePiHorizonUrl(),
+      resolveNetworkPassphrase()
+    );
+    cachedVaultContractKey = activeContractId;
+  }
+  return cachedVaultService;
+}
+
+export const bazaarVaultService: BazaarVaultService = new Proxy(
+  {} as BazaarVaultService,
+  {
+    get(_target, prop, receiver) {
+      const instance = getBazaarVaultService();
+      const value = Reflect.get(instance, prop, receiver);
+      return typeof value === "function" ? value.bind(instance) : value;
+    },
+  }
+);
 export default bazaarVaultService;
