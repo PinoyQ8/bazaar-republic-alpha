@@ -34,3 +34,5 @@ project-bazaar-quantum-preparedness
 *.tar
 *.tgz
 *.mesh-map.txt
+
+scripts/stream-mainnet-ops.ts
