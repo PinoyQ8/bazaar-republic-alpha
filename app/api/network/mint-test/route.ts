@@ -1,12 +1,34 @@
 // Location: app/api/network/mint-test/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { validateToken } from "@/lib/auth/token-validation";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+function isProductionRuntime(): boolean {
+  return (
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production"
+  );
+}
+
+function productionBlockedResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "TEST_MINT_DISABLED_IN_PRODUCTION",
+      message: "This endpoint is permanently disabled in production.",
+    },
+    { status: 403 }
+  );
+}
+
 export async function GET() {
+  if (isProductionRuntime()) {
+    return productionBlockedResponse();
+  }
+
   return NextResponse.json(
     {
       success: false,
@@ -18,33 +40,15 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "TEST_MINT_DISABLED_IN_PRODUCTION",
-        message: "This endpoint is permanently disabled in production.",
-      },
-      { status: 403 }
-    );
+  if (isProductionRuntime()) {
+    return productionBlockedResponse();
   }
 
-  const auth = await validateToken({
-    authorizationHeader: req.headers.get("authorization"),
-    token: null,
-    kind: "PI_OAUTH_BEARER",
-    checkNodeStanding: true,
-  });
+  const guard = await authorizeMutatingRoute(req, "ADMIN_MUTATION");
+  if (!guard.ok) return guard.response;
 
-  if (!auth.ok || !auth.uid) {
-    return NextResponse.json(
-      { success: false, code: auth.code ?? "INVALID_TOKEN", error: auth.message },
-      { status: auth.httpStatus || 401 }
-    );
-  }
-
-  const founderUid = (process.env.FOUNDER_PI_UID || "").trim();
-  if (!founderUid || auth.uid !== founderUid) {
+  // Non-prod test minting requires an authenticated Founder identity (not anonymous or generic admin secret)
+  if (!guard.isFounder || guard.authSource === "ADMIN_SECRET") {
     return NextResponse.json(
       { success: false, error: "FOUNDER_CLEARANCE_REQUIRED" },
       { status: 403 }
@@ -61,10 +65,13 @@ export async function POST(req: NextRequest) {
   }
 
   const updated = await prisma.pioneerNode.update({
-    where: { uid: auth.uid },
+    where: { uid: guard.callerUid },
     data: { mbzrBalance: { increment: amount } },
     select: { uid: true, mbzrBalance: true },
   });
 
-  return NextResponse.json({ success: true, node: updated }, { status: 200 });
+  return NextResponse.json(
+    { success: true, node: updated },
+    { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }

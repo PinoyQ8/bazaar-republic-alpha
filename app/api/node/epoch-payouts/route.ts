@@ -1,5 +1,4 @@
 // Location: app/api/node/epoch-payouts/route.ts
-import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   listCentralSoloHostEpochPayouts,
@@ -9,25 +8,15 @@ import {
   getAuthoritativePioneerByUid,
   readMeshSessionCookie,
 } from "@/lib/solohost-auth";
+import {
+  BLOCKED_STANDING,
+  hasBlockedQuarantineStatus,
+  safeEqualSecret,
+} from "@/lib/auth/route-guards";
 import { isValidSoloHostUserId } from "@/lib/solohost-identity";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-const BLOCKED_STANDING_STATUSES = new Set([
-  "FROZEN",
-  "QUARANTINED",
-  "SUSPENDED",
-  "REVOKED",
-]);
-
-function safeEqualSecret(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
 
 function parseOptionalBoolean(raw: string | null): boolean | null {
   if (raw === null) return null;
@@ -127,7 +116,7 @@ export async function POST(req: NextRequest) {
       authorizedByAdminSecret = true;
     }
 
-    // Derive actor provenance strictly from verified credentials (no body.initiatedBy fallback)
+    // Derive actor provenance strictly from verified credentials (never accept body.adminSecret or body.initiatedBy)
     let initiatedBy: string | null = authorizedByAdminSecret ? "ADMIN_SECRET" : null;
     let authorizedBySession = false;
 
@@ -137,17 +126,17 @@ export async function POST(req: NextRequest) {
         () => null
       );
       if (sessionRes && sessionRes.ok) {
-        const standing = sessionRes.standing as {
-          userId?: string | null;
-          status?: string | null;
-          isFrozen?: boolean;
-          isUnderRemoteRescue?: boolean;
-        };
-        const statusUpper = String(standing.status || "").toUpperCase();
+        const standing = sessionRes.standing;
+        const pioneerRecord = sessionRes.pioneer as {
+          isUnderRemoteRescue?: boolean | null;
+          quarantineStatus?: string | null;
+        } | null;
+        const statusUpper = String(standing.status || "").trim().toUpperCase();
         if (
           standing.isFrozen ||
-          standing.isUnderRemoteRescue ||
-          BLOCKED_STANDING_STATUSES.has(statusUpper)
+          Boolean(pioneerRecord?.isUnderRemoteRescue) ||
+          hasBlockedQuarantineStatus(pioneerRecord?.quarantineStatus) ||
+          BLOCKED_STANDING.has(statusUpper)
         ) {
           return NextResponse.json(
             {
@@ -159,19 +148,29 @@ export async function POST(req: NextRequest) {
             { status: 403 }
           );
         }
+        if (!authorizedByAdminSecret && !standing.isFounder) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "FOUNDER_CLEARANCE_REQUIRED",
+              message:
+                "Epoch payout dispatch requires Founder standing or valid x-admin-secret header.",
+            },
+            { status: 403 }
+          );
+        }
         initiatedBy = standing.userId || sessionUid;
         authorizedBySession = true;
       }
     }
 
-    const isProduction = process.env.NODE_ENV === "production";
-    if (!authorizedByAdminSecret && !authorizedBySession && (!dryRun || isProduction)) {
+    if (!authorizedByAdminSecret && !authorizedBySession) {
       return NextResponse.json(
         {
           success: false,
           error: "UNAUTHORIZED_EPOCH_DISPATCH",
           message:
-            "Valid x-admin-secret header or verified active session is required.",
+            "Valid x-admin-secret header or verified active Founder session is required.",
         },
         { status: 401 }
       );

@@ -1,12 +1,16 @@
-// PROJECT BAZAAR DAO - PROTOCOL 26.1
-// DAEMON: LOCAL X570 TUNNEL AGENT (HARDENED + AUTH SHIELD)
+// PROJECT BAZAAR DAO - PROTOCOL 28
+// DAEMON: LOCAL X570 TUNNEL AGENT (HARDENED + FAIL-CLOSED AUTH SHIELD)
+import { requireEnvSecret } from './auth/env-secrets';
 
 const CLOUD_RELAY_URL = process.env.CLOUD_RELAY_URL || 'https://mesh-academy-alpha.vercel.app/api/tunnel';
 const LOCAL_SOLOHOST_RPC = process.env.LOCAL_SOLOHOST_RPC || 'http://localhost:31401';
 const PI_TESTNET_RPC = process.env.PI_TESTNET_RPC || 'https://api.testnet.minepi.com';
 
-// 🛡️ VAULT KEY AUTHENTICATION
-const NODE_SECRET_KEY = process.env.PI_API_KEY || "MESH_VAULT_KEY_ALPHA";
+const TUNNEL_SECRET_ENV_KEYS = [
+  'TUNNEL_NODE_SECRET',
+  'SYNC_WORKER_SECRET',
+  'PI_API_KEY',
+] as const;
 
 interface TunnelWork {
   id?: string;
@@ -18,6 +22,9 @@ interface TunnelWork {
 }
 
 async function startTunnelAgent() {
+  // 🛡️ Fail closed if no relay authentication secret is configured
+  const nodeSecretKey = requireEnvSecret(TUNNEL_SECRET_ENV_KEYS, 'lib/tunnel-agent');
+
   console.log(`[BAZAAR TUNNEL] X570 Local Agent online. Polling cloud bridge at: ${CLOUD_RELAY_URL}`);
   
   let pollCounter = 0;
@@ -34,8 +41,8 @@ async function startTunnelAgent() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'x-bazaar-node-key': NODE_SECRET_KEY,
-          'User-Agent': 'Bazaar-X570-Node-Agent/26.1',
+          'x-bazaar-node-key': nodeSecretKey,
+          'User-Agent': 'Bazaar-X570-Node-Agent/28.0',
           'Connection': 'keep-alive'
         },
         body: JSON.stringify({ type: 'AGENT_REGISTER' }),
@@ -86,8 +93,8 @@ async function startTunnelAgent() {
             method: 'POST',
             headers: { 
               'Content-Type': 'application/json',
-              'x-bazaar-node-key': NODE_SECRET_KEY,
-              'User-Agent': 'Bazaar-X570-Node-Agent/26.1'
+              'x-bazaar-node-key': nodeSecretKey,
+              'User-Agent': 'Bazaar-X570-Node-Agent/28.0'
             },
             body: JSON.stringify({
               type: 'AGENT_FULFILL',
@@ -108,4 +115,7 @@ async function startTunnelAgent() {
   }
 }
 
-startTunnelAgent();
+startTunnelAgent().catch((err) => {
+  console.error('[BAZAAR TUNNEL] Startup aborted:', err instanceof Error ? err.message : 'CONFIG_ERROR');
+  process.exit(1);
+});

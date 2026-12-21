@@ -1,35 +1,82 @@
-import { NextResponse } from 'next/server';
+// Location: app/api/mesh-transactions/resolve/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 
-export async function POST(request: Request) {
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function POST(request: NextRequest) {
+  const guard = await authorizeMutatingRoute(request, "ADMIN_MUTATION");
+  if (!guard.ok) return guard.response;
+
   try {
-    const { paymentId, txid } = await request.json();
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const paymentId =
+      typeof body?.paymentId === "string" ? body.paymentId.trim() : "";
+    const txid = typeof body?.txid === "string" ? body.txid.trim() : "";
 
-    if (!paymentId) {
-      return NextResponse.json({ error: 'Missing payment identifier' }, { status: 400 });
+    if (!paymentId || !txid) {
+      return NextResponse.json(
+        { success: false, error: "MISSING_PAYMENT_IDENTIFIER_OR_TXID" },
+        { status: 400 }
+      );
     }
 
-    // 🚀 THE PI SERVER HANDSHAKE
-    // Using the Vault Key to authorize the completion
-    const piResponse = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/complete`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Key ${process.env.PI_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ txid: txid })
+    const env = getMeshServerEnv({
+      req: request,
+      explicitNetwork: typeof body?.network === "string" ? body.network : null,
+      requireApiKey: false,
     });
 
-    if (!piResponse.ok) {
-      const errorData = await piResponse.json();
-      console.error("PI SERVER REJECTED COMPLETION:", errorData);
-      return NextResponse.json({ error: 'Pi Server rejected completion' }, { status: 500 });
+    if (!env.piApiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "PI_API_KEY_NOT_CONFIGURED",
+          network: env.network,
+        },
+        { status: 503 }
+      );
     }
 
-    // Optional: Log this resolved ghost transaction into your Neon Prisma DB here
+    const piResponse = await fetch(
+      `${env.piApiBaseUrl}/payments/${encodeURIComponent(paymentId)}/complete`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Key ${env.piApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ txid }),
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
 
-    return NextResponse.json({ success: true, message: 'Ghost transaction resolved.' });
+    if (!piResponse.ok) {
+      console.error(
+        `[POST /api/mesh-transactions/resolve] Pi Platform rejected completion (HTTP ${piResponse.status}).`
+      );
+      return NextResponse.json(
+        { success: false, error: "PI_SERVER_REJECTED_COMPLETION" },
+        { status: piResponse.status >= 400 && piResponse.status < 600 ? piResponse.status : 502 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        resolvedBy: guard.callerUid,
+        network: env.network,
+        message: "Ghost transaction resolved.",
+      },
+      { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (error) {
-    console.error("MESH FRACTURE: Resolution API failed.", error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    console.error("[POST /api/mesh-transactions/resolve] Resolution API failed:", error instanceof Error ? error.message : "UNKNOWN_ERROR");
+    return NextResponse.json(
+      { success: false, error: "INTERNAL_SERVER_ERROR" },
+      { status: 500 }
+    );
   }
 }

@@ -1,5 +1,15 @@
 // Location: /app/utils/mesh-adjudicator.ts
 import { createHash } from 'crypto';
+import { requireEnvSecret } from '@/lib/auth/env-secrets';
+
+const ADJUDICATOR_SALT_ENV_KEYS = [
+  'ADJUDICATOR_SALT',
+  'SYNC_WORKER_SECRET',
+  'PASSPORT_COOKIE_SECRET',
+  'PI_MAINNET_API_KEY',
+  'PI_TESTNET_API_KEY',
+  'PI_API_KEY',
+] as const;
 
 // --- MESH CONSTANTS ---
 const TIER_COOLDOWNS = {
@@ -110,7 +120,7 @@ export class SecurityAdjudicator {
    * HELPER: Cryptographically stamps approved drafts for the MESH ledger.
    */
   private static generateClearanceHash(draft: ProposalDraft): string {
-    const salt = process.env.PI_API_KEY || '26.1.0_fallback_salt';
+    const salt = requireEnvSecret(ADJUDICATOR_SALT_ENV_KEYS, 'app/utils/mesh-adjudicator');
     const payload = `${draft.draftId}:${draft.title}:${Date.now()}:${salt}`;
     return createHash('sha256').update(payload).digest('hex');
   }
