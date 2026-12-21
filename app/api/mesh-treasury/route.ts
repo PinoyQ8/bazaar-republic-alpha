@@ -1,49 +1,26 @@
-import { NextResponse } from 'next/server';
+// Location: app/api/mesh-treasury/route.ts
+import { NextResponse } from "next/server";
 
-export async function POST(request: Request) {
-  try {
-    const { action, mbzrAmount, piAmount } = await request.json();
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-    // 1. DEFLATIONARY BURN MECHANISM (Exit Loop)
-    if (action === "BURN_EXIT") {
-      if (!mbzrAmount || mbzrAmount <= 0) {
-        return NextResponse.json({ error: "Invalid mBZR burn volume." }, { status: 400 });
-      }
+function retiredGoldTreasuryResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "LEGACY_GOLD_TREASURY_RETIRED",
+      message:
+        "Legacy 5% gold-reserve routing and unauthenticated placeholder burn exits are retired per Whitepaper v2.1 (§1.1 / §4.3). Use authenticated POST /api/redeem (50 bps BigInt melt tariff) and /api/staking/pool.",
+      canonicalEndpoints: ["/api/redeem", "/api/swap", "/api/staking/pool"],
+    },
+    { status: 410, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
+}
 
-      // Simulating the dynamic redemption values calculated from our active Oracle Gateway
-      const simulatedPiPayout = mbzrAmount / 1000; // Placeholder conversion logic for the ledger response
+export async function GET() {
+  return retiredGoldTreasuryResponse();
+}
 
-      return NextResponse.json({
-        success: true,
-        action: "DEFLATIONARY_BURN_COMPLETE",
-        burnedAsset: "mBZR",
-        amountBurned: mbzrAmount,
-        treasuryImpact: "Supply permanently burned to square the economic floor.",
-        disbursement: {
-          asset: "Pi Coin",
-          payoutAmount: simulatedPiPayout
-        }
-      });
-    }
-
-    // 2. AUTOMATIC GOLD RESERVE ACQUISITION LOGIC (Entry Yield Allocation)
-    if (action === "LOG_DEPOSIT") {
-      const goldReserveAllocationPercent = 0.05; // Hard-coded 5% fee routing to physical backing
-      const allocatedGoldValueUSD = (piAmount * 0.14) * goldReserveAllocationPercent;
-
-      return NextResponse.json({
-        success: true,
-        action: "GOLD_RESERVE_UPDATED",
-        recessionProofShield: {
-          allocatedUSD: allocatedGoldValueUSD,
-          actionTaken: "Protocol automatically processed allocation to secure tokenized digital gold vault backing."
-        }
-      });
-    }
-
-    return NextResponse.json({ error: "Unsupported treasury action." }, { status: 400 });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: `Treasury stabilization error: ${error.message}` }, { status: 500 });
-  }
+export async function POST() {
+  return retiredGoldTreasuryResponse();
 }
