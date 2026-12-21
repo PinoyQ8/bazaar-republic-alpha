@@ -3,10 +3,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useWallet } from '@/context/WalletContext';
 import { Client as UnbondingClient } from '@/contracts/mesh_unbounding/src/index';
+import {
+  resolveNetworkPassphrase,
+  resolveSorobanRpcUrl,
+} from '@/lib/soroban-config';
 
 const UNBOUNDING_ID = process.env.NEXT_PUBLIC_UNBOUNDING_CONTRACT_ID || '';
-const RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || 'http://localhost:8000/rpc';
-const NETWORK_PASSPHRASE = process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || 'Standalone Network ; February 2017';
+const RPC_URL = resolveSorobanRpcUrl();
+const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
 export interface UnbondingQueueItem {
   id: bigint;

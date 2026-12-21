@@ -1,23 +1,14 @@
 import { NextResponse } from 'next/server';
 import { rpc as StellarRpc } from '@stellar/stellar-sdk';
+import {
+  resolveSorobanRpcUrl,
+  resolveVaultContractId,
+} from '@/lib/soroban-config';
 
 export const dynamic = 'force-dynamic';
 
-const RPC_URL = (
-  process.env.SOROBAN_RPC_URL ||
-  process.env.PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-  'https://rpc.testnet.minepi.com'
-).trim();
-
-const CONTRACT_ID = (
-  process.env.BAZAAR_VAULT_CONTRACT_ID ||
-  process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-  process.env.NEXT_PUBLIC_ESCROW_CONTRACT_ID ||
-  process.env.CONTRACT_ID ||
-  ''
-).trim();
+const RPC_URL = resolveSorobanRpcUrl();
+const CONTRACT_ID = resolveVaultContractId() || (process.env.CONTRACT_ID || '').trim();
 
 const RPC_TIMEOUT_MS = 4000;
 const FALLBACK_LEDGER = 4255231;

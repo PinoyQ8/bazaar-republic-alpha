@@ -7,6 +7,11 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
+import {
+  resolveNetworkPassphrase,
+  resolveSorobanRpcUrl,
+} from "@/lib/soroban-config";
+
 export const dynamic = "force-dynamic";
 
 const CONTRACT_ID = (
@@ -15,21 +20,8 @@ const CONTRACT_ID = (
   "CC6QWTVPHQV76HRFPJSJTOYCU7RPCEITAQ3BSMYYZ3OP54FTCKQAGAHY"
 ).trim();
 
-const RPC_URL = (
-  process.env.SOROBAN_RPC_URL ||
-  process.env.PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_PI_RPC_URL ||
-  process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-  "https://rpc.testnet.minepi.com"
-).trim();
-
-const NETWORK_PASSPHRASE = (
-  process.env.STELLAR_NETWORK_PASSPHRASE ||
-  process.env.PI_NETWORK_PASSPHRASE ||
-  process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-  process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-  "Pi Testnet"
-).trim();
+const RPC_URL = resolveSorobanRpcUrl();
+const NETWORK_PASSPHRASE = resolveNetworkPassphrase();
 
 const ADMIN_PUBLIC_KEY = (
   process.env.VERIFIER_ADMIN_PUBLIC_KEY ||

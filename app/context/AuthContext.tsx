@@ -12,6 +12,14 @@ import {
 } from "react";
 import * as StellarSdk from "@stellar/stellar-sdk";
 import { isFounderSubject, normalizeTierLevel } from "@/app/lib/governance/tierRbac";
+import { isMainnetListingHost } from "@/lib/mainnetListingGuard";
+import {
+  resolveNetworkPassphrase,
+  resolveSorobanRpcUrl,
+  resolveStakeContractId,
+  resolveTokenContractId,
+  resolveVaultContractId,
+} from "@/lib/soroban-config";
 
 export type NodeTier =
   | "CITIZEN"
@@ -472,17 +480,35 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
+        const clientIsMainnet =
+          process.env.NEXT_PUBLIC_PI_SANDBOX === "false" ||
+          (typeof window !== "undefined" && isMainnetListingHost(window.location.hostname));
+        const clientEnv = {
+          NEXT_PUBLIC_PI_SANDBOX: clientIsMainnet ? "false" : "true",
+          NEXT_PUBLIC_PI_RPC_URL: process.env.NEXT_PUBLIC_PI_RPC_URL,
+          NEXT_PUBLIC_PI_TESTNET_RPC: process.env.NEXT_PUBLIC_PI_TESTNET_RPC,
+          NEXT_PUBLIC_SOROBAN_RPC_URL: process.env.NEXT_PUBLIC_SOROBAN_RPC_URL,
+          NEXT_PUBLIC_PI_MAINNET_RPC_URL: process.env.NEXT_PUBLIC_PI_MAINNET_RPC_URL,
+          NEXT_PUBLIC_PI_NETWORK_PASSPHRASE: process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE,
+          NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE:
+            process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE,
+          NEXT_PUBLIC_PI_MAINNET_PASSPHRASE: process.env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE,
+          NEXT_PUBLIC_STAKE_CONTRACT_ID: process.env.NEXT_PUBLIC_STAKE_CONTRACT_ID,
+          NEXT_PUBLIC_STAKE_MAINNET_CONTRACT_ID:
+            process.env.NEXT_PUBLIC_STAKE_MAINNET_CONTRACT_ID,
+          NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID: process.env.NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID,
+          NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID: process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID,
+          NEXT_PUBLIC_BAZAAR_VAULT_MAINNET_CONTRACT_ID:
+            process.env.NEXT_PUBLIC_BAZAAR_VAULT_MAINNET_CONTRACT_ID,
+          NEXT_PUBLIC_PI_TOKEN_CONTRACT: process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT,
+          NEXT_PUBLIC_PI_MAINNET_TOKEN_CONTRACT:
+            process.env.NEXT_PUBLIC_PI_MAINNET_TOKEN_CONTRACT,
+        };
+
         // Dedicated staking vault contract: kept isolated from buyer escrow vault
-        const targetContractId = (
-          process.env.NEXT_PUBLIC_STAKE_CONTRACT_ID ||
-          process.env.NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID ||
-          "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY"
-        ).trim();
-        const buyerEscrowContractId = (
-          process.env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID ||
-          "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV"
-        ).trim();
-        if (targetContractId === buyerEscrowContractId) {
+        const targetContractId = resolveStakeContractId(clientEnv);
+        const buyerEscrowContractId = resolveVaultContractId(clientEnv);
+        if (buyerEscrowContractId && targetContractId === buyerEscrowContractId) {
           throw new Error(
             "MESH-SCAN: Staking contract must be isolated from buyer escrow vault contract. Configure NEXT_PUBLIC_STAKE_CONTRACT_ID."
           );
@@ -492,10 +518,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           process.env.NEXT_PUBLIC_STAKE_METHOD || "lock_funds"
         ).trim();
 
-        const tokenContractId = (
-          process.env.NEXT_PUBLIC_PI_TOKEN_CONTRACT ||
-          "CDG6ZM2SHXIHD5HZ2E62B7D76RY5DUHDNQVPSHRVDNN7W4EW47FXLEXQ"
-        ).trim();
+        const tokenContractId = resolveTokenContractId(clientEnv);
 
         const userPublicKey = (
           pioneer?.publicKey ||
@@ -529,16 +552,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           );
         }
 
-        const rpcUrl = (
-          process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-          process.env.NEXT_PUBLIC_PI_RPC_URL ||
-          "https://rpc.testnet.minepi.com"
-        ).trim();
-        const networkPassphrase = (
-          process.env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
-          process.env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE ||
-          "Pi Testnet"
-        ).trim();
+        const rpcUrl = resolveSorobanRpcUrl(clientEnv);
+        const networkPassphrase = resolveNetworkPassphrase(clientEnv);
 
         const server = new StellarSdk.rpc.Server(rpcUrl, {
           allowHttp: rpcUrl.startsWith("http://"),

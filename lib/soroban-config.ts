@@ -1,10 +1,14 @@
-// Canonical Soroban / Pi Testnet configuration and Symbol serialization helpers.
+// Canonical Soroban / Pi Network configuration and Symbol serialization helpers.
 // Single source of truth for vault/token contract pointers, RPC/passphrase resolution,
-// and strict Soroban Symbol validation (1..32 chars, [a-zA-Z0-9_]+).
+// Mainnet vs. Testnet isolation, and strict Soroban Symbol validation (1..32 chars, [a-zA-Z0-9_]+).
 
 export const CANONICAL_PI_TESTNET_RPC_URL = "https://rpc.testnet.minepi.com";
 export const CANONICAL_PI_TESTNET_HORIZON_URL = "https://api.testnet.minepi.com";
 export const CANONICAL_PI_TESTNET_PASSPHRASE = "Pi Testnet";
+
+export const CANONICAL_PI_MAINNET_RPC_URL = "https://api.mainnet.minepi.com";
+export const CANONICAL_PI_MAINNET_HORIZON_URL = "https://api.mainnet.minepi.com";
+export const CANONICAL_PI_MAINNET_PASSPHRASE = "Pi Mainnet";
 
 // Active Protocol 30 ("Bell") Bazaar Vault escrow contract on Pi Testnet
 export const CANONICAL_VAULT_CONTRACT_ID =
@@ -35,35 +39,85 @@ function cleanEnvValue(value: string | undefined): string {
     .trim();
 }
 
-function isStellarSdfTestnetRpc(url: string): boolean {
-  return /soroban-testnet\.stellar\.org/i.test(url);
+function isNonPiStellarRpc(url: string): boolean {
+  return (
+    /soroban-testnet\.stellar\.org/i.test(url) ||
+    /horizon-testnet\.stellar\.org/i.test(url) ||
+    /horizon\.stellar\.org/i.test(url) ||
+    /mainnet\.sorobanrpc\.com/i.test(url)
+  );
 }
 
-function isStellarSdfTestnetPassphrase(passphrase: string): boolean {
-  return /^Test SDF Network ; September 2015$/i.test(passphrase);
+function isPiTestnetRpc(url: string): boolean {
+  return /(?:rpc|api)\.testnet\.minepi\.com/i.test(url);
+}
+
+function isNonPiStellarPassphrase(passphrase: string): boolean {
+  return (
+    /^Test SDF Network ; September 2015$/i.test(passphrase) ||
+    /^Public Global Stellar Network ; July 2015$/i.test(passphrase) ||
+    /^Standalone Network ; February 2017$/i.test(passphrase)
+  );
+}
+
+function isPiTestnetPassphrase(passphrase: string): boolean {
+  return /^Pi Testnet$/i.test(passphrase);
 }
 
 /**
- * Resolves the active Pi Testnet Soroban RPC URL.
- * Prioritizes explicit Pi Testnet variables over generic Stellar SDF Testnet defaults.
+ * Returns true when the environment explicitly targets Pi Mainnet (`NEXT_PUBLIC_PI_SANDBOX="false"`).
+ * Matches `lib/pi/paymentEnv.ts` so Mainnet builds never silently fall back to Testnet RPCs or contracts.
+ */
+export function isPiMainnetEnv(env: EnvRecord = process.env): boolean {
+  return cleanEnvValue(env.NEXT_PUBLIC_PI_SANDBOX).toLowerCase() === "false";
+}
+
+/**
+ * Resolves the active Soroban / Pi RPC URL.
+ * - On Pi Mainnet (`NEXT_PUBLIC_PI_SANDBOX="false"`), ignores Testnet/generic `NEXT_PUBLIC_SOROBAN_RPC_URL`
+ *   overrides and resolves strictly from Mainnet variables or `CANONICAL_PI_MAINNET_RPC_URL`.
+ * - On Pi Testnet, prioritizes explicit Pi Testnet variables and blocks Stellar SDF bleed-through.
  */
 export function resolveSorobanRpcUrl(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    const mainnetCandidates = [
+      cleanEnvValue(env.MAINNET_SOROBAN_RPC_URL),
+      cleanEnvValue(env.PI_MAINNET_RPC_URL),
+      cleanEnvValue(env.NEXT_PUBLIC_PI_MAINNET_RPC_URL),
+    ].filter(Boolean);
+
+    const safeMainnet = mainnetCandidates.find(
+      (c) => !isNonPiStellarRpc(c) && !isPiTestnetRpc(c)
+    );
+    return safeMainnet || CANONICAL_PI_MAINNET_RPC_URL;
+  }
+
   const candidates = [
     cleanEnvValue(env.PI_RPC_URL),
     cleanEnvValue(env.NEXT_PUBLIC_PI_RPC_URL),
     cleanEnvValue(env.NEXT_PUBLIC_PI_TESTNET_RPC),
+    cleanEnvValue(env.TESTNET_SOROBAN_RPC_URL),
     cleanEnvValue(env.SOROBAN_RPC_URL),
     cleanEnvValue(env.NEXT_PUBLIC_SOROBAN_RPC_URL),
   ].filter(Boolean);
 
-  const nonSdf = candidates.find((c) => !isStellarSdfTestnetRpc(c));
+  const nonSdf = candidates.find((c) => !isNonPiStellarRpc(c));
   return nonSdf || CANONICAL_PI_TESTNET_RPC_URL;
 }
 
 /**
- * Resolves the active Pi Testnet Horizon URL.
+ * Resolves the active Pi Horizon URL (Mainnet-isolated when `NEXT_PUBLIC_PI_SANDBOX="false"`).
  */
 export function resolvePiHorizonUrl(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    const mainnetHorizon = [
+      cleanEnvValue(env.MAINNET_SOROBAN_RPC_URL),
+      cleanEnvValue(env.PI_MAINNET_HORIZON_URL),
+      cleanEnvValue(env.NEXT_PUBLIC_PI_MAINNET_HORIZON_URL),
+    ].find((c) => Boolean(c) && !isNonPiStellarRpc(c) && !isPiTestnetRpc(c));
+    return mainnetHorizon || CANONICAL_PI_MAINNET_HORIZON_URL;
+  }
+
   return (
     cleanEnvValue(env.PI_HORIZON_URL) ||
     cleanEnvValue(env.NEXT_PUBLIC_PI_HORIZON_URL) ||
@@ -72,24 +126,54 @@ export function resolvePiHorizonUrl(env: EnvRecord = process.env): string {
 }
 
 /**
- * Resolves the active Soroban network passphrase (defaults to "Pi Testnet").
+ * Resolves the active Soroban network passphrase.
+ * - On Pi Mainnet (`NEXT_PUBLIC_PI_SANDBOX="false"`), ignores generic `NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE`
+ *   and `"Pi Testnet"` bleed-through, defaulting strictly to `"Pi Mainnet"`.
+ * - On Pi Testnet, blocks Stellar SDF / Standalone passphrases and defaults to `"Pi Testnet"`.
  */
 export function resolveNetworkPassphrase(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    const mainnetCandidates = [
+      cleanEnvValue(env.MAINNET_NETWORK_PASSPHRASE),
+      cleanEnvValue(env.PI_MAINNET_PASSPHRASE),
+      cleanEnvValue(env.NEXT_PUBLIC_PI_MAINNET_PASSPHRASE),
+    ].filter(Boolean);
+
+    const safeMainnet = mainnetCandidates.find(
+      (c) => !isNonPiStellarPassphrase(c) && !isPiTestnetPassphrase(c)
+    );
+    return safeMainnet || CANONICAL_PI_MAINNET_PASSPHRASE;
+  }
+
   const candidates = [
     cleanEnvValue(env.PI_NETWORK_PASSPHRASE),
     cleanEnvValue(env.NEXT_PUBLIC_PI_NETWORK_PASSPHRASE),
+    cleanEnvValue(env.TESTNET_NETWORK_PASSPHRASE),
     cleanEnvValue(env.STELLAR_NETWORK_PASSPHRASE),
     cleanEnvValue(env.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE),
   ].filter(Boolean);
 
-  const nonSdf = candidates.find((c) => !isStellarSdfTestnetPassphrase(c));
+  const nonSdf = candidates.find((c) => !isNonPiStellarPassphrase(c));
   return nonSdf || CANONICAL_PI_TESTNET_PASSPHRASE;
 }
 
 /**
- * Resolves the active Bazaar Vault (buyer escrow) contract ID on Pi Testnet.
+ * Resolves the active Bazaar Vault (buyer escrow) contract ID.
+ * On Pi Mainnet (`NEXT_PUBLIC_PI_SANDBOX="false"`), requires an explicit Mainnet contract ID and
+ * never silently falls back to the Testnet vault (`CAQMHSA6...`).
  */
 export function resolveVaultContractId(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    const candidate =
+      cleanEnvValue(env.BAZAAR_VAULT_MAINNET_CONTRACT_ID) ||
+      cleanEnvValue(env.NEXT_PUBLIC_BAZAAR_VAULT_MAINNET_CONTRACT_ID) ||
+      "";
+    if (candidate && candidate !== CANONICAL_VAULT_CONTRACT_ID) {
+      return candidate;
+    }
+    return "";
+  }
+
   return (
     cleanEnvValue(env.BAZAAR_VAULT_CONTRACT_ID) ||
     cleanEnvValue(env.NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID) ||
@@ -103,6 +187,16 @@ export function resolveVaultContractId(env: EnvRecord = process.env): string {
  * Resolves the active Pi SAC token contract ID used for escrow collateral.
  */
 export function resolveTokenContractId(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    const candidate =
+      cleanEnvValue(env.PI_MAINNET_TOKEN_CONTRACT) ||
+      cleanEnvValue(env.NEXT_PUBLIC_PI_MAINNET_TOKEN_CONTRACT) ||
+      "";
+    return candidate && candidate !== CANONICAL_PI_TOKEN_CONTRACT_ID
+      ? candidate
+      : "";
+  }
+
   return (
     cleanEnvValue(env.PI_TOKEN_CONTRACT) ||
     cleanEnvValue(env.NEXT_PUBLIC_PI_TOKEN_CONTRACT) ||
@@ -117,6 +211,14 @@ export function resolveTokenContractId(env: EnvRecord = process.env): string {
  * so staking deposits stay isolated from buyer escrow collateral.
  */
 export function resolveStakeContractId(env: EnvRecord = process.env): string {
+  if (isPiMainnetEnv(env)) {
+    return (
+      cleanEnvValue(env.STAKE_MAINNET_CONTRACT_ID) ||
+      cleanEnvValue(env.NEXT_PUBLIC_STAKE_MAINNET_CONTRACT_ID) ||
+      ""
+    );
+  }
+
   return (
     cleanEnvValue(env.NEXT_PUBLIC_STAKE_CONTRACT_ID) ||
     cleanEnvValue(env.NEXT_PUBLIC_MESH_VAULTS_CONTRACT_ID) ||

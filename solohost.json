@@ -8,7 +8,7 @@
   "category": "Utility",
   "runtime": {
     "type": "docker",
-    "image": "docker.io/pinoyq8/bazaar-republic-alpha:v0.2.1",
+    "image": "docker.io/pinoyq8/bazaar-republic-alpha:latest",
     "composeFile": "docker-compose.yml",
     "port": 3000,
     "pull_policy": "missing"
@@ -23,10 +23,10 @@
     "SOLOHOST": "true",
     "SOLOHOST_MODE": "hybrid",
     "POS_ENABLED": "true",
-    "BAZAAR_VAULT_CONTRACT_ID": "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV",
     "DATABASE_URL": "mongodb://db:27017/bazaar_republic?replicaSet=rs0&readConcernLevel=majority&w=majority",
     "MONGODB_URI": "mongodb://db:27017/bazaar_republic?replicaSet=rs0&readConcernLevel=majority&w=majority",
     "REQUIRED_VARS": [
+      "DATABASE_URL",
       "MONGODB_URI"
     ]
   }

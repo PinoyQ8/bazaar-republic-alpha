@@ -7,14 +7,43 @@ fixed_values:
     detect: uid
   - name: NODE_ENV
     value: "production"
-  - name: NEXT_PUBLIC_PI_SANDBOX
-    value: "true"
   - name: SOLOHOST
     value: "true"
   - name: POS_ENABLED
     value: "true"
 
 fields:
+  - name: NEXT_PUBLIC_PI_SANDBOX
+    label: Pi Network Environment
+    type: select
+    required: true
+    default: "true"
+    help: Select Pi Testnet (Sandbox) or Pi Mainnet explicitly. Mainnet requires its own API key and never falls back to Testnet RPCs or vault contracts.
+    options:
+      - value: "true"
+        label: Pi Testnet (Sandbox)
+        set:
+          SOROBAN_RPC_URL: "https://rpc.testnet.minepi.com"
+          NEXT_PUBLIC_SOROBAN_RPC_URL: "https://rpc.testnet.minepi.com"
+          STELLAR_NETWORK_PASSPHRASE: "Pi Testnet"
+          NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE: "Pi Testnet"
+          MAINNET_SOROBAN_RPC_URL: ""
+          MAINNET_NETWORK_PASSPHRASE: ""
+          BAZAAR_VAULT_CONTRACT_ID: "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV"
+          NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID: "CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV"
+          BAZAAR_VAULT_MAINNET_CONTRACT_ID: ""
+      - value: "false"
+        label: Pi Mainnet (Live)
+        set:
+          SOROBAN_RPC_URL: ""
+          NEXT_PUBLIC_SOROBAN_RPC_URL: ""
+          STELLAR_NETWORK_PASSPHRASE: ""
+          NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE: ""
+          MAINNET_SOROBAN_RPC_URL: "https://api.mainnet.minepi.com"
+          MAINNET_NETWORK_PASSPHRASE: "Pi Mainnet"
+          BAZAAR_VAULT_CONTRACT_ID: ""
+          NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID: ""
+
   - name: STORE_NAME
     label: Store Display Name
     type: text
@@ -90,15 +119,35 @@ fields:
       - value: "false"
         label: Disabled
 
-  - name: PI_API_KEY
-    label: Pi Platform API Key
+  - name: PI_TESTNET_API_KEY
+    label: Pi Testnet API Key
     type: password
     required: false
     preserve_if_blank: true
-    help: Server-only Pi Developer Portal API key required to approve and complete live Pi payments.
+    help: Server-only Pi Developer Portal API key for Pi Testnet payments (ignored on Mainnet).
     visible_if:
-      field: SOLOHOST_MODE
-      in: [hybrid, remote]
+      field: NEXT_PUBLIC_PI_SANDBOX
+      in: ["true"]
+
+  - name: PI_MAINNET_API_KEY
+    label: Pi Mainnet API Key
+    type: password
+    required: false
+    preserve_if_blank: true
+    help: Server-only Pi Developer Portal API key for live Pi Mainnet payments (required for Mainnet; never falls back to Testnet).
+    visible_if:
+      field: NEXT_PUBLIC_PI_SANDBOX
+      in: ["false"]
+
+  - name: PI_API_KEY
+    label: Legacy Pi Testnet API Key (Optional)
+    type: password
+    required: false
+    preserve_if_blank: true
+    help: Optional legacy Testnet-only Pi Platform API key for sandbox routes (never used on Mainnet).
+    visible_if:
+      field: NEXT_PUBLIC_PI_SANDBOX
+      in: ["true"]
 
   - name: STAFF_SESSION_SECRET
     label: Staff Session Signing Secret
@@ -111,14 +160,14 @@ fields:
     label: Sovereign Node Identifier
     type: text
     required: true
-    default: "BZR-SH-Node-01"
+    default: "bazaar-node-01"
     help: Unique identifier for this local SoloHost node (never a wallet address or BZR-USR-* ID).
 
   - name: NODE_LABEL
     label: Dashboard Display Name
     type: text
     required: true
-    default: "SoloHost Node"
+    default: "Bazaar SoloHost Node"
     help: Friendly name displayed on the Mesh HUD.
 
   - name: NODE_IP
@@ -153,6 +202,30 @@ fields:
     preserve_if_blank: true
     default: ""
 
+  - name: PASSPORT_COOKIE_SECRET
+    label: Republic Passport HMAC Signing Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
+  - name: MESH_SESSION_SECRET
+    label: Mesh Session HMAC Signing Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
+  - name: ADMIN_SECRET
+    label: Admin Route Guard Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
+  - name: CRON_SECRET
+    label: Cron Dispatch Secret
+    type: hidden
+    preserve_if_blank: true
+    default: ""
+
   - name: POS_SYNC_INTERVAL_MS
     label: Reconnect Sync Interval (ms)
     type: hidden
@@ -162,3 +235,53 @@ fields:
     label: Legacy Public App URL
     type: hidden
     default: ""
+
+  - name: SOROBAN_RPC_URL
+    label: Soroban RPC URL (Testnet)
+    type: hidden
+    default: ""
+
+  - name: NEXT_PUBLIC_SOROBAN_RPC_URL
+    label: Public Soroban RPC URL (Testnet)
+    type: hidden
+    default: ""
+
+  - name: STELLAR_NETWORK_PASSPHRASE
+    label: Stellar Network Passphrase (Testnet)
+    type: hidden
+    default: ""
+
+  - name: NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE
+    label: Public Stellar Network Passphrase (Testnet)
+    type: hidden
+    default: ""
+
+  - name: MAINNET_SOROBAN_RPC_URL
+    label: Mainnet Soroban RPC URL
+    type: hidden
+    default: ""
+
+  - name: MAINNET_NETWORK_PASSPHRASE
+    label: Mainnet Network Passphrase
+    type: hidden
+    default: ""
+
+  - name: BAZAAR_VAULT_CONTRACT_ID
+    label: Bazaar Vault Contract ID (Testnet)
+    type: hidden
+    default: ""
+
+  - name: NEXT_PUBLIC_BAZAAR_VAULT_CONTRACT_ID
+    label: Public Bazaar Vault Contract ID (Testnet)
+    type: hidden
+    default: ""
+
+  - name: BAZAAR_VAULT_MAINNET_CONTRACT_ID
+    label: Bazaar Vault Contract ID (Mainnet)
+    type: hidden
+    default: ""
+
+  - name: MESH_VAULTS_CONTRACT_ID
+    label: Mesh Staking Vaults Contract ID
+    type: hidden
+    default: "CBM5SVJHLHNAEUR4GA3IV5KZFPCCMGTZGMAJUNURUQIEFPTKZLKXQ3RY"
