@@ -14,11 +14,16 @@ import {
   Address,
 } from "@stellar/stellar-sdk";
 import { VaultEscrowRecord, LockFundsParams, EscrowStatus } from "@/types/bazaar-vault";
-import { signEscrowAuthWithMlDsa65 } from "@/lib/pqEscrowAuth";
 import {
+  signEscrowAuthWithMlDsa65,
+  type PqEscrowPayloadVersion,
+} from "@/lib/pqEscrowAuth";
+import {
+  isProtocol30HostCapable,
   isTimelockActive,
   isValidSorobanAddress,
   parseSorobanAddress,
+  PROTOCOL_30_VERSION,
   resolveBaseAccountAddress,
   resolveBaseContractAddress,
   resolveUnmuxedSorobanAddress,
@@ -29,10 +34,68 @@ import {
   resolveSorobanRpcUrl,
   resolvePiHorizonUrl,
   resolveNetworkPassphrase,
+  resolvePqAdminSeedHex,
+  resolvePinnedPqPublicKeyHex,
+  isPqEscrowAuthV2Enabled,
   normalizeEscrowSymbol,
 } from "@/lib/soroban-config";
 
-export type VaultTxResponse = StellarRpc.Api.GetTransactionResponse & { hash: string };
+export type PqDisputeGuardErrorCode =
+  | "CAP0087_PROTOCOL_UNSUPPORTED"
+  | "PQ_SEED_MISSING"
+  | "PQ_PUBKEY_PIN_MISSING"
+  | "PQ_PUBKEY_MISMATCH"
+  | "PQ_NONCE_REQUIRED"
+  | "PQ_NONCE_NOT_MONOTONIC";
+
+/**
+ * C87-4: Monotonic nonce store abstraction so production relayers can plug in a
+ * DB/Redis-persisted high-water mark while default instances still enforce strict
+ * monotonic progression per `(contractId, escrowId)` in memory.
+ */
+export interface PqMonotonicNonceStore {
+  getLastNonce(scopeKey: string): Promise<bigint> | bigint;
+  commitNonce(scopeKey: string, nonce: bigint): Promise<void> | void;
+}
+
+export class InMemoryPqNonceStore implements PqMonotonicNonceStore {
+  private readonly highWater = new Map<string, bigint>();
+
+  getLastNonce(scopeKey: string): bigint {
+    return this.highWater.get(scopeKey) ?? 0n;
+  }
+
+  commitNonce(scopeKey: string, nonce: bigint): void {
+    const current = this.highWater.get(scopeKey) ?? 0n;
+    if (nonce > current) {
+      this.highWater.set(scopeKey, nonce);
+    }
+  }
+}
+
+export class PqDisputeGuardError extends Error {
+  readonly code: PqDisputeGuardErrorCode;
+  readonly hostProtocolVersion: number | null;
+  readonly requiredProtocolVersion: number;
+
+  constructor(
+    code: PqDisputeGuardErrorCode,
+    message: string,
+    hostProtocolVersion: number | null = null
+  ) {
+    super(message);
+    this.name = "PqDisputeGuardError";
+    this.code = code;
+    this.hostProtocolVersion = hostProtocolVersion;
+    this.requiredProtocolVersion = PROTOCOL_30_VERSION;
+  }
+}
+
+export type VaultTxResponse = StellarRpc.Api.GetTransactionResponse & {
+  hash: string;
+  settlementAuthMode?: "ON_CHAIN_PQ_ML_DSA_65" | "CLASSIC_ED25519_FALLBACK";
+  hostProtocolVersion?: number | null;
+};
 
 export const BAZAAR_VAULT_CONTRACT_ID = resolveVaultContractId();
 
@@ -59,12 +122,14 @@ export class BazaarVaultService {
   private horizonServer: Horizon.Server;
   private contract: Contract;
   private networkPassphrase: string;
+  private pqNonceStore: PqMonotonicNonceStore;
 
   constructor(
     contractId: string = resolveVaultContractId(),
     rpcUrl: string = resolveSorobanRpcUrl(),
     horizonUrl: string = resolvePiHorizonUrl(),
-    networkPassphrase: string = resolveNetworkPassphrase()
+    networkPassphrase: string = resolveNetworkPassphrase(),
+    pqNonceStore: PqMonotonicNonceStore = new InMemoryPqNonceStore()
   ) {
     const baseContractId = resolveBaseContractAddress(contractId);
     if (!baseContractId) {
@@ -78,6 +143,7 @@ export class BazaarVaultService {
     this.horizonServer = new Horizon.Server(horizonUrl);
     this.contract = new Contract(baseContractId);
     this.networkPassphrase = networkPassphrase;
+    this.pqNonceStore = pqNonceStore;
   }
 
   private normalizeAndValidateId(escrowId: string): string {
@@ -285,8 +351,14 @@ export class BazaarVaultService {
       );
     }
 
-    if (consumerAddress === providerAddress) {
-      throw new Error("[VAULT-GUARD] consumerAddress and providerAddress must be distinct.");
+    // CAP-84: Compare unmuxed base addresses so M.../W... muxed aliases cannot bypass self-escrow checks.
+    if (
+      consumerAddress === providerAddress ||
+      baseConsumerAddress === parsedProvider.baseAddress
+    ) {
+      throw new Error(
+        "[VAULT-GUARD] consumerAddress and providerAddress must resolve to distinct base addresses."
+      );
     }
 
     const existing = await this.getVault(sanitizedId, consumerAddress);
@@ -408,6 +480,71 @@ export class BazaarVaultService {
     return this.executeContractCall(trimmedClaimant, callOp, signer);
   }
 
+  /**
+   * C87-1: Probes the live Soroban RPC for `latestLedger.protocolVersion`.
+   * Returns `null` if the RPC is unreachable or omits `protocolVersion`.
+   */
+  async getHostProtocolVersion(): Promise<number | null> {
+    try {
+      const latest = await this.rpcServer.getLatestLedger();
+      const parsed = Number((latest as any)?.protocolVersion);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Classic Ed25519 dispute resolution (`resolve_dispute`) used only as an explicit non-PQ fallback
+   * when the connected RPC reports `protocolVersion < 30` (CAP-0087 host functions unavailable).
+   */
+  async resolveDisputeClassic(
+    params: {
+      escrowId: string;
+      adminAddress: string;
+      payoutToAddress: string;
+      protocolVersion?: number | null;
+    },
+    signer: Keypair | ((txXdr: string) => Promise<string>)
+  ): Promise<VaultTxResponse> {
+    const sanitizedId = this.normalizeAndValidateId(params.escrowId);
+    const adminAddress = String(params.adminAddress || "").trim();
+    const payoutToAddress = String(params.payoutToAddress || "").trim();
+
+    const baseAdminAddress = resolveUnmuxedSorobanAddress(adminAddress);
+    if (!baseAdminAddress) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid adminAddress: ${adminAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
+    const basePayoutToAddress = resolveUnmuxedSorobanAddress(payoutToAddress);
+    if (!basePayoutToAddress) {
+      throw new Error(
+        `[VAULT-GUARD] Invalid payoutToAddress: ${payoutToAddress} (expected G..., M..., C..., or W... StrKey)`
+      );
+    }
+
+    await this.assertEscrowInStatus(
+      sanitizedId,
+      adminAddress,
+      ["Disputed", "Locked"],
+      "resolveDisputeClassic"
+    );
+
+    const callOp = this.contract.call(
+      "resolve_dispute",
+      nativeToScVal(sanitizedId, { type: "symbol" }),
+      Address.fromString(baseAdminAddress).toScVal(),
+      Address.fromString(basePayoutToAddress).toScVal()
+    );
+
+    const txRes = await this.executeContractCall(adminAddress, callOp, signer);
+    return Object.assign(txRes, {
+      settlementAuthMode: "CLASSIC_ED25519_FALLBACK" as const,
+      hostProtocolVersion: params.protocolVersion ?? null,
+    });
+  }
+
   async resolveDispute(
     params: {
       escrowId: string;
@@ -416,20 +553,58 @@ export class BazaarVaultService {
       amountStroops?: bigint | number | string;
       nonce?: bigint | number | string;
       contractId?: string;
-      pqSeed?: Uint8Array;
+      pqSeed?: Uint8Array | Buffer | string;
+      expectedPqPublicKey?: Uint8Array | Buffer | string;
+      protocolVersionOverride?: number | null;
+      allowClassicFallback?: boolean;
+      pqPayloadVersion?: PqEscrowPayloadVersion;
+      pqNonceStore?: PqMonotonicNonceStore;
     },
     signer: Keypair | ((txXdr: string) => Promise<string>)
   ): Promise<VaultTxResponse> {
-    const resolvedNonce =
-      params.nonce !== undefined &&
-      params.nonce !== null &&
-      String(params.nonce).trim() !== ""
-        ? params.nonce
-        : BigInt(Date.now());
+    // C87-1: Gate CAP-0087 `resolve_dispute_with_pq` on live ledger protocolVersion >= 30.
+    const hostProtocolVersion =
+      params.protocolVersionOverride !== undefined
+        ? params.protocolVersionOverride
+        : await this.getHostProtocolVersion();
+
+    if (!isProtocol30HostCapable(hostProtocolVersion)) {
+      if (params.allowClassicFallback) {
+        return this.resolveDisputeClassic(
+          {
+            escrowId: params.escrowId,
+            adminAddress: params.adminAddress,
+            payoutToAddress: params.payoutToAddress,
+            protocolVersion: hostProtocolVersion,
+          },
+          signer
+        );
+      }
+      throw new PqDisputeGuardError(
+        "CAP0087_PROTOCOL_UNSUPPORTED",
+        `[VAULT-GUARD] CAP-0087 ML-DSA-65 host verification requires Protocol >= ${PROTOCOL_30_VERSION} (connected RPC reports protocolVersion=${hostProtocolVersion ?? "unknown"}). Pass allowClassicFallback=true for classic Ed25519 resolve_dispute or upgrade RPC to Protocol 30.`,
+        hostProtocolVersion
+      );
+    }
+
+    // C87-4: Reject omitted nonces instead of silently falling back to wall-clock `BigInt(Date.now())`.
+    if (
+      params.nonce === undefined ||
+      params.nonce === null ||
+      String(params.nonce).trim() === ""
+    ) {
+      throw new PqDisputeGuardError(
+        "PQ_NONCE_REQUIRED",
+        "[VAULT-GUARD] Explicit strictly monotonic positive u64 nonce is required for PQ dispute resolution; silent Date.now() fallback is disabled (C87-4).",
+        hostProtocolVersion
+      );
+    }
+
     return this.resolveDisputeWithPq(
       {
         ...params,
-        nonce: resolvedNonce,
+        nonce: params.nonce,
+        protocolVersionOverride: hostProtocolVersion,
       },
       signer
     );
@@ -443,10 +618,65 @@ export class BazaarVaultService {
       amountStroops?: bigint | number | string;
       nonce: bigint | number | string;
       contractId?: string;
-      pqSeed?: Uint8Array;
+      pqSeed?: Uint8Array | Buffer | string;
+      expectedPqPublicKey?: Uint8Array | Buffer | string;
+      protocolVersionOverride?: number | null;
+      pqPayloadVersion?: PqEscrowPayloadVersion;
+      pqNonceStore?: PqMonotonicNonceStore;
     },
     signer: Keypair | ((txXdr: string) => Promise<string>)
   ): Promise<VaultTxResponse> {
+    // C87-1: Enforce Protocol 30 host capability before invoking CAP-0087 verify_sig_ml_dsa_65.
+    const hostProtocolVersion =
+      params.protocolVersionOverride !== undefined
+        ? params.protocolVersionOverride
+        : await this.getHostProtocolVersion();
+
+    if (!isProtocol30HostCapable(hostProtocolVersion)) {
+      throw new PqDisputeGuardError(
+        "CAP0087_PROTOCOL_UNSUPPORTED",
+        `[VAULT-GUARD] CAP-0087 resolve_dispute_with_pq blocked: host protocolVersion=${hostProtocolVersion ?? "unknown"} (< ${PROTOCOL_30_VERSION}).`,
+        hostProtocolVersion
+      );
+    }
+
+    // C87-2: Require persistent Track C pqSeed and pinned PqPubKey (no ephemeral keygen).
+    const resolvedPqSeed =
+      params.pqSeed !== undefined &&
+      params.pqSeed !== null &&
+      !(typeof params.pqSeed === "string" && !params.pqSeed.trim())
+        ? params.pqSeed
+        : resolvePqAdminSeedHex();
+
+    if (
+      !resolvedPqSeed ||
+      (typeof resolvedPqSeed === "string" && !resolvedPqSeed.trim())
+    ) {
+      throw new PqDisputeGuardError(
+        "PQ_SEED_MISSING",
+        "[VAULT-GUARD] Persistent 32-byte ML-DSA-65 pqSeed is required (configure server PQ admin seed or pass pqSeed). Ephemeral keypair generation is disabled (C87-2).",
+        hostProtocolVersion
+      );
+    }
+
+    const resolvedPinnedPubKey =
+      params.expectedPqPublicKey !== undefined &&
+      params.expectedPqPublicKey !== null &&
+      !(typeof params.expectedPqPublicKey === "string" && !params.expectedPqPublicKey.trim())
+        ? params.expectedPqPublicKey
+        : resolvePinnedPqPublicKeyHex();
+
+    if (
+      !resolvedPinnedPubKey ||
+      (typeof resolvedPinnedPubKey === "string" && !resolvedPinnedPubKey.trim())
+    ) {
+      throw new PqDisputeGuardError(
+        "PQ_PUBKEY_PIN_MISSING",
+        "[VAULT-GUARD] Pinned 1,952-byte ML-DSA-65 PqPubKey is required (configure server pinned PQ public key or pass expectedPqPublicKey) to anchor PQ admin identity (C87-2).",
+        hostProtocolVersion
+      );
+    }
+
     const sanitizedId = this.normalizeAndValidateId(params.escrowId);
     const adminAddress = String(params.adminAddress || "").trim();
     const payoutToAddress = String(params.payoutToAddress || "").trim();
@@ -469,8 +699,10 @@ export class BazaarVaultService {
       params.nonce === null ||
       String(params.nonce).trim() === ""
     ) {
-      throw new Error(
-        "[VAULT-GUARD] Explicit non-zero nonce is required for resolveDisputeWithPq."
+      throw new PqDisputeGuardError(
+        "PQ_NONCE_REQUIRED",
+        "[VAULT-GUARD] Explicit non-zero monotonic u64 nonce is required for resolveDisputeWithPq (C87-4).",
+        hostProtocolVersion
       );
     }
     const nonceVal = this.parsePositiveU64(params.nonce, "nonce");
@@ -489,6 +721,18 @@ export class BazaarVaultService {
     if (targetContractId !== this.contract.contractId()) {
       throw new Error(
         `[VAULT-GUARD] targetContractId (${targetContractId}) does not match service contract (${this.contract.contractId()}).`
+      );
+    }
+
+    // C87-4: Enforce strict monotonic nonce progression against persisted/in-process high-water mark.
+    const nonceStore = params.pqNonceStore ?? this.pqNonceStore;
+    const nonceScopeKey = `${targetContractId}:${sanitizedId}`;
+    const lastRecordedNonce = await nonceStore.getLastNonce(nonceScopeKey);
+    if (nonceVal <= lastRecordedNonce) {
+      throw new PqDisputeGuardError(
+        "PQ_NONCE_NOT_MONOTONIC",
+        `[VAULT-GUARD] PQ dispute nonce (${nonceVal.toString()}) must be strictly greater than last recorded nonce (${lastRecordedNonce.toString()}) for escrow '${sanitizedId}' (C87-4).`,
+        hostProtocolVersion
       );
     }
 
@@ -514,16 +758,37 @@ export class BazaarVaultService {
       );
     }
 
-    const pqAuth = signEscrowAuthWithMlDsa65(
-      {
-        contractId: targetContractId,
-        action: "RESOLVE",
-        escrowId: sanitizedId,
-        amount: resolvedAmount,
-        nonce: nonceVal,
-      },
-      params.pqSeed
-    );
+    // C87-3: Keep v1 payload active by default; v2 (network_id + FIPS 204 ctx) is strictly opt-in.
+    const payloadVersion: PqEscrowPayloadVersion =
+      params.pqPayloadVersion ?? (isPqEscrowAuthV2Enabled() ? "v2" : "v1");
+
+    let pqAuth: ReturnType<typeof signEscrowAuthWithMlDsa65>;
+    try {
+      pqAuth = signEscrowAuthWithMlDsa65(
+        {
+          contractId: targetContractId,
+          action: "RESOLVE",
+          escrowId: sanitizedId,
+          amount: resolvedAmount,
+          nonce: nonceVal,
+          payloadVersion,
+          ...(payloadVersion === "v2"
+            ? { networkPassphrase: this.networkPassphrase }
+            : {}),
+        },
+        resolvedPqSeed,
+        resolvedPinnedPubKey
+      );
+    } catch (err: any) {
+      const msg = String(err?.message || err || "");
+      if (msg.includes("PQ_PUBKEY_MISMATCH")) {
+        throw new PqDisputeGuardError("PQ_PUBKEY_MISMATCH", msg, hostProtocolVersion);
+      }
+      if (msg.includes("PQ_SEED_MISSING")) {
+        throw new PqDisputeGuardError("PQ_SEED_MISSING", msg, hostProtocolVersion);
+      }
+      throw err;
+    }
 
     try {
       const callOp = this.contract.call(
@@ -536,7 +801,12 @@ export class BazaarVaultService {
         nativeToScVal(nonceVal, { type: "u64" })
       );
 
-      return await this.executeContractCall(adminAddress, callOp, signer);
+      const txRes = await this.executeContractCall(adminAddress, callOp, signer);
+      await nonceStore.commitNonce(nonceScopeKey, nonceVal);
+      return Object.assign(txRes, {
+        settlementAuthMode: "ON_CHAIN_PQ_ML_DSA_65" as const,
+        hostProtocolVersion,
+      });
     } finally {
       pqAuth.zeroizeSecretKey();
     }

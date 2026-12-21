@@ -6,11 +6,11 @@
  * Horizon (defaulting to `MAINNET_SOROBAN_RPC_URL || "https://api.mainnet.minepi.com"`).
  */
 
+import { resolveBaseAccountAddress } from "../protocol30";
+
 export const DEFAULT_MAINNET_HORIZON_URL = "https://api.mainnet.minepi.com";
 export const LIVE_MAINNET_BASE_RESERVE_PI = 0.49;
 export const STROOPS_PER_PI = 10_000_000;
-
-const PUBLIC_KEY_REGEX = /^G[A-Z2-7]{55}$/;
 
 export type FetchLike = (
   input: string | URL | Request,
@@ -195,7 +195,7 @@ export function resolveMainnetHorizonUrl(overrideUrl?: string | null): string {
 }
 
 export function isValidPiPublicKey(address: unknown): address is string {
-  return typeof address === "string" && PUBLIC_KEY_REGEX.test(address.trim());
+  return resolveBaseAccountAddress(address) !== null;
 }
 
 /**
@@ -769,14 +769,15 @@ export class PiMainnetHorizonClient {
     accountId: string,
     options: { baseReservePi?: number } = {}
   ): Promise<AccountSummary> {
-    if (!isValidPiPublicKey(accountId)) {
+    const baseAccount = resolveBaseAccountAddress(accountId);
+    if (!baseAccount) {
       throw new Error(
-        `Invalid Pi Mainnet public key: "${accountId}" (expected 56-char key starting with G)`
+        `Invalid Pi Mainnet public key: "${accountId}" (expected valid G... or M... StrKey)`
       );
     }
 
     const account = await this.getJson<Record<string, any>>(
-      `/accounts/${accountId}`
+      `/accounts/${baseAccount}`
     );
     const balances: Array<Record<string, any>> = Array.isArray(account.balances)
       ? account.balances
@@ -827,13 +828,14 @@ export class PiMainnetHorizonClient {
     accountId: string,
     options: { limit?: number; nowMs?: number } = {}
   ): Promise<LockupsSummary> {
-    if (!isValidPiPublicKey(accountId)) {
+    const baseAccount = resolveBaseAccountAddress(accountId);
+    if (!baseAccount) {
       throw new Error(`Invalid Pi Mainnet public key: "${accountId}"`);
     }
 
     const res = await this.getJson<Record<string, any>>("/claimable_balances", {
       searchParams: {
-        claimant: accountId,
+        claimant: baseAccount,
         limit: options.limit ?? 100,
         order: "desc",
       },
@@ -842,7 +844,7 @@ export class PiMainnetHorizonClient {
     const nowMs = options.nowMs ?? Date.now();
     const records: Array<Record<string, any>> = res?._embedded?.records ?? [];
     const items = records.map((cb) =>
-      normalizeClaimableBalanceRecord(cb, accountId, nowMs)
+      normalizeClaimableBalanceRecord(cb, baseAccount, nowMs)
     );
 
     items.sort((a, b) => {
@@ -883,12 +885,15 @@ export class PiMainnetHorizonClient {
     lastCursor: string | null;
     rateLimit: HorizonRateLimitInfo | null;
   }> {
-    if (options.accountId && !isValidPiPublicKey(options.accountId)) {
+    const baseAccount = options.accountId
+      ? resolveBaseAccountAddress(options.accountId)
+      : null;
+    if (options.accountId && !baseAccount) {
       throw new Error(`Invalid Pi Mainnet public key: "${options.accountId}"`);
     }
 
-    const path = options.accountId
-      ? `/accounts/${options.accountId}/operations`
+    const path = baseAccount
+      ? `/accounts/${baseAccount}/operations`
       : "/operations";
     const clampedLimit = Math.max(1, Math.min(200, options.limit ?? 50));
 
@@ -926,18 +931,24 @@ export class PiMainnetHorizonClient {
     lastCursor: string | null;
     rateLimit: HorizonRateLimitInfo | null;
   }> {
-    if (options.claimant && !isValidPiPublicKey(options.claimant)) {
+    const baseClaimant = options.claimant
+      ? resolveBaseAccountAddress(options.claimant)
+      : null;
+    if (options.claimant && !baseClaimant) {
       throw new Error(`Invalid Pi Mainnet claimant key: "${options.claimant}"`);
     }
-    if (options.sponsor && !isValidPiPublicKey(options.sponsor)) {
+    const baseSponsor = options.sponsor
+      ? resolveBaseAccountAddress(options.sponsor)
+      : null;
+    if (options.sponsor && !baseSponsor) {
       throw new Error(`Invalid Pi Mainnet sponsor key: "${options.sponsor}"`);
     }
 
     const clampedLimit = Math.max(1, Math.min(200, options.limit ?? 50));
     const res = await this.getJson<Record<string, any>>("/claimable_balances", {
       searchParams: {
-        claimant: options.claimant ?? undefined,
-        sponsor: options.sponsor ?? undefined,
+        claimant: baseClaimant ?? undefined,
+        sponsor: baseSponsor ?? undefined,
         cursor: options.cursor && options.cursor !== "now" ? options.cursor : undefined,
         limit: clampedLimit,
         order: options.order ?? "asc",
@@ -947,7 +958,7 @@ export class PiMainnetHorizonClient {
     const nowMs = options.nowMs ?? Date.now();
     const records: Record<string, any>[] = res?._embedded?.records ?? [];
     const lockups = records.map((cb) =>
-      normalizeClaimableBalanceRecord(cb, options.claimant, nowMs)
+      normalizeClaimableBalanceRecord(cb, baseClaimant, nowMs)
     );
     const lastCursor =
       records.length > 0
@@ -973,12 +984,15 @@ export class PiMainnetHorizonClient {
     onStatus?: (event: StreamStatusEvent) => void;
     signal?: AbortSignal | null;
   }): Promise<{ matchedCount: number; cursor: string }> {
-    if (options.accountId && !isValidPiPublicKey(options.accountId)) {
+    const baseAccount = options.accountId
+      ? resolveBaseAccountAddress(options.accountId)
+      : null;
+    if (options.accountId && !baseAccount) {
       throw new Error(`Invalid Pi Mainnet public key: "${options.accountId}"`);
     }
 
-    const basePath = options.accountId
-      ? `/accounts/${options.accountId}/operations`
+    const basePath = baseAccount
+      ? `/accounts/${baseAccount}/operations`
       : "/operations";
     let currentCursor = options.cursor || "now";
     const maxEvents = options.maxEvents ?? Infinity;

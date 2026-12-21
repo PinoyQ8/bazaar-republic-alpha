@@ -2,6 +2,7 @@
 // Location: app/lib/walletBridge.ts
 
 import { connectToLedger } from "@/lib/mongodb";
+import { resolveBaseAccountAddress } from "@/lib/protocol30";
 
 interface BridgeResult {
   verified: boolean;
@@ -28,9 +29,13 @@ export async function verifyWalletTransaction(
   txHash: string
 ): Promise<BridgeResult> {
   
-  // 1. Validate Address Format
-  if (!walletAddress.startsWith("G")) {
-    return { verified: false, message: "INVALID_WALLET_FORMAT: Public Key must be G-prefixed." };
+  // 1. Validate Address Format (C84-7: canonical CRC16 StrKey validation, unwrapping M... -> G...)
+  const baseAccount = resolveBaseAccountAddress(walletAddress);
+  if (!baseAccount) {
+    return {
+      verified: false,
+      message: "INVALID_WALLET_FORMAT: Expected valid G... or M... Stellar/Pi account StrKey.",
+    };
   }
 
   // 2. Perform Transaction Probe
@@ -40,8 +45,8 @@ export async function verifyWalletTransaction(
     return { verified: false, message: "TX_NOT_FOUND: 0.1 Pi transfer not detected." };
   }
 
-  // 3. Bind Identity (Now in scope)
-  await updateLedgerIdentity(pioneerUid, walletAddress);
+  // 3. Bind Identity (unmuxed base G... to prevent fragmented storage keys)
+  await updateLedgerIdentity(pioneerUid, baseAccount);
 
   return { verified: true, message: "WALLET_BOUND_TO_IDENTITY" };
 }

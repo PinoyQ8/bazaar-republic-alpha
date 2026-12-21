@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
 import { resolveVaultContractId } from "@/lib/soroban-config";
+import { isValidSorobanAddress, resolveUnmuxedSorobanAddress } from "@/lib/protocol30";
 
 function safeRevalidatePath(p: string) {
   try {
@@ -178,7 +179,9 @@ export async function executeMarketTransaction(
         {
           $setOnInsert: {
             uid: buyerId,
-            username: buyerId.startsWith("G") ? `Pioneer_${buyerId.slice(0, 6)}` : buyerId,
+            username: isValidSorobanAddress(buyerId)
+              ? `Pioneer_${(resolveUnmuxedSorobanAddress(buyerId) || buyerId).slice(0, 6)}`
+              : buyerId,
             stake_amount: 500,
             mbzrBalance: 1000000,
             trust_score: 90,

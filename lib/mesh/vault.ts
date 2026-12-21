@@ -8,7 +8,12 @@ import {
   mbzrToStroops,
 } from './constants';
 import { normalizeEscrowSymbol, resolveVaultContractId } from '../soroban-config';
-import { resolveBaseContractAddress } from '../protocol30';
+import {
+  areSameBaseSorobanAddress,
+  parseSorobanAddress,
+  resolveBaseContractAddress,
+  resolveUnmuxedSorobanAddress,
+} from '../protocol30';
 
 /**
  * Instantiate BazaarVault Soroban client (CAP-84 safe: unwraps W... muxed contracts to base C...)
@@ -45,7 +50,9 @@ export async function fetchVaultEscrow(escrowId: string) {
 }
 
 /**
- * Lock funds into Soroban escrow for a state channel transition
+ * Lock funds into Soroban escrow for a state channel transition.
+ * CAP-84: Unwraps W.../M... addresses for base contract/consumer arguments while
+ * preserving explicit `lock_funds_muxed` routing when `provider` is a W... or M... address.
  */
 export async function prepareLockFundsTx(params: {
   escrowId: string;
@@ -56,38 +63,89 @@ export async function prepareLockFundsTx(params: {
   durationSecs: number;
 }) {
   const normalizedId = normalizeEscrowSymbol(params.escrowId);
+  const baseTokenContract = resolveBaseContractAddress(params.tokenContract);
+  if (!baseTokenContract) {
+    throw new Error(
+      `[MESH:VAULT] Invalid tokenContract address: "${params.tokenContract}" (expected C... or CAP-84 W... StrKey).`
+    );
+  }
+  const baseConsumer = resolveUnmuxedSorobanAddress(params.consumer);
+  if (!baseConsumer) {
+    throw new Error(
+      `[MESH:VAULT] Invalid consumer address: "${params.consumer}" (expected G..., M..., C..., or W... StrKey).`
+    );
+  }
+  const parsedProvider = parseSorobanAddress(params.provider);
+  if (!parsedProvider.valid) {
+    throw new Error(
+      `[MESH:VAULT] Invalid provider address: "${params.provider}" (expected G..., M..., C..., or W... StrKey).`
+    );
+  }
+  if (areSameBaseSorobanAddress(baseConsumer, parsedProvider.baseAddress)) {
+    throw new Error(
+      '[MESH:VAULT] consumer and provider must resolve to distinct base addresses.'
+    );
+  }
+
   const client = getBazaarVaultClient();
+  const isMuxedProvider =
+    parsedProvider.kind === 'MUXED_CONTRACT' ||
+    parsedProvider.kind === 'MUXED_ACCOUNT';
+
+  if (isMuxedProvider) {
+    return client.lock_funds_muxed({
+      escrow_id: normalizedId,
+      token_contract: baseTokenContract,
+      consumer: baseConsumer,
+      provider_muxed: parsedProvider.address,
+      amount: mbzrToStroops(params.amountMbzr),
+      duration_secs: BigInt(params.durationSecs),
+    });
+  }
+
   return client.lock_funds({
     escrow_id: normalizedId,
-    token_contract: params.tokenContract,
-    consumer: params.consumer,
-    provider: params.provider,
+    token_contract: baseTokenContract,
+    consumer: baseConsumer,
+    provider: parsedProvider.baseAddress,
     amount: mbzrToStroops(params.amountMbzr),
     duration_secs: BigInt(params.durationSecs),
   });
 }
 
 /**
- * Release funds on state channel resolution
+ * Release funds on state channel resolution (CAP-84 safe: unwraps M.../W... consumer to base G.../C...).
  */
 export async function prepareReleaseFundsTx(escrowId: string, consumer: string) {
   const normalizedId = normalizeEscrowSymbol(escrowId);
+  const baseConsumer = resolveUnmuxedSorobanAddress(consumer);
+  if (!baseConsumer) {
+    throw new Error(
+      `[MESH:VAULT] Invalid consumer address: "${consumer}" (expected G..., M..., C..., or W... StrKey).`
+    );
+  }
   const client = getBazaarVaultClient();
   return client.release_funds({
     escrow_id: normalizedId,
-    consumer,
+    consumer: baseConsumer,
   });
 }
 
 /**
- * Dispute an escrow on fraud proof submission
+ * Dispute an escrow on fraud proof submission (CAP-84 safe: unwraps M.../W... caller to base G.../C...).
  */
 export async function prepareDisputeEscrowTx(escrowId: string, caller: string) {
   const normalizedId = normalizeEscrowSymbol(escrowId);
+  const baseCaller = resolveUnmuxedSorobanAddress(caller);
+  if (!baseCaller) {
+    throw new Error(
+      `[MESH:VAULT] Invalid caller address: "${caller}" (expected G..., M..., C..., or W... StrKey).`
+    );
+  }
   const client = getBazaarVaultClient();
   return client.dispute_escrow({
     escrow_id: normalizedId,
-    caller,
+    caller: baseCaller,
   });
 }
 

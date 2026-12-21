@@ -11,7 +11,13 @@ import {
 } from "@/lib/soroban-config";
 import { prisma } from "@/lib/prisma";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
-import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
+import {
+  isProtocol30HostCapable,
+  isTimelockActive,
+  isValidSorobanAddress,
+  PROTOCOL_30_VERSION,
+  resolveUnmuxedSorobanAddress,
+} from "@/lib/protocol30";
 import {
   verifyEscrowCallerOrWorker,
   isBuyerOrSteward,
@@ -1072,23 +1078,83 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        txResponse = await bazaarVaultService.resolveDispute(
-          {
-            escrowId: normalizedEscrowId,
-            adminAddress: adminAddress.trim(),
-            payoutToAddress: payoutToAddress.trim(),
-            ...(nonce !== undefined && nonce !== null && String(nonce).trim() !== ""
-              ? { nonce }
-              : {}),
-            ...(typeof contractId === "string" && contractId.trim()
-              ? { contractId: contractId.trim() }
-              : {}),
-            ...(amountStroops !== undefined && amountStroops !== null
-              ? { amountStroops }
-              : {}),
-          },
-          signer
-        );
+        const hostProtocolVersion = await bazaarVaultService.getHostProtocolVersion();
+        const allowClassicFallback = Boolean(body?.allowClassicFallback);
+        const expectedPqPublicKey =
+          typeof body?.expectedPqPublicKey === "string" &&
+          body.expectedPqPublicKey.trim()
+            ? body.expectedPqPublicKey.trim()
+            : undefined;
+
+        if (!isProtocol30HostCapable(hostProtocolVersion) && !allowClassicFallback) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: "CAP0087_PROTOCOL_UNSUPPORTED",
+              pqAuthApplied: false,
+              fallbackAvailable: true,
+              fallbackMode: "CLASSIC_ED25519_RESOLVE_DISPUTE",
+              hostProtocolVersion,
+              requiredProtocolVersion: PROTOCOL_30_VERSION,
+              error: `CAP-0087 ML-DSA-65 host verification is unavailable on protocolVersion=${hostProtocolVersion ?? "unknown"} (requires Protocol >= ${PROTOCOL_30_VERSION}). Pass allowClassicFallback: true to execute classic Ed25519 resolve_dispute.`,
+            },
+            { status: 503 }
+          );
+        }
+
+        try {
+          txResponse = await bazaarVaultService.resolveDispute(
+            {
+              escrowId: normalizedEscrowId,
+              adminAddress: adminAddress.trim(),
+              payoutToAddress: payoutToAddress.trim(),
+              protocolVersionOverride: hostProtocolVersion,
+              allowClassicFallback,
+              ...(expectedPqPublicKey ? { expectedPqPublicKey } : {}),
+              ...(nonce !== undefined && nonce !== null && String(nonce).trim() !== ""
+                ? { nonce }
+                : {}),
+              ...(typeof contractId === "string" && contractId.trim()
+                ? { contractId: contractId.trim() }
+                : {}),
+              ...(amountStroops !== undefined && amountStroops !== null
+                ? { amountStroops }
+                : {}),
+            },
+            signer
+          );
+        } catch (pqErr: any) {
+          const guardCode = String(pqErr?.code || "");
+          if (
+            guardCode === "CAP0087_PROTOCOL_UNSUPPORTED" ||
+            guardCode === "PQ_SEED_MISSING" ||
+            guardCode === "PQ_PUBKEY_PIN_MISSING" ||
+            guardCode === "PQ_PUBKEY_MISMATCH" ||
+            guardCode === "PQ_NONCE_REQUIRED" ||
+            guardCode === "PQ_NONCE_NOT_MONOTONIC"
+          ) {
+            const status =
+              guardCode === "PQ_NONCE_REQUIRED"
+                ? 400
+                : guardCode === "PQ_PUBKEY_MISMATCH" ||
+                    guardCode === "PQ_NONCE_NOT_MONOTONIC"
+                  ? 409
+                  : 503;
+            return NextResponse.json(
+              {
+                success: false,
+                code: guardCode,
+                pqAuthApplied: false,
+                fallbackAvailable: guardCode === "CAP0087_PROTOCOL_UNSUPPORTED",
+                hostProtocolVersion: pqErr?.hostProtocolVersion ?? hostProtocolVersion,
+                requiredProtocolVersion: PROTOCOL_30_VERSION,
+                error: pqErr?.message || `PQ dispute guard rejected (${guardCode}).`,
+              },
+              { status }
+            );
+          }
+          throw pqErr;
+        }
         const txHash = String(
           txResponse?.hash || txResponse?.txHash || ""
         ).trim();
@@ -1097,13 +1163,24 @@ export async function POST(req: NextRequest) {
             "On-chain RESOLVE succeeded without a transaction hash."
           );
         }
+        const pqAuthApplied =
+          txResponse?.settlementAuthMode !== "CLASSIC_ED25519_FALLBACK";
 
         const onChainConsumer = String(liveVault.consumer || "").trim();
+        const payoutBase = resolveUnmuxedSorobanAddress(payoutToAddress);
+        const onChainConsumerBase = resolveUnmuxedSorobanAddress(onChainConsumer);
+        const dbConsumerBase =
+          dbEscrow?.consumerUid && isValidAddress(dbEscrow.consumerUid)
+            ? resolveUnmuxedSorobanAddress(dbEscrow.consumerUid)
+            : null;
         const isConsumerRefund =
-          (onChainConsumer && payoutToAddress.trim() === onChainConsumer) ||
-          (dbEscrow?.consumerUid &&
+          (Boolean(onChainConsumer) &&
+            (payoutToAddress.trim() === onChainConsumer ||
+              Boolean(payoutBase && onChainConsumerBase && payoutBase === onChainConsumerBase))) ||
+          (Boolean(dbEscrow?.consumerUid) &&
             isValidAddress(dbEscrow.consumerUid) &&
-            payoutToAddress.trim() === String(dbEscrow.consumerUid).trim());
+            (payoutToAddress.trim() === String(dbEscrow.consumerUid).trim() ||
+              Boolean(payoutBase && dbConsumerBase && payoutBase === dbConsumerBase)));
 
         const resolvedStatus: "RELEASED" | "REFUNDED" = isConsumerRefund
           ? "REFUNDED"
@@ -1143,6 +1220,10 @@ export async function POST(req: NextRequest) {
             success: true,
             txHash,
             status: resolvedStatus,
+            pqAuthApplied,
+            settlementAuthMode:
+              txResponse?.settlementAuthMode || "ON_CHAIN_PQ_ML_DSA_65",
+            hostProtocolVersion,
             ...syncResult,
             result: txResponse,
           },

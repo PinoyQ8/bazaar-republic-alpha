@@ -1,4 +1,5 @@
 // Location: lib/pqEscrowAuth.ts
+import { createHash } from "node:crypto";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { StrKey } from "@stellar/stellar-sdk";
 
@@ -13,6 +14,16 @@ const MAX_U64 = (1n << 64n) - 1n;
 export const ML_DSA_65_PUBLIC_KEY_BYTES = 1952;
 export const ML_DSA_65_SIGNATURE_BYTES = 3309;
 export const ML_DSA_65_SEED_BYTES = 32;
+export const FIPS_204_MAX_CONTEXT_BYTES = 255;
+
+/**
+ * C87-3 opt-in v2 domain-separation constants (OFF by default; v1 remains active
+ * for deployed `CAQMHSA6M2LSDJIHDLPCFJMXC2DQNTNZHV6QMWD3IR6FW3FLR4J7EGEV`).
+ */
+export const PQ_ESCROW_AUTH_V2_DOMAIN_PREFIX = "PI-BAZAAR-ESCROW-AUTH-V2";
+export const PQ_ESCROW_AUTH_V2_CTX_PREFIX = "PI-BAZAAR-CAP87-CTX-V2:";
+
+export type PqEscrowPayloadVersion = "v1" | "v2";
 
 function decodeContractId(contractAddress: string): Buffer {
   if (typeof contractAddress !== "string") {
@@ -95,7 +106,9 @@ function parseFixedByteArray(
     }
     bytes = new Uint8Array(Buffer.from(hex, "hex"));
   } else if (input instanceof Uint8Array) {
-    bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    // Defensive copy so internal zeroization of derived local copies never mutates caller-owned buffers.
+    bytes = new Uint8Array(input.byteLength);
+    bytes.set(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
   } else {
     throw new Error(`${label} must be a Uint8Array, Buffer, or hex string.`);
   }
@@ -111,6 +124,42 @@ function parseFixedByteArray(
   }
 
   return bytes;
+}
+
+/**
+ * Strictly parses & validates a persistent 32-byte ML-DSA-65 (FIPS 204) seed (64 hex chars or 32B).
+ */
+export function parseMlDsa65Seed(
+  input: Uint8Array | Buffer | string
+): Uint8Array {
+  return parseFixedByteArray(
+    input,
+    ML_DSA_65_SEED_BYTES,
+    "ML-DSA-65 seed"
+  );
+}
+
+/**
+ * Deterministically derives the 1,952-byte FIPS 204 ML-DSA-65 public key from a persistent 32-byte seed
+ * and immediately zeroizes the expanded secret key.
+ */
+export function deriveMlDsa65PublicKeyFromSeed(
+  seed: Uint8Array | Buffer | string
+): Buffer {
+  const seedBytes = parseMlDsa65Seed(seed);
+  const keys = ml_dsa65.keygen(seedBytes);
+  try {
+    const pub = Buffer.from(keys.publicKey);
+    if (pub.length !== ML_DSA_65_PUBLIC_KEY_BYTES) {
+      throw new Error(
+        `Unexpected ML-DSA-65 public key length: ${pub.length} (expected ${ML_DSA_65_PUBLIC_KEY_BYTES})`
+      );
+    }
+    return pub;
+  } finally {
+    keys.secretKey.fill(0);
+    seedBytes.fill(0);
+  }
 }
 
 /**
@@ -227,10 +276,90 @@ export interface EscrowAuthPayloadParams {
   escrowId: string;
   amount: bigint | number | string;
   nonce: bigint | number | string;
+  /**
+   * C87-3 opt-in payload version. Defaults to `"v1"` (deployed contract parity).
+   * Setting `"v2"` requires `networkPassphrase` and binds `network_id` + FIPS 204 `ctx`.
+   */
+  payloadVersion?: PqEscrowPayloadVersion;
+  /** Required only when `payloadVersion === "v2"` (hashed via SHA-256 to 32-byte network_id). */
+  networkPassphrase?: string;
 }
 
 /**
- * Mirrors `build_escrow_auth_payload` in `bazaar-vault/src/lib.rs`:
+ * Computes the 32-byte Stellar/Pi `network_id = SHA-256(networkPassphrase)` for C87-3 v2 payloads.
+ */
+export function computeNetworkIdHash(networkPassphrase: string): Buffer {
+  if (typeof networkPassphrase !== "string" || !networkPassphrase.trim()) {
+    throw new Error("C87-3 v2 payload requires a non-empty networkPassphrase.");
+  }
+  return createHash("sha256").update(networkPassphrase.trim(), "utf8").digest();
+}
+
+/**
+ * Builds the non-empty 63-byte FIPS 204 ML-DSA context string for C87-3 v2:
+ *   ASCII("PI-BAZAAR-CAP87-CTX-V2:") (23B) || ScVal::Address(ScAddress::Contract(hash32)) (40B)
+ */
+export function buildEscrowMlDsaContextV2(contractAddress: string): Uint8Array {
+  const prefix = Buffer.from(PQ_ESCROW_AUTH_V2_CTX_PREFIX, "utf8");
+  const contractXdr = encodeContractAddressXdr(contractAddress);
+  const ctx = Buffer.concat([prefix, contractXdr]);
+  if (ctx.length > FIPS_204_MAX_CONTEXT_BYTES) {
+    throw new Error(
+      `FIPS 204 context exceeds ${FIPS_204_MAX_CONTEXT_BYTES} bytes (got ${ctx.length}).`
+    );
+  }
+  return new Uint8Array(ctx);
+}
+
+/**
+ * C87-3 opt-in v2 escrow payload with network_id and versioned domain prefix:
+ *   ASCII("PI-BAZAAR-ESCROW-AUTH-V2") (24B) || SHA256(networkPassphrase) (32B) || v1_payload
+ */
+export function buildEscrowAuthPayloadV2(
+  params: EscrowAuthPayloadParams & { networkPassphrase: string }
+): Buffer {
+  const networkId = computeNetworkIdHash(params.networkPassphrase);
+  const v1Payload = buildEscrowAuthPayload({
+    ...params,
+    payloadVersion: "v1",
+  });
+  return Buffer.concat([
+    Buffer.from(PQ_ESCROW_AUTH_V2_DOMAIN_PREFIX, "utf8"),
+    networkId,
+    v1Payload,
+  ]);
+}
+
+function resolvePayloadAndContext(params: EscrowAuthPayloadParams): {
+  payload: Buffer;
+  context?: Uint8Array;
+  payloadVersion: PqEscrowPayloadVersion;
+} {
+  const version: PqEscrowPayloadVersion = params.payloadVersion ?? "v1";
+  if (version === "v2") {
+    if (!params.networkPassphrase || !params.networkPassphrase.trim()) {
+      throw new Error(
+        "C87-3 v2 escrow auth requires networkPassphrase for network_id domain binding."
+      );
+    }
+    return {
+      payload: buildEscrowAuthPayloadV2({
+        ...params,
+        networkPassphrase: params.networkPassphrase,
+      }),
+      context: buildEscrowMlDsaContextV2(params.contractId),
+      payloadVersion: "v2",
+    };
+  }
+  return {
+    payload: buildEscrowAuthPayload(params),
+    context: undefined,
+    payloadVersion: "v1",
+  };
+}
+
+/**
+ * Mirrors `build_escrow_auth_payload` in `bazaar-vault/src/lib.rs` (v1 wire format):
  * contract_xdr (40B) || action_symbol_xdr || escrow_id_symbol_xdr || amount_i128_be (16B) || nonce_u64_be (8B)
  */
 export function buildEscrowAuthPayload(params: EscrowAuthPayloadParams): Buffer {
@@ -271,11 +400,13 @@ export interface StrictPqVerificationResult {
   valid: boolean;
   error?: string;
   payloadHex?: string;
+  payloadVersion?: PqEscrowPayloadVersion;
 }
 
 /**
  * Strict ML-DSA-65 verification helper returning a structured result with explicit error reasons
  * and zero silent pass-through on malformed payloads, hex, lengths, all-zero keys/sigs, or crypto errors.
+ * Defaults to v1 wire parity; pass `payloadVersion: "v2"` + `networkPassphrase` for opt-in C87-3 v2.
  */
 export function verifyEscrowAuthWithMlDsa65Strict(
   params: EscrowAuthPayloadParams,
@@ -283,23 +414,27 @@ export function verifyEscrowAuthWithMlDsa65Strict(
   publicKey: Uint8Array | Buffer | string
 ): StrictPqVerificationResult {
   try {
-    const payload = buildEscrowAuthPayload(params);
+    const { payload, context, payloadVersion } = resolvePayloadAndContext(params);
     const sigBytes = parseMlDsa65Signature(signature);
     const pubBytes = parseMlDsa65PublicKey(publicKey);
     const message = new Uint8Array(payload);
 
-    const verified = ml_dsa65.verify(sigBytes, message, pubBytes);
+    const verified = context
+      ? ml_dsa65.verify(sigBytes, message, pubBytes, { context })
+      : ml_dsa65.verify(sigBytes, message, pubBytes);
     if (!verified) {
       return {
         valid: false,
         error: "ML-DSA-65 signature verification failed.",
         payloadHex: payload.toString("hex"),
+        payloadVersion,
       };
     }
 
     return {
       valid: true,
       payloadHex: payload.toString("hex"),
+      payloadVersion,
     };
   } catch (err: unknown) {
     return {
@@ -327,6 +462,8 @@ export function verifyEscrowAuthWithMlDsa65(
 export interface SignedPqDisputeAuth {
   payload: Buffer;
   payloadHex: string;
+  payloadVersion: PqEscrowPayloadVersion;
+  contextHex: string | null;
   pqPublicKey: Buffer;
   pqPublicKeyHex: string;
   pqSignature: Buffer;
@@ -336,43 +473,73 @@ export interface SignedPqDisputeAuth {
 }
 
 /**
- * Signs the escrow authorization payload with ML-DSA-65 (FIPS 204) and verifies locally.
- * Optionally accepts a 32-byte `seed` for deterministic/test key generation.
+ * Signs the escrow authorization payload with ML-DSA-65 (FIPS 204) using a persistent 32-byte `seed`
+ * and verifies locally.
+ *
+ * C87-2: Unconditional ephemeral `ml_dsa65.keygen()` is intentionally disabled. A persistent 32-byte
+ * `seed` is strictly required, and when `expectedPublicKey` is provided, the derived public key MUST
+ * match the pinned `PqPubKey` byte-for-byte before signing proceeds.
+ * C87-3: Defaults to v1 wire parity; opt in to v2 via `params.payloadVersion = "v2"` + `networkPassphrase`.
  */
 export function signEscrowAuthWithMlDsa65(
   params: EscrowAuthPayloadParams,
-  seed?: Uint8Array
+  seed: Uint8Array | Buffer | string,
+  expectedPublicKey?: Uint8Array | Buffer | string
 ): SignedPqDisputeAuth {
-  if (seed !== undefined) {
-    if (!(seed instanceof Uint8Array)) {
-      throw new Error("ML-DSA-65 seed must be a Uint8Array.");
+  if (seed === undefined || seed === null || (typeof seed === "string" && !seed.trim())) {
+    throw new Error(
+      "PQ_SEED_MISSING: Persistent 32-byte ML-DSA-65 pqSeed is required; ephemeral keypair generation is disabled (C87-2)."
+    );
+  }
+
+  const seedBytes = parseMlDsa65Seed(seed);
+  const { payload, context, payloadVersion } = resolvePayloadAndContext(params);
+  const message = new Uint8Array(payload);
+
+  const keys = ml_dsa65.keygen(seedBytes);
+  seedBytes.fill(0);
+
+  const pqPublicKey = Buffer.from(keys.publicKey);
+  if (pqPublicKey.length !== ML_DSA_65_PUBLIC_KEY_BYTES) {
+    keys.secretKey.fill(0);
+    throw new Error(
+      `Unexpected ML-DSA-65 public key length: pub=${pqPublicKey.length} (expected ${ML_DSA_65_PUBLIC_KEY_BYTES})`
+    );
+  }
+
+  if (expectedPublicKey !== undefined && expectedPublicKey !== null) {
+    let pinnedBytes: Uint8Array;
+    try {
+      pinnedBytes = parseMlDsa65PublicKey(expectedPublicKey);
+    } catch (err) {
+      keys.secretKey.fill(0);
+      throw err;
     }
-    if (seed.length !== ML_DSA_65_SEED_BYTES) {
+    if (!Buffer.from(pinnedBytes).equals(pqPublicKey)) {
+      keys.secretKey.fill(0);
       throw new Error(
-        `ML-DSA-65 seed must be exactly ${ML_DSA_65_SEED_BYTES} bytes, got ${seed.length}`
+        "PQ_PUBKEY_MISMATCH: Derived ML-DSA-65 public key does not match pinned PqPubKey (C87-2)."
       );
     }
   }
 
-  const payload = buildEscrowAuthPayload(params);
-  const message = new Uint8Array(payload);
+  const sig = context
+    ? ml_dsa65.sign(message, keys.secretKey, { context })
+    : ml_dsa65.sign(message, keys.secretKey);
 
-  const keys = seed ? ml_dsa65.keygen(seed) : ml_dsa65.keygen();
-  const sig = ml_dsa65.sign(message, keys.secretKey);
-
-  if (!ml_dsa65.verify(sig, message, keys.publicKey)) {
+  const selfOk = context
+    ? ml_dsa65.verify(sig, message, keys.publicKey, { context })
+    : ml_dsa65.verify(sig, message, keys.publicKey);
+  if (!selfOk) {
+    keys.secretKey.fill(0);
     throw new Error("ML-DSA-65 local signature self-verification failed");
   }
 
-  const pqPublicKey = Buffer.from(keys.publicKey);
   const pqSignature = Buffer.from(sig);
-
-  if (
-    pqPublicKey.length !== ML_DSA_65_PUBLIC_KEY_BYTES ||
-    pqSignature.length !== ML_DSA_65_SIGNATURE_BYTES
-  ) {
+  if (pqSignature.length !== ML_DSA_65_SIGNATURE_BYTES) {
+    keys.secretKey.fill(0);
     throw new Error(
-      `Unexpected ML-DSA-65 lengths: pub=${pqPublicKey.length} (expected ${ML_DSA_65_PUBLIC_KEY_BYTES}), sig=${pqSignature.length} (expected ${ML_DSA_65_SIGNATURE_BYTES})`
+      `Unexpected ML-DSA-65 signature length: sig=${pqSignature.length} (expected ${ML_DSA_65_SIGNATURE_BYTES})`
     );
   }
 
@@ -381,6 +548,8 @@ export function signEscrowAuthWithMlDsa65(
   return {
     payload,
     payloadHex: payload.toString("hex"),
+    payloadVersion,
+    contextHex: context ? Buffer.from(context).toString("hex") : null,
     pqPublicKey,
     pqPublicKeyHex: pqPublicKey.toString("hex"),
     pqSignature,

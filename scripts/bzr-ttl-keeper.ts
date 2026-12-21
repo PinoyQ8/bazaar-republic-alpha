@@ -22,12 +22,20 @@ import {
   resolveTokenContractId,
   resolveServerSignerSecret,
 } from "../lib/soroban-config";
+import { resolveBaseContractAddress } from "../lib/protocol30";
+
+export const DEFAULT_EXPECTED_LEDGER_CADENCE_MS = 5_000;
+export const DEFAULT_SAFETY_THRESHOLD_SECS = 50_000; // ~13.89h -> 10,000 ledgers @ 5s/ledger
+export const DEFAULT_EXTEND_SECS = 500_000; // ~5.79d -> 100,000 ledgers @ 5s/ledger
+export const MAX_CALIBRATED_EXTEND_LEDGERS = 3_110_400; // ~180d @ 5s/ledger cap for auto-scaled extend
 
 export interface TtlKeeperConfig {
   rpcUrl: string;
   networkPassphrase: string;
   contractIds: string[];
   wasmHashFallback?: string;
+  /** C88-4: Expected ledger close cadence in ms (supports sub-second CAP-0088 cadences, e.g. 500ms). */
+  expectedLedgerCadenceMs: number;
   safetyThresholdLedgers: number;
   extendLedgers: number;
   baseFee: string;
@@ -65,6 +73,27 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(num) && num > 0 ? Math.trunc(num) : fallback;
 }
 
+function parseOptionalPositiveInt(raw: string | undefined): number | null {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.trunc(num) : null;
+}
+
+/**
+ * C88-4: Converts a target safety/extension duration (seconds) into ledgers under the configured
+ * CAP-0088 ledger cadence (milliseconds/ledger), preserving exact legacy defaults at 5,000 ms/ledger.
+ */
+export function calibrateLedgersForCadence(
+  targetSeconds: number,
+  cadenceMs: number = DEFAULT_EXPECTED_LEDGER_CADENCE_MS,
+  maxLedgers: number = MAX_CALIBRATED_EXTEND_LEDGERS
+): number {
+  const safeCadenceMs = Math.max(50, Math.trunc(cadenceMs));
+  const safeTargetSecs = Math.max(1, targetSeconds);
+  const rawLedgers = Math.ceil((safeTargetSecs * 1000) / safeCadenceMs);
+  return Math.max(1, Math.min(maxLedgers, rawLedgers));
+}
+
 export function parseTtlConfig(
   env: Record<string, string | undefined> = process.env,
   argv: string[] = process.argv.slice(2)
@@ -89,8 +118,8 @@ export function parseTtlConfig(
 
   const extraContracts = String(env.TTL_MONITORED_CONTRACTS || "")
     .split(",")
-    .map((c) => c.trim())
-    .filter((c) => c && StrKey.isValidContract(c));
+    .map((c) => resolveBaseContractAddress(c.trim()))
+    .filter((c): c is string => Boolean(c));
   for (const c of extraContracts) {
     if (!contractIds.includes(c)) contractIds.push(c);
   }
@@ -99,13 +128,39 @@ export function parseTtlConfig(
     .replace(/["'\r\n]/g, "")
     .trim();
 
+  const expectedLedgerCadenceMs = Math.max(
+    50,
+    parsePositiveInt(
+      env.TTL_EXPECTED_LEDGER_CADENCE_MS,
+      DEFAULT_EXPECTED_LEDGER_CADENCE_MS
+    )
+  );
+
+  // Explicit ledger overrides retain 100% precedence for existing CLI/PM2 setups.
+  // Otherwise, calibrate from seconds (TTL_SAFETY_THRESHOLD_SECS / TTL_EXTEND_SECS) using CAP-0088 cadence.
+  const explicitSafetyLedgers = parseOptionalPositiveInt(env.TTL_SAFETY_THRESHOLD_LEDGERS);
+  const safetyThresholdSecs = parsePositiveInt(
+    env.TTL_SAFETY_THRESHOLD_SECS,
+    DEFAULT_SAFETY_THRESHOLD_SECS
+  );
+  const safetyThresholdLedgers =
+    explicitSafetyLedgers ??
+    calibrateLedgersForCadence(safetyThresholdSecs, expectedLedgerCadenceMs);
+
+  const explicitExtendLedgers = parseOptionalPositiveInt(env.TTL_EXTEND_LEDGERS);
+  const extendSecs = parsePositiveInt(env.TTL_EXTEND_SECS, DEFAULT_EXTEND_SECS);
+  const extendLedgers =
+    explicitExtendLedgers ??
+    calibrateLedgersForCadence(extendSecs, expectedLedgerCadenceMs);
+
   return {
     rpcUrl: resolveSorobanRpcUrl(env),
     networkPassphrase: resolveNetworkPassphrase(env),
     contractIds,
     wasmHashFallback: /^[0-9a-fA-F]{64}$/.test(wasmHashRaw) ? wasmHashRaw : undefined,
-    safetyThresholdLedgers: parsePositiveInt(env.TTL_SAFETY_THRESHOLD_LEDGERS, 10_000),
-    extendLedgers: parsePositiveInt(env.TTL_EXTEND_LEDGERS, 100_000),
+    expectedLedgerCadenceMs,
+    safetyThresholdLedgers,
+    extendLedgers,
     baseFee: String(parsePositiveInt(env.TTL_BASE_FEE, 1_000_000)),
     pollIntervalMs: parsePositiveInt(env.TTL_POLL_INTERVAL_MS, 30 * 60 * 1000),
     maxConfirmAttempts: parsePositiveInt(env.TTL_MAX_CONFIRM_ATTEMPTS, 20),
@@ -133,12 +188,15 @@ export function getPersistentDurability(): xdr.ContractDataDurability {
 }
 
 export function buildInstanceKey(contractId: string): xdr.LedgerKey {
-  if (!StrKey.isValidContract(contractId)) {
-    throw new Error(`[TTL-KEEPER] Invalid contract ID: ${contractId}`);
+  const baseContractId = resolveBaseContractAddress(contractId);
+  if (!baseContractId) {
+    throw new Error(
+      `[TTL-KEEPER] Invalid contract ID: ${contractId} (expected C... or CAP-84 W... StrKey)`
+    );
   }
   return xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
-      contract: Address.fromString(contractId).toScAddress(),
+      contract: Address.fromString(baseContractId).toScAddress(),
       key: xdr.ScVal.scvLedgerKeyContractInstance(),
       durability: getPersistentDurability(),
     })
@@ -492,7 +550,7 @@ export async function runTtlKeeperCycle(
     `\n🛡️ [BZR TTL KEEPER] Polling ${config.contractIds.length} contract(s) on ${config.networkPassphrase} (${config.rpcUrl})`
   );
   console.log(
-    `📊 [KEEPER] Current Ledger: ${currentLedger} | Threshold: <= ${config.safetyThresholdLedgers} | Relative Extend: +${config.extendLedgers} | Mode: ${config.dryRun ? "DRY-RUN (READ-ONLY)" : "LIVE"}`
+    `📊 [KEEPER] Current Ledger: ${currentLedger} | Cadence: ${config.expectedLedgerCadenceMs}ms/ledger | Threshold: <= ${config.safetyThresholdLedgers} | Relative Extend: +${config.extendLedgers} | Mode: ${config.dryRun ? "DRY-RUN (READ-ONLY)" : "LIVE"}`
   );
 
   const reports: MonitoredEntryReport[] = [];

@@ -4,6 +4,12 @@ import {
   resolveSorobanRpcUrl,
   resolveVaultContractId,
 } from '@/lib/soroban-config';
+import {
+  compareLedgerProgress,
+  isProtocol30HostCapable,
+  normalizeLedgerTimestampMs,
+  type LedgerProgressPoint,
+} from '@/lib/protocol30';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +18,9 @@ const CONTRACT_ID = resolveVaultContractId() || (process.env.CONTRACT_ID || '').
 
 const RPC_TIMEOUT_MS = 4000;
 const FALLBACK_LEDGER = 4255231;
+
+// C88-3: In-process CAP-0088 ledger progression anchor (sequence + millisecond closeTime)
+let lastObservedLedger: LedgerProgressPoint | null = null;
 
 function createRpcServer(url: string): StellarRpc.Server {
   return new StellarRpc.Server(url, {
@@ -45,6 +54,28 @@ export async function GET() {
 
     const currentLedger = latestLedgerRes?.sequence || FALLBACK_LEDGER;
     const protocolVersion = String(latestLedgerRes?.protocolVersion ?? 'unknown');
+    const rawCloseTime =
+      (latestLedgerRes as any)?.closeTimeMs ??
+      (latestLedgerRes as any)?.ledgerCloseTimeMs ??
+      (latestLedgerRes as any)?.closeTime ??
+      (latestLedgerRes as any)?.ledgerCloseTime ??
+      null;
+    const closeTimeMs = normalizeLedgerTimestampMs(rawCloseTime);
+
+    const currentPoint: LedgerProgressPoint = {
+      sequence: currentLedger,
+      closeTime: closeTimeMs,
+    };
+    const progress = lastObservedLedger
+      ? compareLedgerProgress(lastObservedLedger, currentPoint)
+      : null;
+
+    if (progress?.isRegression) {
+      console.warn(`[MESH-SCAN][CAP-88] Ledger regression detected: ${progress.reason}`);
+    } else if (latestLedgerRes?.sequence) {
+      lastObservedLedger = currentPoint;
+    }
+
     const startLedger = Math.max(1, currentLedger - 10);
 
     let eventsCount = 0;
@@ -81,12 +112,33 @@ export async function GET() {
           uptime_shield: 92,
           events_count: eventsCount,
           monitored_contract: CONTRACT_ID || 'ALL',
+          close_time_ms: closeTimeMs !== null ? closeTimeMs.toString() : null,
+          same_second_subsecond_advance: progress?.sameSecondSubsecondAdvance ?? false,
         },
         network: {
           rpcUrl: RPC_URL,
           latestLedger: currentLedger,
           protocolVersion,
+          cap87HostCapable: isProtocol30HostCapable(latestLedgerRes?.protocolVersion),
           scannedFromLedger: startLedger,
+          cap88Progress: progress
+            ? {
+                status: progress.status,
+                valid: progress.valid,
+                isRegression: progress.isRegression,
+                sameSecondSubsecondAdvance: progress.sameSecondSubsecondAdvance,
+                deltaMs: progress.deltaMs !== null ? progress.deltaMs.toString() : null,
+                prevCloseTimeMs:
+                  progress.prevCloseTimeMs !== null
+                    ? progress.prevCloseTimeMs.toString()
+                    : null,
+                nextCloseTimeMs:
+                  progress.nextCloseTimeMs !== null
+                    ? progress.nextCloseTimeMs.toString()
+                    : null,
+                reason: progress.reason,
+              }
+            : null,
         },
       },
       { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }

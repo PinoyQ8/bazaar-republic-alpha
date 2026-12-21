@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { resolveBaseAccountAddress } from '@/lib/protocol30';
 
 // 🚨 The MESH relies strictly on app/types/global.d.ts for Window.Pi
 // Do not declare it here.
@@ -32,17 +33,18 @@ export default function MeshClaim() {
   }, []);
 
   const executeClaimMatrix = async () => {
-    if (!walletAddress.startsWith("G") || walletAddress.length !== 56) {
-      logToTerminal("❌ MESH HALT: Invalid Public Key format.");
+    const baseAccount = resolveBaseAccountAddress(walletAddress);
+    if (!baseAccount) {
+      logToTerminal("❌ MESH HALT: Invalid L1 account address (expected G... or M... StrKey).");
       return;
     }
 
     setIsLoading(true);
-    logToTerminal(`Initiating Pre-Flight check for: ${walletAddress.substring(0, 8)}...`);
+    logToTerminal(`Initiating Pre-Flight check for: ${baseAccount.substring(0, 8)}...`);
 
     try {
-      // Phase 2: The Trustline Gate (Horizon Ledger Scan)
-      const horizonRes = await fetch(`${HORIZON_URL}/accounts/${walletAddress}`);
+      // Phase 2: The Trustline Gate (Horizon Ledger Scan on unmuxed base G... account)
+      const horizonRes = await fetch(`${HORIZON_URL}/accounts/${baseAccount}`);
       
       if (!horizonRes.ok) {
         throw new Error("Wallet not found on Horizon Testnet. Is it funded?");
@@ -65,7 +67,7 @@ export default function MeshClaim() {
       const claimRes = await fetch('/api/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wallet_address: walletAddress })
+        body: JSON.stringify({ wallet_address: baseAccount })
       });
 
       const claimData = await claimRes.json();
