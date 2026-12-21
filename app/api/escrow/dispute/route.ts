@@ -5,11 +5,12 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import {
   bazaarVaultService,
-  BAZAAR_VAULT_CONTRACT_ID,
+  hasConfiguredVaultContract,
 } from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
+  resolveVaultContractId,
 } from "@/lib/soroban-config";
 import { isValidSorobanAddress } from "@/lib/protocol30";
 import {
@@ -243,12 +244,14 @@ export async function POST(req: NextRequest) {
     // Derive initiator strictly from verified caller identity
     const initiatorUid = caller.uid;
 
-    // Synchronize on-chain Soroban dispute flag before flipping DB status (fail closed if on-chain lock exists)
+    // Synchronize on-chain Soroban dispute flag before flipping DB status (skip non-blockingly when Mainnet vaultContract is null)
     let chainDisputeHash: string | null = null;
+    const activeVaultContractId = resolveVaultContractId();
     const normalizedEscrowId = tryNormalizeEscrowSymbol(escrow.escrowId);
-    const liveVault = normalizedEscrowId
-      ? await bazaarVaultService.getVault(normalizedEscrowId).catch(() => null)
-      : null;
+    const liveVault =
+      normalizedEscrowId && hasConfiguredVaultContract()
+        ? await bazaarVaultService.getVault(normalizedEscrowId).catch(() => null)
+        : null;
 
     // Enforce buyer/seller/steward authorization on this escrow
     const authorizedParty = await isPartyOrSteward(caller, {
@@ -377,7 +380,7 @@ export async function POST(req: NextRequest) {
       where: { id: escrow.id },
       data: {
         status: "DISPUTED",
-        contractId: BAZAAR_VAULT_CONTRACT_ID,
+        contractId: activeVaultContractId || escrow.contractId || null,
         ...(chainDisputeHash ? { sorobanTxHash: chainDisputeHash } : {}),
       },
     });

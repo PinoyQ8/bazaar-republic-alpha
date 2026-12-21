@@ -6,14 +6,12 @@ import prisma from "@/lib/prisma";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
 import { canAccessSubSection } from "@/app/lib/governance/tierRbac";
 import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
-import {
-  bazaarVaultService,
-  SAC_TOKEN_CONTRACT,
-  BAZAAR_VAULT_CONTRACT_ID,
-} from "@/services/bazaarVaultService";
+import { bazaarVaultService } from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
+  resolveTokenContractId,
+  resolveVaultContractId,
 } from "@/lib/soroban-config";
 import { isValidSorobanAddress } from "@/lib/protocol30";
 
@@ -486,6 +484,35 @@ export async function POST(req: NextRequest) {
       ? BigInt(60)
       : BigInt(Math.max(1, Math.round(timelockHours * 3600)));
 
+    const activeVaultContractId = resolveVaultContractId();
+    if (!activeVaultContractId) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "VAULT_CONTRACT_NOT_CONFIGURED",
+          error:
+            "On-chain escrow vault contract is not configured for the active network (Mainnet isolation active; vaultContract is null).",
+        },
+        { status: 503 }
+      );
+    }
+
+    const effectiveTokenContract = (
+      (typeof body.tokenContract === "string" ? body.tokenContract.trim() : "") ||
+      resolveTokenContractId()
+    ).trim();
+    if (!effectiveTokenContract) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TOKEN_CONTRACT_NOT_CONFIGURED",
+          error:
+            "On-chain escrow token contract is not configured for the active network.",
+        },
+        { status: 503 }
+      );
+    }
+
     const secretKey = resolveServerSignerSecret();
 
     if (!secretKey || !StrKey.isValidEd25519SecretSeed(secretKey)) {
@@ -501,7 +528,7 @@ export async function POST(req: NextRequest) {
 
     const relayerKeypair = Keypair.fromSecret(secretKey);
 
-    // Resolve distinct buyer & provider G-addresses without silently substituting the relayer/admin wallet
+    // Resolve distinct buyer & provider Soroban addresses without silently substituting the relayer/admin wallet
     const consumerAddress = await resolveWalletAddress(db, consumerRaw);
     const providerAddress = await resolveWalletAddress(db, providerRaw);
 
@@ -527,14 +554,14 @@ export async function POST(req: NextRequest) {
     }
 
     console.log(
-      `[ESCROW-LOCK] Submitting Soroban lock for ${escrowId} on ${BAZAAR_VAULT_CONTRACT_ID}...`
+      `[ESCROW-LOCK] Submitting Soroban lock for ${escrowId} on ${activeVaultContractId}...`
     );
 
     // 4. Submit on-chain via BazaarVaultService
     const txResponse = await bazaarVaultService.lockFunds(
       {
         escrowId,
-        tokenContract: body.tokenContract || SAC_TOKEN_CONTRACT,
+        tokenContract: effectiveTokenContract,
         consumerAddress,
         providerAddress,
         amount: amountStroops,
@@ -587,7 +614,7 @@ export async function POST(req: NextRequest) {
             ...(verifiedPaymentId ? { paymentId: verifiedPaymentId } : {}),
             txid: txHash,
             sorobanTxHash: txHash,
-            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            contractId: activeVaultContractId,
             updatedAt: new Date(),
           },
           create: {
@@ -603,7 +630,7 @@ export async function POST(req: NextRequest) {
               body.description || "Project Bazaar E-Network Escrow",
             txid: txHash,
             sorobanTxHash: txHash,
-            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            contractId: activeVaultContractId,
           },
         });
       }

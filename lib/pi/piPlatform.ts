@@ -40,18 +40,67 @@ export function buildPiUrl(baseUrl: string, path: string): string {
   return `${cleanBase}${cleanPath}`;
 }
 
+export const PI_PLATFORM_TIMEOUT_MS = 8000;
+
+export interface PiPlatformResponse {
+  ok: boolean;
+  status: number;
+  timedOut?: boolean;
+  data: Record<string, unknown>;
+}
+
+function isAbortOrTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = String((err as { name?: unknown }).name || "");
+  const message = String((err as { message?: unknown }).message || "").toLowerCase();
+  return (
+    name === "AbortError" ||
+    name === "TimeoutError" ||
+    message.includes("aborted") ||
+    message.includes("timed out") ||
+    message.includes("timeout")
+  );
+}
+
+export function isPiAlreadyCompletedResponse(res: PiPlatformResponse): boolean {
+  const errCode =
+    typeof res.data?.error === "string" ? res.data.error.trim().toLowerCase() : "";
+  const payment =
+    res.data?.payment && typeof res.data.payment === "object"
+      ? (res.data.payment as PiPaymentNetworkInfo)
+      : null;
+  return (
+    errCode === "already_completed" ||
+    Boolean(payment?.status?.developer_completed)
+  );
+}
+
+export function isPiAlreadyApprovedResponse(res: PiPlatformResponse): boolean {
+  const errCode =
+    typeof res.data?.error === "string" ? res.data.error.trim().toLowerCase() : "";
+  const payment =
+    res.data?.payment && typeof res.data.payment === "object"
+      ? (res.data.payment as PiPaymentNetworkInfo)
+      : null;
+  return (
+    errCode === "already_approved" ||
+    Boolean(payment?.status?.developer_approved)
+  );
+}
+
 async function piRequest(
   env: ResolvedMeshEnv,
   path: string,
-  init?: RequestInit
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<PiPlatformResponse> {
   const isMainnet = env.network === "mainnet";
   const apiKey = env.piApiKey?.trim() || "";
   if (!apiKey) {
     return {
       ok: false,
-      status: 500,
+      status: 503,
       data: {
+        code: "PI_API_KEY_NOT_CONFIGURED",
         error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
           isMainnet ? "PI_MAINNET_API_KEY" : "PI_TESTNET_API_KEY"
         }).`,
@@ -66,18 +115,38 @@ async function piRequest(
       : "https://api.minepi.com/v2"
     : rawBaseUrl || "https://api.minepi.com/v2";
   const url = buildPiUrl(baseUrl, path);
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Key ${apiKey}`,
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
-    signal: init?.signal ?? AbortSignal.timeout(10000),
-  });
+  const timeoutMs = init?.timeoutMs ?? PI_PLATFORM_TIMEOUT_MS;
+  const { timeoutMs: _ignoredTimeout, ...fetchInit } = init || {};
+  void _ignoredTimeout;
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return { ok: res.ok, status: res.status, data };
+  try {
+    const res = await fetch(url, {
+      ...fetchInit,
+      headers: {
+        Authorization: `Key ${apiKey}`,
+        "Content-Type": "application/json",
+        ...(fetchInit?.headers || {}),
+      },
+      signal: fetchInit?.signal ?? AbortSignal.timeout(timeoutMs),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ok: res.ok, status: res.status, data };
+  } catch (err: unknown) {
+    const timedOut = isAbortOrTimeoutError(err);
+    const detail = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      status: timedOut ? 504 : 502,
+      timedOut,
+      data: {
+        code: timedOut ? "PI_PLATFORM_TIMEOUT" : "PI_PLATFORM_UNREACHABLE",
+        error: timedOut
+          ? `Pi Platform request timed out after ${timeoutMs}ms (${path}).`
+          : `Pi Platform network request failed (${detail}).`,
+      },
+    };
+  }
 }
 
 export async function fetchAndAssertPiPaymentNetwork(

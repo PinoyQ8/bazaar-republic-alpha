@@ -5,11 +5,12 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { prisma } from "@/lib/prisma";
 import {
   bazaarVaultService,
-  BAZAAR_VAULT_CONTRACT_ID,
+  hasConfiguredVaultContract,
 } from "@/services/bazaarVaultService";
 import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
+  resolveVaultContractId,
 } from "@/lib/soroban-config";
 import { isValidSorobanAddress } from "@/lib/protocol30";
 import {
@@ -91,12 +92,13 @@ export async function POST(req: NextRequest) {
     const matchIds = Array.from(new Set([escrowId, rawEscrowId]));
     let existing: any = null;
     if (db?.escrowLock) {
+      let dbTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         existing = await Promise.race([
           db.escrowLock.findFirst({ where: { escrowId: { in: matchIds } } }),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error("DB_TIMEOUT")), 2000)
-          ),
+          new Promise((_, reject) => {
+            dbTimer = setTimeout(() => reject(new Error("DB_TIMEOUT")), 2500);
+          }),
         ]);
 
         if (existing) {
@@ -127,12 +129,15 @@ export async function POST(req: NextRequest) {
           "[RELEASE_DB_PRECHECK_WARN]",
           dbCheckErr?.message || dbCheckErr
         );
+      } finally {
+        if (dbTimer) clearTimeout(dbTimer);
       }
     }
 
-    const liveVault = await bazaarVaultService
-      .getVault(escrowId)
-      .catch(() => null);
+    const activeVaultContractId = resolveVaultContractId();
+    const liveVault = hasConfiguredVaultContract()
+      ? await bazaarVaultService.getVault(escrowId).catch(() => null)
+      : null;
 
     if (!liveVault && !existing) {
       return NextResponse.json(
@@ -240,7 +245,7 @@ export async function POST(req: NextRequest) {
             status: "RELEASED",
             sorobanTxHash: txHash,
             txid: txHash,
-            contractId: BAZAAR_VAULT_CONTRACT_ID,
+            contractId: activeVaultContractId || existing?.contractId || null,
             updatedAt: new Date(),
           },
         })

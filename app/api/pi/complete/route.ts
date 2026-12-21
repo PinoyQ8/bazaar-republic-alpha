@@ -2,9 +2,32 @@ import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
-import { completePiPayment } from "@/lib/pi/piPlatform";
+import {
+  completePiPayment,
+  isPiAlreadyCompletedResponse,
+} from "@/lib/pi/piPlatform";
+import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
 export const dynamic = "force-dynamic";
+
+const PI_COMPLETE_DB_TIMEOUT_MS = 3000;
+
+async function withDbTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`DB_TIMEOUT:${label} (${PI_COMPLETE_DB_TIMEOUT_MS}ms)`)),
+          PI_COMPLETE_DB_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 async function settleIdempotently(params: {
   txid: string;
@@ -15,7 +38,10 @@ async function settleIdempotently(params: {
   const { txid, amount, requestedUid, piUserUid } = params;
   const db = prisma as any;
   const existingLog = db.ledgerLog
-    ? await db.ledgerLog.findFirst({ where: { txHash: txid } })
+    ? await withDbTimeout<any>(
+        db.ledgerLog.findFirst({ where: { txHash: txid } }),
+        "ledgerLog_findFirst"
+      ).catch(() => null)
     : null;
 
   const lookupUid = requestedUid || existingLog?.uid || piUserUid || "";
@@ -24,40 +50,46 @@ async function settleIdempotently(params: {
 
   try {
     if (!existingLog) {
-      await db.$transaction(async (tx: any) => {
-        if (tx.ledgerLog) {
-          await tx.ledgerLog.create({
-            data: {
-              uid: lookupUid || "UNKNOWN_PIONEER",
-              amount: String(amount),
-              asset: "PI",
-              txHash: txid,
-              status: "COMPLETED",
-            },
-          });
-        }
-
-        if (lookupUid && Number.isFinite(amount) && amount > 0 && tx.pioneerNode) {
-          const targetNode = await tx.pioneerNode.findUnique({
-            where: { uid: lookupUid },
-          });
-          if (targetNode) {
-            updatedNode = await tx.pioneerNode.update({
-              where: { uid: lookupUid },
+      await withDbTimeout(
+        db.$transaction(async (tx: any) => {
+          if (tx.ledgerLog) {
+            await tx.ledgerLog.create({
               data: {
-                stakedPi: { increment: amount },
-                lastActivityTimestamp: new Date(),
+                uid: lookupUid || "UNKNOWN_PIONEER",
+                amount: String(amount),
+                asset: "PI",
+                txHash: txid,
+                status: "COMPLETED",
               },
             });
-          } else {
-            console.warn(
-              `[PI-COMPLETE] PioneerNode [${lookupUid}] not found; stakedPi not incremented.`
-            );
           }
-        }
-      });
+
+          if (lookupUid && Number.isFinite(amount) && amount > 0 && tx.pioneerNode) {
+            const targetNode = await tx.pioneerNode.findUnique({
+              where: { uid: lookupUid },
+            });
+            if (targetNode) {
+              updatedNode = await tx.pioneerNode.update({
+                where: { uid: lookupUid },
+                data: {
+                  stakedPi: { increment: amount },
+                  lastActivityTimestamp: new Date(),
+                },
+              });
+            } else {
+              console.warn(
+                `[PI-COMPLETE] PioneerNode [${lookupUid}] not found; stakedPi not incremented.`
+              );
+            }
+          }
+        }),
+        "pi_complete_tx"
+      );
     } else if (lookupUid && lookupUid !== "UNKNOWN_PIONEER" && db.pioneerNode) {
-      updatedNode = await db.pioneerNode.findUnique({ where: { uid: lookupUid } });
+      updatedNode = await withDbTimeout(
+        db.pioneerNode.findUnique({ where: { uid: lookupUid } }),
+        "pioneerNode_findUnique"
+      );
     }
   } catch (dbErr: any) {
     console.warn("[PI-COMPLETE DB WARN]", dbErr?.message || dbErr);
@@ -89,9 +121,28 @@ export async function POST(req: NextRequest) {
 
     const db = prisma as any;
 
-    // 1. Short-circuit known txid replays before hitting Pi Platform
+    // 1. Enforce PioneerNode.isFrozen standing check before completing payment
+    if (requestedUid) {
+      const standing = await checkPioneerPaymentStanding(requestedUid);
+      if (!standing.allowed || standing.nodeFrozen) {
+        return NextResponse.json(
+          {
+            success: false,
+            nodeFrozen: true,
+            error: "Payment completion blocked: Pioneer node is frozen or sanctioned.",
+            reason: standing.reason,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // 2. Short-circuit known txid replays before hitting Pi Platform (bounded timeout)
     const existingLog = db.ledgerLog
-      ? await db.ledgerLog.findFirst({ where: { txHash: txid } })
+      ? await withDbTimeout<any>(
+          db.ledgerLog.findFirst({ where: { txHash: txid } }),
+          "ledgerLog_precheck"
+        ).catch(() => null)
       : null;
 
     if (existingLog) {
@@ -117,7 +168,21 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const env = getMeshServerEnv({ requireApiKey: true, req });
+    const env = getMeshServerEnv({ requireApiKey: false, req });
+    if (!env.piApiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PI_API_KEY_NOT_CONFIGURED",
+          error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
+            env.network === "mainnet"
+              ? "PI_MAINNET_API_KEY"
+              : "PI_TESTNET_API_KEY"
+          }).`,
+        },
+        { status: 503 }
+      );
+    }
 
     console.log(
       `[PI-COMPLETE] Completing payment ${paymentId} (${env.network}) with txid ${txid}...`
@@ -126,9 +191,7 @@ export async function POST(req: NextRequest) {
     const piRes = await completePiPayment(env, paymentId, txid);
     const data = piRes.data as any;
     if (!piRes.ok) {
-      const alreadyCompleted =
-        data?.error === "already_completed" &&
-        data?.payment?.status?.developer_completed === true;
+      const alreadyCompleted = isPiAlreadyCompletedResponse(piRes);
 
       if (alreadyCompleted) {
         const paymentObj = data.payment;

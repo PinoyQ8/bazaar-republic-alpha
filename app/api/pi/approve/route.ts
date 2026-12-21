@@ -4,7 +4,9 @@ import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import {
   approvePiPayment,
   fetchAndAssertPiPaymentNetwork,
+  isPiAlreadyApprovedResponse,
 } from "@/lib/pi/piPlatform";
+import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const env = getMeshServerEnv({ requireApiKey: true, req });
+    const env = getMeshServerEnv({ requireApiKey: false, req });
+    if (!env.piApiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PI_API_KEY_NOT_CONFIGURED",
+          error: `Missing server Pi API key for ${env.network.toUpperCase()} (${
+            env.network === "mainnet"
+              ? "PI_MAINNET_API_KEY"
+              : "PI_TESTNET_API_KEY"
+          }).`,
+        },
+        { status: 503 }
+      );
+    }
 
     // 1. Inspect payment details & assert network alignment before approving
     const inspectRes = await fetchAndAssertPiPaymentNetwork(env, paymentId);
@@ -39,6 +55,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const piUserUid =
+      typeof inspectRes.payment.user_uid === "string" &&
+      inspectRes.payment.user_uid.trim()
+        ? inspectRes.payment.user_uid.trim()
+        : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+        ? body.pioneerUid.trim()
+        : null;
+    const standing = await checkPioneerPaymentStanding(piUserUid);
+    if (!standing.allowed || standing.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          nodeFrozen: true,
+          error: "Payment approval blocked: Pioneer node is frozen or sanctioned.",
+          reason: standing.reason,
+        },
+        { status: 403 }
+      );
+    }
+
     const amount = Number(inspectRes.payment.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
@@ -47,12 +83,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (inspectRes.payment.status?.developer_approved) {
+      return NextResponse.json({
+        success: true,
+        idempotentReplay: true,
+        asset: "PI",
+        amount,
+        payment: inspectRes.payment,
+      });
+    }
+
     // 2. Approve payment with Pi Platform API
     console.log(
       `[PI-APPROVE] Approving ${amount} PI (${env.network}) for paymentId: ${paymentId}`
     );
     const approveRes = await approvePiPayment(env, paymentId);
     if (!approveRes.ok) {
+      if (isPiAlreadyApprovedResponse(approveRes)) {
+        return NextResponse.json({
+          success: true,
+          idempotentReplay: true,
+          asset: "PI",
+          amount,
+          payment: approveRes.data?.payment ?? inspectRes.payment ?? approveRes.data,
+        });
+      }
       console.error("[PI-APPROVE REJECTED]", approveRes.status);
       return NextResponse.json(
         {

@@ -52,6 +52,30 @@ function getSettlementPrisma(): any {
   return null;
 }
 
+const STANDING_DB_TIMEOUT_MS = 2500;
+const SETTLEMENT_DB_TIMEOUT_MS = 3500;
+
+async function withDbTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`DB_TIMEOUT:${label} (${timeoutMs}ms)`)),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export interface SettlePiPaymentInput {
   paymentId: string;
   txid: string;
@@ -62,6 +86,8 @@ export interface SettlePiPaymentInput {
   merchantUid?: string | null;
   amount?: number | string | null;
   rawPayment?: Record<string, unknown>;
+  /** Optional already-verified standing check from the same request to avoid duplicate DB round-trips. */
+  precheckedStanding?: PioneerPaymentStandingResult | null;
 }
 
 function isUniqueConstraintError(err: unknown): boolean {
@@ -126,16 +152,20 @@ export async function checkPioneerPaymentStanding(
   }
 
   try {
-    const node = await prisma.pioneerNode.findUnique({
-      where: { uid: cleanUid },
-      select: {
-        uid: true,
-        status: true,
-        isFrozen: true,
-        isUnderRemoteRescue: true,
-        quarantineStatus: true,
-      },
-    });
+    const node = await withDbTimeout<any>(
+      prisma.pioneerNode.findUnique({
+        where: { uid: cleanUid },
+        select: {
+          uid: true,
+          status: true,
+          isFrozen: true,
+          isUnderRemoteRescue: true,
+          quarantineStatus: true,
+        },
+      }),
+      STANDING_DB_TIMEOUT_MS,
+      "pioneer_standing"
+    );
 
     if (!node) {
       return { allowed: true, nodeFrozen: false };
@@ -219,7 +249,10 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     warnings.push("PRISMA_CLIENT_UNAVAILABLE");
   }
 
-  const standing = await checkPioneerPaymentStanding(cleanPioneerUid);
+  const standing =
+    input.precheckedStanding && !input.precheckedStanding.warning
+      ? input.precheckedStanding
+      : await checkPioneerPaymentStanding(cleanPioneerUid);
   if (standing.warning) {
     warnings.push(standing.warning);
   }
@@ -228,120 +261,186 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
     warnings.push(standing.reason || `NODE_FROZEN:${cleanPioneerUid || "UNKNOWN"}`);
   }
 
+  // Run independent post-completion persistence writes concurrently under bounded timeouts
+  // so Pi Browser's onReadyForServerCompletion callback never stalls on serial slow DB writes.
+  const writeTasks: Array<Promise<void>> = [];
+
   // Block settlement ledger/payment/escrow mutations when node is frozen/sanctioned
   if (!nodeFrozen && prisma?.payment?.upsert) {
     if (!cleanPioneerUid) {
       warnings.push("MISSING_PIONEER_UID_FOR_PAYMENT_UPSERT");
     } else {
-      try {
-        await prisma.payment.upsert({
-          where: { paymentId },
-          update: {
-            txid,
-            amount: numericAmount,
-            status: "COMPLETED",
-          },
-          create: {
-            paymentId,
-            txid,
-            payerUid: cleanPioneerUid,
-            merchantUid,
-            amount: numericAmount,
-            status: "COMPLETED",
-          },
-        });
-        paymentRecorded = true;
-      } catch (err) {
-        const msg = (err as Error)?.message || String(err);
-        console.warn("[SETTLEMENT_HOOK] Payment upsert skipped/failed:", err);
-        warnings.push(`PAYMENT_UPSERT_FAILED:${msg}`);
-      }
+      writeTasks.push(
+        (async () => {
+          try {
+            await withDbTimeout(
+              prisma.payment.upsert({
+                where: { paymentId },
+                update: {
+                  txid,
+                  amount: numericAmount,
+                  status: "COMPLETED",
+                },
+                create: {
+                  paymentId,
+                  txid,
+                  payerUid: cleanPioneerUid,
+                  merchantUid,
+                  amount: numericAmount,
+                  status: "COMPLETED",
+                },
+              }),
+              SETTLEMENT_DB_TIMEOUT_MS,
+              "payment_upsert"
+            );
+            paymentRecorded = true;
+          } catch (err) {
+            if (isUniqueConstraintError(err) && prisma?.payment?.findFirst) {
+              try {
+                const existingPayment = await withDbTimeout<any>(
+                  prisma.payment.findFirst({
+                    where: { OR: [{ paymentId }, { txid }] },
+                    select: { paymentId: true, txid: true },
+                  }),
+                  STANDING_DB_TIMEOUT_MS,
+                  "payment_idempotency_lookup"
+                );
+                if (
+                  existingPayment &&
+                  existingPayment.paymentId === paymentId &&
+                  existingPayment.txid === txid
+                ) {
+                  paymentRecorded = true;
+                  return;
+                }
+              } catch {
+                // Fall through to report original persistence warning
+              }
+            }
+            const msg = (err as Error)?.message || String(err);
+            console.warn("[SETTLEMENT_HOOK] Payment upsert skipped/failed:", err);
+            warnings.push(`PAYMENT_UPSERT_FAILED:${msg}`);
+          }
+        })()
+      );
     }
   }
 
   if (!nodeFrozen && cleanEscrowId && prisma?.escrowLock?.updateMany) {
-    try {
-      const updateResult = await prisma.escrowLock.updateMany({
-        where: {
-          escrowId: cleanEscrowId,
-          status: { in: ["PENDING_ONCHAIN", "LOCKED"] },
-        },
-        data: {
-          paymentId,
-          txid,
-        },
-      });
-      if (typeof updateResult?.count === "number" && updateResult.count === 0) {
-        warnings.push(`ESCROW_NOT_ELIGIBLE_OR_MISSING:${cleanEscrowId}`);
-      } else {
-        escrowUpdated = true;
-      }
-    } catch (err) {
-      const msg = (err as Error)?.message || String(err);
-      console.warn("[SETTLEMENT_HOOK] EscrowLock update skipped/failed:", err);
-      warnings.push(`ESCROW_UPDATE_FAILED:${msg}`);
-    }
+    writeTasks.push(
+      (async () => {
+        try {
+          const updateResult = await withDbTimeout<any>(
+            prisma.escrowLock.updateMany({
+              where: {
+                escrowId: cleanEscrowId,
+                status: { in: ["PENDING_ONCHAIN", "LOCKED"] },
+              },
+              data: {
+                paymentId,
+                txid,
+              },
+            }),
+            SETTLEMENT_DB_TIMEOUT_MS,
+            "escrow_update"
+          );
+          if (typeof updateResult?.count === "number" && updateResult.count === 0) {
+            warnings.push(`ESCROW_NOT_ELIGIBLE_OR_MISSING:${cleanEscrowId}`);
+          } else {
+            escrowUpdated = true;
+          }
+        } catch (err) {
+          const msg = (err as Error)?.message || String(err);
+          console.warn("[SETTLEMENT_HOOK] EscrowLock update skipped/failed:", err);
+          warnings.push(`ESCROW_UPDATE_FAILED:${msg}`);
+        }
+      })()
+    );
   }
 
   if (!nodeFrozen && prisma?.meshLedger?.findFirst && prisma?.meshLedger?.create) {
-    try {
-      const existing = await prisma.meshLedger.findFirst({
-        where: {
-          OR: [{ txSignature: txid }, { txHash: txid }],
-        },
-      });
+    writeTasks.push(
+      (async () => {
+        try {
+          const existing = await withDbTimeout<any>(
+            prisma.meshLedger.findFirst({
+              where: {
+                OR: [{ txSignature: txid }, { txHash: txid }],
+              },
+            }),
+            SETTLEMENT_DB_TIMEOUT_MS,
+            "mesh_ledger_lookup"
+          );
 
-      if (!existing) {
-        await prisma.meshLedger.create({
-          data: {
-            txSignature: txid,
-            txHash: txid,
-            txType: "SERVICE_SETTLEMENT",
-            fromUid: cleanPioneerUid,
-            toUid: merchantUid,
-            piAmount: numericAmount,
-            amount: numericAmount,
-            status: "CONFIRMED",
-            description: `[${input.realm}/${input.network}] Pi payment ${paymentId} settled`,
-          },
-        });
-      }
-      ledgerRecorded = true;
-    } catch (err) {
-      if (isUniqueConstraintError(err)) {
-        ledgerRecorded = true;
-      } else {
-        const msg = (err as Error)?.message || String(err);
-        console.warn("[SETTLEMENT_HOOK] MeshLedger write skipped/failed:", err);
-        warnings.push(`MESH_LEDGER_FAILED:${msg}`);
-      }
-    }
+          if (!existing) {
+            await withDbTimeout(
+              prisma.meshLedger.create({
+                data: {
+                  txSignature: txid,
+                  txHash: txid,
+                  txType: "SERVICE_SETTLEMENT",
+                  fromUid: cleanPioneerUid,
+                  toUid: merchantUid,
+                  piAmount: numericAmount,
+                  amount: numericAmount,
+                  status: "CONFIRMED",
+                  description: `[${input.realm}/${input.network}] Pi payment ${paymentId} settled`,
+                },
+              }),
+              SETTLEMENT_DB_TIMEOUT_MS,
+              "mesh_ledger_create"
+            );
+          }
+          ledgerRecorded = true;
+        } catch (err) {
+          if (isUniqueConstraintError(err)) {
+            ledgerRecorded = true;
+          } else {
+            const msg = (err as Error)?.message || String(err);
+            console.warn("[SETTLEMENT_HOOK] MeshLedger write skipped/failed:", err);
+            warnings.push(`MESH_LEDGER_FAILED:${msg}`);
+          }
+        }
+      })()
+    );
   }
 
   if (prisma?.auditLog?.create) {
-    try {
-      await prisma.auditLog.create({
-        data: {
-          action: "PI_PAYMENT_SETTLED",
-          nodeId: cleanPioneerUid || input.realm,
-          payload: JSON.stringify({
-            paymentId,
-            txid,
-            network: input.network,
-            realm: input.realm,
-            escrowId: cleanEscrowId,
-            merchantUid,
-            amount: numericAmount,
-            nodeFrozen,
-          }),
-        },
-      });
-      auditRecorded = true;
-    } catch (err) {
-      const msg = (err as Error)?.message || String(err);
-      console.warn("[SETTLEMENT_HOOK] AuditLog write skipped/failed:", err);
-      warnings.push(`AUDIT_LOG_FAILED:${msg}`);
-    }
+    writeTasks.push(
+      (async () => {
+        try {
+          await withDbTimeout(
+            prisma.auditLog.create({
+              data: {
+                action: "PI_PAYMENT_SETTLED",
+                nodeId: cleanPioneerUid || input.realm,
+                payload: JSON.stringify({
+                  paymentId,
+                  txid,
+                  network: input.network,
+                  realm: input.realm,
+                  escrowId: cleanEscrowId,
+                  merchantUid,
+                  amount: numericAmount,
+                  nodeFrozen,
+                }),
+              },
+            }),
+            SETTLEMENT_DB_TIMEOUT_MS,
+            "audit_log_create"
+          );
+          auditRecorded = true;
+        } catch (err) {
+          const msg = (err as Error)?.message || String(err);
+          console.warn("[SETTLEMENT_HOOK] AuditLog write skipped/failed:", err);
+          warnings.push(`AUDIT_LOG_FAILED:${msg}`);
+        }
+      })()
+    );
+  }
+
+  if (writeTasks.length > 0) {
+    await Promise.all(writeTasks);
   }
 
   return {

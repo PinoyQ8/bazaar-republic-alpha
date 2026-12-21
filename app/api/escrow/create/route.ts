@@ -184,7 +184,7 @@ export async function POST(req: Request) {
         escrowId,
         paymentId: resolvedPaymentId,
         ...(resolvedTxid ? { txid: resolvedTxid } : {}),
-        contractId: resolveVaultContractId(),
+        contractId: resolveVaultContractId() || null,
         consumerUid,
         providerId: targetProvider.id,
         amount: parseFloat(Number(amount).toFixed(7)),

@@ -784,11 +784,14 @@ export async function POST(req: NextRequest) {
     let txHash = `0x_vrf_schelling_${Date.now().toString(16)}`;
     let chainSettlement: "ON_CHAIN_VERIFIED" | "LEDGER_ONLY" = "LEDGER_ONLY";
 
+    const activeVaultContractId = resolveVaultContractId();
     const normalizedSymbolId = tryNormalizeEscrowSymbol(resolvedEscrowId);
-    const vaultMod: any = await import("@/services/bazaarVaultService").catch(() => null);
+    const vaultMod: any = activeVaultContractId
+      ? await import("@/services/bazaarVaultService").catch(() => null)
+      : null;
     const vaultService = vaultMod?.bazaarVaultService;
     const liveVault =
-      vaultService && normalizedSymbolId
+      activeVaultContractId && vaultService && normalizedSymbolId
         ? await vaultService.getVault(normalizedSymbolId).catch(() => null)
         : null;
 
@@ -927,7 +930,7 @@ export async function POST(req: NextRequest) {
               u: {
                 $set: {
                   status: finalEscrowStatus,
-                  contractId: resolveVaultContractId(),
+                  contractId: activeVaultContractId || rawEscrow?.contractId || null,
                   ...(chainSettlement === "ON_CHAIN_VERIFIED"
                     ? { sorobanTxHash: txHash, txid: txHash }
                     : {}),

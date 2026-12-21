@@ -48,6 +48,44 @@ export const PI_BASE_FEE = "1000000"; // 0.1 Test-Pi inclusion buffer
 
 const MAX_U64 = (1n << 64n) - 1n;
 
+const VAULT_RPC_SIMULATE_TIMEOUT_MS = 6000;
+const VAULT_HORIZON_TIMEOUT_MS = 5000;
+const VAULT_RPC_PREPARE_TIMEOUT_MS = 8000;
+const VAULT_RPC_SEND_TIMEOUT_MS = 8000;
+const VAULT_RPC_POLL_CALL_TIMEOUT_MS = 4000;
+const VAULT_TX_CONFIRM_BUDGET_MS = 20000;
+const VAULT_TX_POLL_INTERVAL_MS = 1200;
+
+async function withBoundedTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`RPC_TIMEOUT:${label} (${timeoutMs}ms)`)),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Returns true when an active vault contract ID is configured for the current network.
+ * On Pi Mainnet (`NEXT_PUBLIC_PI_SANDBOX="false"`), returns false until a Mainnet
+ * vault contract is explicitly configured (`vaultContract: null`).
+ */
+export function hasConfiguredVaultContract(): boolean {
+  return Boolean(resolveVaultContractId());
+}
+
 const SIMULATION_FALLBACK_ACCOUNT =
   "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3";
 
@@ -147,7 +185,11 @@ export class BazaarVaultService {
         `[VAULT-GUARD] Invalid Horizon L1 account address: ${accountId} (expected G... or M... account StrKey)`
       );
     }
-    return this.horizonServer.loadAccount(baseAccount);
+    return withBoundedTimeout(
+      this.horizonServer.loadAccount(baseAccount),
+      VAULT_HORIZON_TIMEOUT_MS,
+      "horizon_loadAccount"
+    );
   }
 
   private parseEscrowRecord(raw: any): VaultEscrowRecord {
@@ -221,10 +263,18 @@ export class BazaarVaultService {
 
     let simRes: StellarRpc.Api.SimulateTransactionResponse;
     try {
-      simRes = await this.rpcServer.simulateTransaction(tx);
+      simRes = await withBoundedTimeout(
+        this.rpcServer.simulateTransaction(tx),
+        VAULT_RPC_SIMULATE_TIMEOUT_MS,
+        "soroban_getVault"
+      );
     } catch (err: any) {
       const msg = String(err?.message || err || "");
-      if (/fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|network|abort/i.test(msg)) {
+      if (
+        /fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|network|abort|timeout|RPC_TIMEOUT/i.test(
+          msg
+        )
+      ) {
         return null;
       }
       throw new Error(`[VAULT-RPC] Failed to query vault '${sanitizedId}': ${msg}`);
@@ -544,30 +594,36 @@ export class BazaarVaultService {
 
   private async getAccountSequence(sourceAddress: string): Promise<string> {
     const trimmedAddress = sourceAddress.trim();
-    const horizonBase = (
-      process.env.PI_HORIZON_URL ||
-      process.env.NEXT_PUBLIC_PI_HORIZON_URL ||
-      PI_HORIZON_URL
-    ).replace(/\/$/, "");
+    const horizonBase = resolvePiHorizonUrl().replace(/\/$/, "");
 
-    // 1. Direct REST fetch to Pi Horizon
+    // 1. Direct REST fetch to active network Pi Horizon (Mainnet-isolated, bounded timeout)
     try {
-      const res = await fetch(`${horizonBase}/accounts/${trimmedAddress}`);
+      const res = await fetch(`${horizonBase}/accounts/${trimmedAddress}`, {
+        signal: AbortSignal.timeout(VAULT_HORIZON_TIMEOUT_MS),
+      });
       if (res.ok) {
         const data = (await res.json()) as any;
         if (data?.sequence) return String(data.sequence);
       }
     } catch {}
 
-    // 2. Fallback to Horizon SDK
+    // 2. Fallback to Horizon SDK (bounded timeout)
     try {
-      const horizonAcc = await this.horizonServer.loadAccount(trimmedAddress);
+      const horizonAcc = await withBoundedTimeout(
+        this.horizonServer.loadAccount(trimmedAddress),
+        VAULT_HORIZON_TIMEOUT_MS,
+        "horizon_getAccountSequence"
+      );
       return horizonAcc.sequenceNumber();
     } catch {}
 
-    // 3. Fallback to Soroban RPC
+    // 3. Fallback to Soroban RPC (bounded timeout)
     try {
-      const rpcAcc = await this.rpcServer.getAccount(trimmedAddress);
+      const rpcAcc = await withBoundedTimeout(
+        this.rpcServer.getAccount(trimmedAddress),
+        VAULT_HORIZON_TIMEOUT_MS,
+        "rpc_getAccountSequence"
+      );
       return rpcAcc.sequenceNumber();
     } catch (err: any) {
       throw new Error(
@@ -618,7 +674,11 @@ export class BazaarVaultService {
       .setTimeout(60)
       .build();
 
-    const preparedTx = await this.rpcServer.prepareTransaction(tx);
+    const preparedTx = await withBoundedTimeout(
+      this.rpcServer.prepareTransaction(tx),
+      VAULT_RPC_PREPARE_TIMEOUT_MS,
+      "soroban_prepareTransaction"
+    );
     let signedTx: Transaction | FeeBumpTransaction;
 
     if (signer instanceof Keypair) {
@@ -630,29 +690,49 @@ export class BazaarVaultService {
       this.assertSignedTxMatchesPrepared(preparedTx, signedTx);
     }
 
-    const sendRes = await this.rpcServer.sendTransaction(signedTx);
+    const sendRes = await withBoundedTimeout(
+      this.rpcServer.sendTransaction(signedTx),
+      VAULT_RPC_SEND_TIMEOUT_MS,
+      "soroban_sendTransaction"
+    );
     if (sendRes.status === "ERROR") {
       throw new Error(
         `Transaction submission error: ${JSON.stringify(sendRes.errorResult)}`
       );
     }
 
-    const maxAttempts = 20;
-    let attempts = 0;
-    let txStatus = await this.rpcServer.getTransaction(sendRes.hash);
+    const deadlineMs = Date.now() + VAULT_TX_CONFIRM_BUDGET_MS;
+    let txStatus = await withBoundedTimeout(
+      this.rpcServer.getTransaction(sendRes.hash),
+      VAULT_RPC_POLL_CALL_TIMEOUT_MS,
+      "soroban_getTransaction"
+    );
 
     while (
       txStatus.status === StellarRpc.Api.GetTransactionStatus.NOT_FOUND &&
-      attempts < maxAttempts
+      Date.now() < deadlineMs
     ) {
-      attempts++;
-      await new Promise((r) => setTimeout(r, 1500));
-      txStatus = await this.rpcServer.getTransaction(sendRes.hash);
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs <= 0) break;
+      await new Promise((r) =>
+        setTimeout(r, Math.min(VAULT_TX_POLL_INTERVAL_MS, remainingMs))
+      );
+      const pollTimeout = Math.max(
+        500,
+        Math.min(VAULT_RPC_POLL_CALL_TIMEOUT_MS, deadlineMs - Date.now())
+      );
+      txStatus = await withBoundedTimeout(
+        this.rpcServer.getTransaction(sendRes.hash),
+        pollTimeout,
+        "soroban_getTransaction"
+      );
     }
 
     if (txStatus.status === StellarRpc.Api.GetTransactionStatus.NOT_FOUND) {
       throw new Error(
-        `Transaction ${sendRes.hash} confirmation timed out after 30s.`
+        `Transaction ${sendRes.hash} confirmation timed out after ${Math.round(
+          VAULT_TX_CONFIRM_BUDGET_MS / 1000
+        )}s.`
       );
     }
 
