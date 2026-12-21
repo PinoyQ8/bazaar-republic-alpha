@@ -20,10 +20,7 @@ import {
   type NodeTier,
 } from "@/app/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
-import {
-  SoloHostQrModal,
-  type ApprovedChallengeResult,
-} from "@/components/auth/SoloHostQrModal";
+import { type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 import { SoloHostLoginGate } from "@/components/auth/SoloHostLoginGate";
 import {
   FrozenRecoveryCallout,
@@ -67,7 +64,12 @@ function HomePageContent() {
   const nextParam = searchParams.get("next")?.trim() || "";
   const isPassportGateRequired = gateParam === "passport_required";
   const safeNextPath =
-    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+    nextParam &&
+    nextParam.startsWith("/") &&
+    !nextParam.startsWith("//") &&
+    nextParam !== "/" &&
+    !nextParam.startsWith("/login") &&
+    !nextParam.startsWith("/scan")
       ? nextParam
       : "/dashboard";
 
@@ -78,7 +80,6 @@ function HomePageContent() {
   const [isRefreshingPassport, setIsRefreshingPassport] = useState(false);
   const [passportGateCleared, setPassportGateCleared] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [qrOpen, setQrOpen] = useState(false);
 
   const autoAttemptedRef = useRef(false);
   const passportRefreshAttemptedRef = useRef(false);
@@ -261,6 +262,8 @@ function HomePageContent() {
           typeof record?.assignedChamber === "string" &&
           record.assignedChamber.trim()
             ? record.assignedChamber.trim()
+            : record?.isFounder
+            ? "FOUNDER"
             : "CITIZEN";
         const resolvedTrustScore =
           typeof record?.trustScore === "number" ? record.trustScore : 100;
@@ -322,7 +325,6 @@ function HomePageContent() {
   // SoloHost QR login callback: prefers authoritative server standing from GET /api/auth/challenge + /api/auth/session
   const handleApproved = useCallback(
     async (result: ApprovedChallengeResult) => {
-      setQrOpen(false);
       if (result.purpose !== "LOGIN" || !result.pioneer?.uid) return;
 
       qrRedirectingRef.current = true;
@@ -423,7 +425,7 @@ function HomePageContent() {
 
           <Link
             href={safeNextPath}
-            className="w-full min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="w-full min-h-11.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <span>Open Dashboard</span>
             <ArrowRight className="h-4 w-4 shrink-0" />
@@ -532,7 +534,7 @@ function HomePageContent() {
             {isFrozenSignInError(authNotice) ? (
               <FrozenRecoveryCallout errorCode={authNotice} />
             ) : (
-              <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200 leading-relaxed break-words">
+              <div className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-3 text-xs text-amber-200 leading-relaxed wrap-break-word">
                 {authNotice}
               </div>
             )}
@@ -544,7 +546,7 @@ function HomePageContent() {
             type="button"
             onClick={() => void handlePiSignIn()}
             disabled={isSigningIn}
-            className="w-full min-h-[48px] rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-sm px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+            className="w-full min-h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-sm px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
           >
             {isSigningIn ? (
               <>
@@ -565,7 +567,7 @@ function HomePageContent() {
 
           <Link
             href="/scan"
-            className="w-full min-h-[48px] rounded-xl border border-amber-700/70 bg-amber-950/30 hover:bg-amber-900/30 text-amber-200 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+            className="w-full min-h-12 rounded-xl border border-amber-700/70 bg-amber-950/30 hover:bg-amber-900/30 text-amber-200 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <QrCode className="h-4 w-4 shrink-0 text-amber-400" />
             <span>Open Bazaar SoloHost Bridge (/scan)</span>
@@ -591,13 +593,6 @@ function HomePageContent() {
           </p>
         </div>
       </section>
-
-      <SoloHostQrModal
-        open={qrOpen}
-        purpose="LOGIN"
-        onClose={() => setQrOpen(false)}
-        onApproved={handleApproved}
-      />
     </div>
   );
 }
