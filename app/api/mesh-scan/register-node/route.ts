@@ -1,23 +1,35 @@
 import { NextResponse } from 'next/server';
 // 🛡️ MESH ALIGNED: Verified filesystem traversal
 import { prisma } from "../../../../lib/mesh-prisma";
+import { resolveUnmuxedSorobanAddress } from "../../../../lib/protocol30";
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { username, walletAddress } = body;
 
-    // 1. Payload Validation
+    // 1. Payload Validation (C84-7: canonical Protocol 30 CRC16 StrKey validation & unwrapping)
     if (!username || !walletAddress) {
       return NextResponse.json({ error: 'MESH REJECTED: Incomplete payload.' }, { status: 400 });
     }
 
-    if (!walletAddress.startsWith('G') || walletAddress.length !== 56) {
-      return NextResponse.json({ error: 'MESH REJECTED: Invalid cryptographic signature.' }, { status: 400 });
+    const rawWallet = String(walletAddress).trim();
+    const canonicalWalletAddress = resolveUnmuxedSorobanAddress(rawWallet);
+    if (!canonicalWalletAddress) {
+      return NextResponse.json(
+        { error: 'MESH REJECTED: Invalid Stellar/Soroban wallet address (expected G..., M..., C..., or W... StrKey).' },
+        { status: 400 }
+      );
     }
 
-    // 2. Check for existing Node (Prisma)
+    // 2. Check for existing Node (Prisma) matching canonical or raw address
     const existingNode = await prisma.pioneerNode.findFirst({
-      where: { walletAddress }
+      where: {
+        OR: [
+          { walletAddress: canonicalWalletAddress },
+          ...(rawWallet !== canonicalWalletAddress ? [{ walletAddress: rawWallet }] : []),
+        ],
+      },
     });
 
     if (existingNode) {
@@ -33,18 +45,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'SECURITY CIRCLE LOCKED: Capacity (10) reached.' }, { status: 403 });
     }
 
-    // 4. Register new Pioneer (Prisma)
-    // 🛡️ MESH ALIGNED: Mapping to the generated Prisma Input Type
-// 🛡️ MESH ALIGNED: Payload now satisfies all required schema constraints
-const newNode = await prisma.pioneerNode.create({
-  data: {
-  uid: `node_${Date.now()}`, // 🛡️ MESH PATCH: Mandatory UID satisfied
-  username: username,
-  walletAddress: walletAddress,
-  status: "ACTIVE",
-  createdAt: new Date(),
-}
-});
+    // 4. Register new Pioneer (Prisma) using unmuxed canonical walletAddress to avoid storage fragmentation
+    const newNode = await prisma.pioneerNode.create({
+      data: {
+        uid: `node_${Date.now()}`,
+        username: username,
+        walletAddress: canonicalWalletAddress,
+        status: "ACTIVE",
+        createdAt: new Date(),
+      },
+    });
 
     console.log(`[MESH-SYNC] New Pioneer locked. Total nodes: ${activeNodesCount + 1}/10`);
 

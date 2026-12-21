@@ -4,6 +4,7 @@ import { resolveSorobanRpcUrl, resolveVaultContractId } from "@/lib/soroban-conf
 import {
   isValidSorobanAddress,
   resolveBaseContractAddress,
+  resolveUnmuxedSorobanAddress,
 } from "@/lib/protocol30";
 
 const RPC_URL = resolveSorobanRpcUrl();
@@ -44,10 +45,12 @@ export async function fetchLiveEscrows(
 ): Promise<OnChainEscrow[]> {
   const normalizedContractId = resolveBaseContractAddress(CONTRACT_ID);
   const normalizedConsumerKey = consumerPubKey?.trim();
+  const baseConsumerKey = resolveUnmuxedSorobanAddress(normalizedConsumerKey);
 
   if (
     !normalizedContractId ||
-    !isValidAccountOrContractAddress(normalizedConsumerKey)
+    !isValidAccountOrContractAddress(normalizedConsumerKey) ||
+    !baseConsumerKey
   ) {
     return [];
   }
@@ -57,10 +60,11 @@ export async function fetchLiveEscrows(
   });
   const contractAddress = Address.fromString(normalizedContractId);
 
+  // CAP-84: Always unwrap M.../W... muxed addresses to base G.../C... before using as a storage key.
   const escrowStorageKey = xdr.ScVal.scvVec([
     xdr.ScVal.scvSymbol("Escrow"),
     xdr.ScVal.scvAddress(
-      Address.fromString(normalizedConsumerKey).toScAddress()
+      Address.fromString(baseConsumerKey).toScAddress()
     ),
   ]);
 

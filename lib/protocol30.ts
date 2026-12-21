@@ -434,3 +434,29 @@ export function isTimelockActive(
 
   return { active, expiresAtMs: expiresMs, expiresAtIso };
 }
+
+/**
+ * Returns true when two Soroban addresses resolve to the same unmuxed base G... or C... address.
+ * Safe for preventing CAP-84 W.../M... muxed alias bypasses in distinct-party or ownership checks.
+ */
+export function areSameBaseSorobanAddress(a: unknown, b: unknown): boolean {
+  const baseA = resolveUnmuxedSorobanAddress(a);
+  const baseB = resolveUnmuxedSorobanAddress(b);
+  return Boolean(baseA && baseB && baseA === baseB);
+}
+
+/**
+ * Runtime capability helper for CAP-0084 / CAP-0087 / CAP-0088 host features.
+ * Callers targeting Pi Testnet or Pi Mainnet must NOT assume Protocol 30 host functions
+ * (e.g. `verify_sig_ml_dsa_65`) exist unless `getLatestLedger().protocolVersion >= 30`.
+ */
+export function isProtocol30HostCapable(
+  protocolVersion: number | string | null | undefined
+): boolean {
+  if (protocolVersion === null || protocolVersion === undefined) return false;
+  const parsed =
+    typeof protocolVersion === "number"
+      ? protocolVersion
+      : Number(String(protocolVersion).trim());
+  return Number.isFinite(parsed) && parsed >= PROTOCOL_30_VERSION;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { StrKey } from "@stellar/stellar-sdk";
+import { isValidSorobanAddress } from "@/lib/protocol30";
 import { useAuth } from "@/context/AuthContext";
 import { executeVaultMutation } from "@/app/utils/mesh-tx";
 import { fetchLiveEscrows } from "@/app/utils/mesh-query";
@@ -19,12 +19,7 @@ interface EscrowState {
 }
 
 function isValidStellarOrContractKey(value?: string | null): value is string {
-  if (!value) return false;
-  const trimmed = value.trim();
-  return (
-    StrKey.isValidEd25519PublicKey(trimmed) ||
-    StrKey.isValidContract(trimmed)
-  );
+  return isValidSorobanAddress(value);
 }
 
 function formatSafeAmount(rawAmount: string): string {
@@ -222,7 +217,7 @@ export default function VaultDashboard({ consumerPubKey }: VaultDashboardProps) 
       {!hasValidKey ? (
         <div className="p-6 border border-gray-800 bg-gray-900 rounded text-center">
           <p className="text-gray-500 font-mono text-xs">
-            Bind a valid G... or C... wallet address to inspect live ledger escrows.
+            Bind a valid G..., M..., C..., or W... wallet address to inspect live ledger escrows.
           </p>
         </div>
       ) : escrows.length === 0 ? (

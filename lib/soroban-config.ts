@@ -292,3 +292,36 @@ export function resolveServerSignerSecret(env: EnvRecord = process.env): string 
     ""
   );
 }
+
+/**
+ * C87-2: Resolves the persistent 32-byte (64-hex-char) Track C ML-DSA-65 admin seed from env.
+ * Never falls back to ephemeral key generation.
+ */
+export function resolvePqAdminSeedHex(env: EnvRecord = process.env): string {
+  return (
+    cleanEnvValue(env.PQ_ADMIN_SEED_HEX) ||
+    cleanEnvValue(env.BAZAAR_PQ_ADMIN_SEED_HEX) ||
+    cleanEnvValue(env.PI_PQ_ADMIN_SEED_HEX) ||
+    ""
+  );
+}
+
+/**
+ * C87-2: Resolves the pinned 1,952-byte (3,904-hex-char) ML-DSA-65 admin public key from env.
+ */
+export function resolvePinnedPqPublicKeyHex(env: EnvRecord = process.env): string {
+  return (
+    cleanEnvValue(env.PQ_ADMIN_PUBLIC_KEY_HEX) ||
+    cleanEnvValue(env.BAZAAR_PQ_ADMIN_PUBLIC_KEY_HEX) ||
+    cleanEnvValue(env.PI_PQ_ADMIN_PUBLIC_KEY_HEX) ||
+    ""
+  );
+}
+
+/**
+ * C87-3: Opt-in feature flag for v2 domain-separated PQ escrow payloads (`network_id` + FIPS 204 `ctx`).
+ * Kept strictly OFF by default to preserve wire parity with deployed `CAQMHSA6...` contract.
+ */
+export function isPqEscrowAuthV2Enabled(env: EnvRecord = process.env): boolean {
+  return cleanEnvValue(env.PQ_ESCROW_AUTH_V2_ENABLED).toLowerCase() === "true";
+}

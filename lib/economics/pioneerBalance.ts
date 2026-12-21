@@ -1,5 +1,6 @@
 // Location: lib/economics/pioneerBalance.ts
 import { prisma } from "@/lib/prisma";
+import { resolveUnmuxedSorobanAddress } from "@/lib/protocol30";
 import {
   format7Decimals,
   parseDecimalTo7Decimals,
@@ -47,6 +48,7 @@ export function normalizeMbzrBalanceFields(rawBalance: number): {
 
 /**
  * Resolves a PioneerNode in bzr-db by uid, username, or walletAddress.
+ * C84-7: Unwraps M.../W... muxed addresses so lookups match canonical unmuxed walletAddress rows.
  */
 export async function findPioneerNodeByIdentifier(
   identifier: string,
@@ -55,13 +57,19 @@ export async function findPioneerNodeByIdentifier(
   const cleaned = identifier.trim();
   if (!cleaned) return null;
 
+  const baseWallet = resolveUnmuxedSorobanAddress(cleaned);
+  const orClauses: Array<Record<string, string>> = [
+    { uid: cleaned },
+    { username: cleaned },
+    { walletAddress: cleaned },
+  ];
+  if (baseWallet && baseWallet !== cleaned) {
+    orClauses.push({ walletAddress: baseWallet });
+  }
+
   return txClient.pioneerNode.findFirst({
     where: {
-      OR: [
-        { uid: cleaned },
-        { username: cleaned },
-        { walletAddress: cleaned },
-      ],
+      OR: orClauses,
     },
   });
 }

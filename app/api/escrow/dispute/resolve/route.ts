@@ -8,7 +8,11 @@ import {
   resolveServerSignerSecret,
   resolveVaultContractId,
 } from "@/lib/soroban-config";
-import { isValidSorobanAddress } from "@/lib/protocol30";
+import {
+  isProtocol30HostCapable,
+  isValidSorobanAddress,
+  PROTOCOL_30_VERSION,
+} from "@/lib/protocol30";
 import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
 
 export const dynamic = "force-dynamic";
@@ -458,6 +462,8 @@ export async function POST(req: NextRequest) {
       nonce,
       contractId,
       amountStroops,
+      allowClassicFallback,
+      expectedPqPublicKey,
     } = body || {};
 
     const targetKey = String(disputeId || escrowId || "").trim();
@@ -782,7 +788,12 @@ export async function POST(req: NextRequest) {
     const loserUid = isFavorConsumer ? providerUid : consumerUid;
 
     let txHash = `0x_vrf_schelling_${Date.now().toString(16)}`;
-    let chainSettlement: "ON_CHAIN_VERIFIED" | "LEDGER_ONLY" = "LEDGER_ONLY";
+    let chainSettlement:
+      | "ON_CHAIN_VERIFIED"
+      | "ON_CHAIN_CLASSIC_FALLBACK"
+      | "LEDGER_ONLY" = "LEDGER_ONLY";
+    let pqAuthApplied = false;
+    let hostProtocolVersion: number | null = null;
 
     const normalizedSymbolId = tryNormalizeEscrowSymbol(resolvedEscrowId);
     const vaultMod: any = await import("@/services/bazaarVaultService").catch(() => null);
@@ -847,15 +858,45 @@ export async function POST(req: NextRequest) {
         }
 
         try {
+          // C87-1: Explicitly probe live ledger protocolVersion before invoking CAP-0087 resolve_dispute_with_pq.
+          hostProtocolVersion =
+            typeof vaultService.getHostProtocolVersion === "function"
+              ? await vaultService.getHostProtocolVersion()
+              : null;
+
+          const cap87Ready = isProtocol30HostCapable(hostProtocolVersion);
+          const resolvedAdmin =
+            typeof adminAddress === "string" &&
+            isValidSorobanAddress(adminAddress.trim())
+              ? adminAddress.trim()
+              : signer.publicKey();
+
+          if (!cap87Ready && !allowClassicFallback) {
+            return NextResponse.json(
+              {
+                success: false,
+                code: "CAP0087_PROTOCOL_UNSUPPORTED",
+                pqAuthApplied: false,
+                fallbackAvailable: true,
+                fallbackMode: "CLASSIC_ED25519_RESOLVE_DISPUTE",
+                hostProtocolVersion,
+                requiredProtocolVersion: PROTOCOL_30_VERSION,
+                error: `CAP-0087 ML-DSA-65 host verification is unavailable on protocolVersion=${hostProtocolVersion ?? "unknown"} (requires Protocol >= ${PROTOCOL_30_VERSION}). Retry with allowClassicFallback: true to execute classic Ed25519 resolve_dispute.`,
+              },
+              { status: 503 }
+            );
+          }
+
           const chainRes = await vaultService.resolveDispute(
             {
               escrowId: normalizedSymbolId!,
-              adminAddress:
-                typeof adminAddress === "string" &&
-                isValidSorobanAddress(adminAddress.trim())
-                  ? adminAddress.trim()
-                  : signer.publicKey(),
+              adminAddress: resolvedAdmin,
               payoutToAddress: resolvedWinnerWallet,
+              protocolVersionOverride: hostProtocolVersion,
+              allowClassicFallback: Boolean(allowClassicFallback),
+              ...(typeof expectedPqPublicKey === "string" && expectedPqPublicKey.trim()
+                ? { expectedPqPublicKey: expectedPqPublicKey.trim() }
+                : {}),
               ...(nonce !== undefined && nonce !== null && String(nonce).trim() !== ""
                 ? { nonce }
                 : {}),
@@ -873,8 +914,43 @@ export async function POST(req: NextRequest) {
             throw new Error("On-chain resolveDispute returned no transaction hash.");
           }
           txHash = resolvedHash;
-          chainSettlement = "ON_CHAIN_VERIFIED";
+          if (chainRes?.settlementAuthMode === "CLASSIC_ED25519_FALLBACK") {
+            chainSettlement = "ON_CHAIN_CLASSIC_FALLBACK";
+            pqAuthApplied = false;
+          } else {
+            chainSettlement = "ON_CHAIN_VERIFIED";
+            pqAuthApplied = true;
+          }
         } catch (chainErr: any) {
+          const guardCode = String(chainErr?.code || "");
+          if (
+            guardCode === "CAP0087_PROTOCOL_UNSUPPORTED" ||
+            guardCode === "PQ_SEED_MISSING" ||
+            guardCode === "PQ_PUBKEY_PIN_MISSING" ||
+            guardCode === "PQ_PUBKEY_MISMATCH" ||
+            guardCode === "PQ_NONCE_REQUIRED" ||
+            guardCode === "PQ_NONCE_NOT_MONOTONIC"
+          ) {
+            const status =
+              guardCode === "PQ_NONCE_REQUIRED"
+                ? 400
+                : guardCode === "PQ_PUBKEY_MISMATCH" ||
+                    guardCode === "PQ_NONCE_NOT_MONOTONIC"
+                  ? 409
+                  : 503;
+            return NextResponse.json(
+              {
+                success: false,
+                code: guardCode,
+                pqAuthApplied: false,
+                fallbackAvailable: guardCode === "CAP0087_PROTOCOL_UNSUPPORTED",
+                hostProtocolVersion: chainErr?.hostProtocolVersion ?? hostProtocolVersion,
+                requiredProtocolVersion: PROTOCOL_30_VERSION,
+                error: chainErr?.message || `PQ dispute guard rejected (${guardCode}).`,
+              },
+              { status }
+            );
+          }
           console.error("[DISPUTE_CHAIN_SETTLEMENT_ERROR]:", chainErr?.message || chainErr);
           return NextResponse.json(
             {
@@ -928,7 +1004,8 @@ export async function POST(req: NextRequest) {
                 $set: {
                   status: finalEscrowStatus,
                   contractId: resolveVaultContractId(),
-                  ...(chainSettlement === "ON_CHAIN_VERIFIED"
+                  ...(chainSettlement === "ON_CHAIN_VERIFIED" ||
+                  chainSettlement === "ON_CHAIN_CLASSIC_FALLBACK"
                     ? { sorobanTxHash: txHash, txid: txHash }
                     : {}),
                   updatedAt: { $date: nowIso },
@@ -975,6 +1052,8 @@ export async function POST(req: NextRequest) {
         success: true,
         txHash,
         settlementMode: chainSettlement,
+        pqAuthApplied,
+        hostProtocolVersion,
         escrowId: resolvedEscrowId,
         disputeId: disputeObjectId,
         ruling: finalRuling,

@@ -15,7 +15,7 @@ import {
   tryNormalizeEscrowSymbol,
   resolveServerSignerSecret,
 } from "@/lib/soroban-config";
-import { isValidSorobanAddress } from "@/lib/protocol30";
+import { isValidSorobanAddress, resolveUnmuxedSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
 
@@ -317,10 +317,14 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        const reqBaseAddr = resolveUnmuxedSorobanAddress(requestedConsumerAddress);
+        const boundBaseAddr = resolveUnmuxedSorobanAddress(caller.walletAddress);
         if (
           requestedConsumerAddress &&
           caller.walletAddress &&
-          requestedConsumerAddress !== caller.walletAddress
+          (reqBaseAddr && boundBaseAddr
+            ? reqBaseAddr !== boundBaseAddr
+            : requestedConsumerAddress !== caller.walletAddress)
         ) {
           return NextResponse.json(
             {
@@ -516,11 +520,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (consumerAddress === providerAddress) {
+    const baseConsumer = resolveUnmuxedSorobanAddress(consumerAddress);
+    const baseProvider = resolveUnmuxedSorobanAddress(providerAddress);
+    if (
+      consumerAddress === providerAddress ||
+      (baseConsumer && baseProvider && baseConsumer === baseProvider)
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Consumer and provider wallet addresses must be distinct.",
+          error: "Consumer and provider wallet addresses must resolve to distinct base addresses.",
         },
         { status: 400 }
       );

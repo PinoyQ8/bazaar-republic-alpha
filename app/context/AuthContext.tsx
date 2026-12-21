@@ -25,6 +25,11 @@ import {
   resolveTokenContractId,
   resolveVaultContractId,
 } from "@/lib/soroban-config";
+import {
+  parseSorobanAddress,
+  resolveBaseAccountAddress,
+  resolveBaseContractAddress,
+} from "@/lib/protocol30";
 
 export type NodeTier =
   | "CITIZEN"
@@ -540,14 +545,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             process.env.NEXT_PUBLIC_PI_MAINNET_TOKEN_CONTRACT,
         };
 
-        // Dedicated staking vault contract: kept isolated from buyer escrow vault
-        const targetContractId =
+        // Dedicated staking vault contract: kept isolated from buyer escrow vault (CAP-84 base comparison)
+        const rawTargetContractId =
           (runtimeSnapshot?.stakeContractId || "").trim() ||
           resolveStakeContractId(clientEnv);
-        const buyerEscrowContractId =
+        const rawBuyerEscrowContractId =
           (runtimeSnapshot?.vaultContractId || "").trim() ||
           resolveVaultContractId(clientEnv);
-        if (buyerEscrowContractId && targetContractId === buyerEscrowContractId) {
+        const targetContractId = resolveBaseContractAddress(rawTargetContractId);
+        const buyerEscrowContractId = resolveBaseContractAddress(rawBuyerEscrowContractId);
+        if (
+          buyerEscrowContractId &&
+          targetContractId &&
+          targetContractId === buyerEscrowContractId
+        ) {
           throw new Error(
             "MESH-SCAN: Staking contract must be isolated from buyer escrow vault contract. Configure NEXT_PUBLIC_STAKE_CONTRACT_ID."
           );
@@ -557,29 +568,44 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           process.env.NEXT_PUBLIC_STAKE_METHOD || "lock_funds"
         ).trim();
 
-        const tokenContractId =
+        const rawTokenContractId =
           (runtimeSnapshot?.tokenContractId || "").trim() ||
           resolveTokenContractId(clientEnv);
+        const tokenContractId = resolveBaseContractAddress(rawTokenContractId);
 
-        const userPublicKey = (
+        const rawUserPublicKey = (
           pioneer?.publicKey ||
           process.env.NEXT_PUBLIC_TESTNET_WALLET ||
           process.env.NEXT_PUBLIC_PI_ADMIN_PUBLIC_KEY ||
           ""
         ).trim();
+        const userPublicKey = resolveBaseAccountAddress(rawUserPublicKey);
 
-        const recipientPublicKey = (
+        const rawRecipientPublicKey = (
           process.env.NEXT_PUBLIC_STAKE_RECIPIENT ||
           process.env.NEXT_PUBLIC_PI_ADMIN_PUBLIC_KEY ||
-          userPublicKey
+          rawUserPublicKey
         ).trim();
+        const parsedRecipient = parseSorobanAddress(rawRecipientPublicKey);
 
-        if (!targetContractId || !StellarSdk.StrKey.isValidContract(targetContractId)) {
-          throw new Error("MESH-SCAN: Target stake contract ID is missing or invalid.");
-        }
-        if (!userPublicKey || !StellarSdk.StrKey.isValidEd25519PublicKey(userPublicKey)) {
+        if (!targetContractId) {
           throw new Error(
-            "MESH-SCAN: Pioneer wallet key is missing or invalid. Set NEXT_PUBLIC_TESTNET_WALLET to a valid G... public key or bind one to your Pioneer profile."
+            "MESH-SCAN: Target stake contract ID is missing or invalid (expected C... or CAP-84 W... StrKey)."
+          );
+        }
+        if (!userPublicKey) {
+          throw new Error(
+            "MESH-SCAN: Pioneer wallet key is missing or invalid (expected G... or M... account StrKey)."
+          );
+        }
+        if (!parsedRecipient.valid) {
+          throw new Error(
+            "MESH-SCAN: Stake recipient address is invalid (expected G..., M..., C..., or W... StrKey)."
+          );
+        }
+        if (targetMethod !== "transfer" && !tokenContractId) {
+          throw new Error(
+            "MESH-SCAN: Token contract ID is missing or invalid (expected C... or CAP-84 W... StrKey)."
           );
         }
         if (!Number.isFinite(amount) || amount <= 0) {
@@ -613,19 +639,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           invokeOperation = contract.call(
             "transfer",
             StellarSdk.Address.fromString(userPublicKey).toScVal(),
-            StellarSdk.Address.fromString(recipientPublicKey).toScVal(),
+            StellarSdk.Address.fromString(parsedRecipient.baseAddress).toScVal(),
             StellarSdk.nativeToScVal(stroopsAmount, { type: "i128" })
           );
         } else {
           const escrowId = `STAKE_${Date.now().toString().slice(-8)}`;
           const durationSecs = BigInt(7 * 24 * 60 * 60);
+          const isMuxedRecipient =
+            parsedRecipient.kind === "MUXED_CONTRACT" ||
+            parsedRecipient.kind === "MUXED_ACCOUNT";
 
           invokeOperation = contract.call(
-            "lock_funds",
+            isMuxedRecipient ? "lock_funds_muxed" : "lock_funds",
             StellarSdk.xdr.ScVal.scvSymbol(escrowId),
-            StellarSdk.Address.fromString(tokenContractId).toScVal(),
+            StellarSdk.Address.fromString(tokenContractId!).toScVal(),
             StellarSdk.Address.fromString(userPublicKey).toScVal(),
-            StellarSdk.Address.fromString(recipientPublicKey).toScVal(),
+            StellarSdk.Address.fromString(
+              isMuxedRecipient ? parsedRecipient.address : parsedRecipient.baseAddress
+            ).toScVal(),
             StellarSdk.nativeToScVal(stroopsAmount, { type: "i128" }),
             StellarSdk.nativeToScVal(durationSecs, { type: "u64" })
           );
