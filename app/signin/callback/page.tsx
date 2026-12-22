@@ -44,7 +44,7 @@ export default function SignInCallbackPage() {
 
         const accessToken = params.get("access_token");
         if (!accessToken) {
-          throw new Error("Missing access_token in callback fragment.");
+          throw new Error(`Pi Sign-in rejected: ${oauthError}`);
         }
 
         setStatus("Verifying token with server...");
@@ -89,10 +89,11 @@ export default function SignInCallbackPage() {
         }
 
         window.history.replaceState(
-          null,
-          "",
-          window.location.pathname + window.location.search
-        );
+  null,
+  "",
+  `${window.location.pathname}${window.location.search}`
+);
+
 
         setStatus("Identity verified. Redirecting...");
         router.replace(safeNext);
