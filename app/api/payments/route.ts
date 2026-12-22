@@ -4,12 +4,16 @@ import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import {
   approvePiPayment,
   completePiPayment,
+  extractCompletedPiPayment,
   fetchAndAssertPiPaymentNetwork,
   isPiAlreadyApprovedResponse,
   isPiAlreadyCompletedResponse,
+  resolveUpstreamHttpStatus,
+  validateInspectedPiPayment,
 } from "@/lib/pi/piPlatform";
 import {
   checkPioneerPaymentStanding,
+  hasHardSettlementPersistenceFailure,
   settleConfirmedPiPayment,
 } from "@/lib/pi/settlementHook";
 
@@ -102,27 +106,38 @@ export async function POST(req: NextRequest) {
 
     if (action === "approve") {
       const check = await fetchAndAssertPiPaymentNetwork(env, paymentId);
-      if (!check.ok) {
-        const status =
-          check.status === 409 || check.status === 503 || check.status === 504
-            ? check.status
-            : 502;
+      if (!check.ok || !check.payment) {
         return NextResponse.json(
           {
             success: false,
             network: env.network,
             realm: env.realm,
-            error: check.error,
+            error: check.error || "Unable to inspect Pi payment.",
           },
-          { status }
+          { status: resolveUpstreamHttpStatus(check.status) }
+        );
+      }
+
+      const validation = validateInspectedPiPayment(check.payment);
+      if (!validation.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            network: env.network,
+            realm: env.realm,
+            error: validation.error,
+          },
+          { status: validation.status }
         );
       }
 
       const approveUid =
-        typeof check.payment?.user_uid === "string" && check.payment.user_uid.trim()
+        typeof check.payment.user_uid === "string" && check.payment.user_uid.trim()
           ? check.payment.user_uid.trim()
           : typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
           ? body.pioneerUid.trim()
+          : typeof body?.uid === "string" && body.uid.trim()
+          ? body.uid.trim()
           : null;
       const approveStanding = await checkPioneerPaymentStanding(approveUid);
       if (!approveStanding.allowed || approveStanding.nodeFrozen) {
@@ -196,9 +211,15 @@ export async function POST(req: NextRequest) {
     if (action === "complete") {
       const txid = typeof body?.txid === "string" ? body.txid.trim() : "";
       const escrowId =
-        typeof body?.escrowId === "string" ? body.escrowId.trim() : null;
+        typeof body?.escrowId === "string" && body.escrowId.trim()
+          ? body.escrowId.trim()
+          : null;
       const pioneerUid =
-        typeof body?.pioneerUid === "string" ? body.pioneerUid.trim() : null;
+        typeof body?.pioneerUid === "string" && body.pioneerUid.trim()
+          ? body.pioneerUid.trim()
+          : typeof body?.uid === "string" && body.uid.trim()
+          ? body.uid.trim()
+          : null;
 
       if (!txid) {
         return NextResponse.json(
@@ -208,24 +229,49 @@ export async function POST(req: NextRequest) {
       }
 
       const check = await fetchAndAssertPiPaymentNetwork(env, paymentId);
-      if (!check.ok) {
-        const status =
-          check.status === 409 || check.status === 503 || check.status === 504
-            ? check.status
-            : 502;
+      if (!check.ok || !check.payment) {
         return NextResponse.json(
           {
             success: false,
             network: env.network,
             realm: env.realm,
-            error: check.error,
+            error: check.error || "Unable to inspect Pi payment.",
           },
-          { status }
+          { status: resolveUpstreamHttpStatus(check.status) }
+        );
+      }
+
+      const validation = validateInspectedPiPayment(check.payment);
+      if (!validation.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            network: env.network,
+            realm: env.realm,
+            error: validation.error,
+          },
+          { status: validation.status }
+        );
+      }
+
+      const inspectedTxid =
+        typeof check.payment.transaction?.txid === "string"
+          ? check.payment.transaction.txid.trim()
+          : "";
+      if (inspectedTxid && inspectedTxid !== txid) {
+        return NextResponse.json(
+          {
+            success: false,
+            network: env.network,
+            realm: env.realm,
+            error: "Provided txid does not match Pi Platform payment transaction.",
+          },
+          { status: 409 }
         );
       }
 
       const authoritativeUid =
-        (typeof check.payment?.user_uid === "string" &&
+        (typeof check.payment.user_uid === "string" &&
         check.payment.user_uid.trim()
           ? check.payment.user_uid.trim()
           : null) || pioneerUid;
@@ -247,7 +293,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      let idempotentReplay = Boolean(check.payment?.status?.developer_completed);
+      let idempotentReplay = Boolean(check.payment.status?.developer_completed);
       let completedData: Record<string, unknown> =
         (check.payment as Record<string, unknown>) || {};
 
@@ -256,7 +302,10 @@ export async function POST(req: NextRequest) {
         if (!completed.ok) {
           if (isPiAlreadyCompletedResponse(completed)) {
             idempotentReplay = true;
-            completedData = completed.data;
+            completedData = extractCompletedPiPayment(
+              completed.data,
+              check.payment
+            );
           } else {
             return NextResponse.json(
               {
@@ -269,32 +318,36 @@ export async function POST(req: NextRequest) {
                     : `Pi payment completion failed (HTTP ${completed.status}).`,
               },
               {
-                status:
-                  completed.status >= 400 && completed.status < 600
-                    ? completed.status
-                    : 502,
+                status: resolveUpstreamHttpStatus(completed.status),
               }
             );
           }
         } else {
-          completedData = completed.data;
+          completedData = extractCompletedPiPayment(
+            completed.data,
+            check.payment
+          );
         }
       }
 
-      const paymentObj =
-        completedData?.payment && typeof completedData.payment === "object"
-          ? (completedData.payment as Record<string, unknown>)
-          : completedData;
+      const paymentObj = extractCompletedPiPayment(completedData, check.payment);
 
       const completeMeta =
         paymentObj?.metadata && typeof paymentObj.metadata === "object"
           ? (paymentObj.metadata as Record<string, unknown>)
+          : check.payment.metadata && typeof check.payment.metadata === "object"
+          ? (check.payment.metadata as Record<string, unknown>)
           : null;
       const resolvedEscrowId =
         escrowId ||
         (typeof completeMeta?.escrowId === "string" && completeMeta.escrowId.trim()
           ? completeMeta.escrowId.trim()
           : null);
+      const resolvedAmount =
+        typeof paymentObj?.amount === "number" ||
+        typeof paymentObj?.amount === "string"
+          ? paymentObj.amount
+          : validation.amount;
 
       const settlement = await settleConfirmedPiPayment({
         paymentId,
@@ -303,11 +356,7 @@ export async function POST(req: NextRequest) {
         realm: env.realm,
         escrowId: resolvedEscrowId,
         pioneerUid: authoritativeUid,
-        amount:
-          typeof paymentObj?.amount === "number" ||
-          typeof paymentObj?.amount === "string"
-            ? paymentObj.amount
-            : null,
+        amount: resolvedAmount,
         rawPayment: paymentObj,
         precheckedStanding: preCheck,
       });
@@ -329,9 +378,29 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (hasHardSettlementPersistenceFailure(settlement)) {
+        return NextResponse.json(
+          {
+            success: false,
+            action: "complete",
+            network: env.network,
+            realm: env.realm,
+            networkLabel: env.networkLabel,
+            txid,
+            partialFailure: true,
+            error:
+              "Payment completed with Pi Platform, but settlement persistence encountered partial failure.",
+            settlement,
+            payment: completedData,
+          },
+          { status: 502 }
+        );
+      }
+
       return NextResponse.json({
         success: true,
         idempotentReplay,
+        partialFailure: settlement.partialFailure,
         action: "complete",
         network: env.network,
         realm: env.realm,
@@ -344,12 +413,6 @@ export async function POST(req: NextRequest) {
 
     const inspected = await fetchAndAssertPiPaymentNetwork(env, paymentId);
     if (!inspected.ok || !inspected.payment) {
-      const status =
-        inspected.status === 409 ||
-        inspected.status === 503 ||
-        inspected.status === 504
-          ? inspected.status
-          : 502;
       return NextResponse.json(
         {
           success: false,
@@ -357,11 +420,23 @@ export async function POST(req: NextRequest) {
           realm: env.realm,
           error: inspected.error || "Unable to inspect incomplete payment.",
         },
-        { status }
+        { status: resolveUpstreamHttpStatus(inspected.status) }
       );
     }
 
     const payment = inspected.payment;
+    const incompleteValidation = validateInspectedPiPayment(payment);
+    if (!incompleteValidation.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          error: incompleteValidation.error,
+        },
+        { status: incompleteValidation.status }
+      );
+    }
     const txid =
       typeof payment.transaction?.txid === "string"
         ? payment.transaction.txid.trim()
@@ -451,16 +526,45 @@ export async function POST(req: NextRequest) {
       realm: env.realm,
       escrowId: incompleteEscrowId,
       pioneerUid: incompleteUid,
-      amount:
-        typeof payment.amount === "number" || typeof payment.amount === "string"
-          ? payment.amount
-          : null,
+      amount: incompleteValidation.amount,
       rawPayment: payment as Record<string, unknown>,
       precheckedStanding: incompleteStanding,
     });
 
+    if (settlement.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          nodeFrozen: true,
+          error: "Settlement blocked: Pioneer node is frozen.",
+          settlement,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (hasHardSettlementPersistenceFailure(settlement)) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          partialFailure: true,
+          error:
+            "Incomplete payment completed with Pi Platform, but settlement persistence encountered partial failure.",
+          settlement,
+        },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
+      partialFailure: settlement.partialFailure,
       action: completedAlready
         ? "ALREADY_COMPLETED_SYNCED"
         : "COMPLETED_AND_SETTLED",

@@ -55,6 +55,25 @@ function getSettlementPrisma(): any {
 const STANDING_DB_TIMEOUT_MS = 2500;
 const SETTLEMENT_DB_TIMEOUT_MS = 3500;
 
+const inFlightSettlementAudits = new Set<string>();
+
+export const HARD_PERSISTENCE_WARNING_PREFIXES = [
+  "PRISMA_CLIENT_UNAVAILABLE",
+  "PAYMENT_UPSERT_FAILED:",
+  "ESCROW_UPDATE_FAILED:",
+  "MESH_LEDGER_FAILED:",
+  "AUDIT_LOG_FAILED:",
+] as const;
+
+export function hasHardSettlementPersistenceFailure(settlement: {
+  warnings?: string[];
+}): boolean {
+  const warnings = Array.isArray(settlement?.warnings) ? settlement.warnings : [];
+  return warnings.some((w) =>
+    HARD_PERSISTENCE_WARNING_PREFIXES.some((prefix) => w.startsWith(prefix))
+  );
+}
+
 async function withDbTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
@@ -406,34 +425,63 @@ export async function settleConfirmedPiPayment(input: SettlePiPaymentInput) {
   }
 
   if (prisma?.auditLog?.create) {
+    const auditNodeId = cleanPioneerUid || input.realm;
+    const auditDedupeKey = `${paymentId}:${txid}`;
     writeTasks.push(
       (async () => {
+        if (inFlightSettlementAudits.has(auditDedupeKey)) {
+          auditRecorded = true;
+          return;
+        }
+        inFlightSettlementAudits.add(auditDedupeKey);
         try {
-          await withDbTimeout(
-            prisma.auditLog.create({
-              data: {
-                action: "PI_PAYMENT_SETTLED",
-                nodeId: cleanPioneerUid || input.realm,
-                payload: JSON.stringify({
-                  paymentId,
-                  txid,
-                  network: input.network,
-                  realm: input.realm,
-                  escrowId: cleanEscrowId,
-                  merchantUid,
-                  amount: numericAmount,
-                  nodeFrozen,
+          const existingAudit = prisma?.auditLog?.findFirst
+            ? await withDbTimeout<any>(
+                prisma.auditLog.findFirst({
+                  where: {
+                    action: "PI_PAYMENT_SETTLED",
+                    nodeId: auditNodeId,
+                    OR: [
+                      { payload: { contains: `"paymentId":${JSON.stringify(paymentId)}` } },
+                      { payload: { contains: `"txid":${JSON.stringify(txid)}` } },
+                    ],
+                  },
+                  select: { id: true },
                 }),
-              },
-            }),
-            SETTLEMENT_DB_TIMEOUT_MS,
-            "audit_log_create"
-          );
+                SETTLEMENT_DB_TIMEOUT_MS,
+                "audit_log_lookup"
+              )
+            : null;
+
+          if (!existingAudit) {
+            await withDbTimeout(
+              prisma.auditLog.create({
+                data: {
+                  action: "PI_PAYMENT_SETTLED",
+                  nodeId: auditNodeId,
+                  payload: JSON.stringify({
+                    paymentId,
+                    txid,
+                    network: input.network,
+                    realm: input.realm,
+                    escrowId: cleanEscrowId,
+                    merchantUid,
+                    amount: numericAmount,
+                    nodeFrozen,
+                  }),
+                },
+              }),
+              SETTLEMENT_DB_TIMEOUT_MS,
+              "audit_log_create"
+            );
+          }
           auditRecorded = true;
         } catch (err) {
           const msg = (err as Error)?.message || String(err);
           console.warn("[SETTLEMENT_HOOK] AuditLog write skipped/failed:", err);
           warnings.push(`AUDIT_LOG_FAILED:${msg}`);
+        } finally {
+          inFlightSettlementAudits.delete(auditDedupeKey);
         }
       })()
     );

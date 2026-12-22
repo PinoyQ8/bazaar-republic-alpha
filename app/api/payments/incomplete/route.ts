@@ -5,9 +5,12 @@ import {
   completePiPayment,
   fetchAndAssertPiPaymentNetwork,
   isPiAlreadyCompletedResponse,
+  resolveUpstreamHttpStatus,
+  validateInspectedPiPayment,
 } from "@/lib/pi/piPlatform";
 import {
   checkPioneerPaymentStanding,
+  hasHardSettlementPersistenceFailure,
   settleConfirmedPiPayment,
 } from "@/lib/pi/settlementHook";
 
@@ -57,12 +60,6 @@ export async function POST(req: NextRequest) {
 
     const inspected = await fetchAndAssertPiPaymentNetwork(env, paymentId);
     if (!inspected.ok || !inspected.payment) {
-      const status =
-        inspected.status === 409 ||
-        inspected.status === 503 ||
-        inspected.status === 504
-          ? inspected.status
-          : 502;
       return NextResponse.json(
         {
           success: false,
@@ -70,11 +67,23 @@ export async function POST(req: NextRequest) {
           realm: env.realm,
           error: inspected.error || "Unable to inspect incomplete payment.",
         },
-        { status }
+        { status: resolveUpstreamHttpStatus(inspected.status) }
       );
     }
 
     const payment = inspected.payment;
+    const validation = validateInspectedPiPayment(payment);
+    if (!validation.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          error: validation.error,
+        },
+        { status: validation.status }
+      );
+    }
     const txid =
       typeof payment.transaction?.txid === "string"
         ? payment.transaction.txid.trim()
@@ -182,13 +191,45 @@ export async function POST(req: NextRequest) {
       escrowId: resolvedEscrowId,
       pioneerUid: resolvedUid,
       merchantUid: resolvedMerchantUid,
-      amount: resolvedAmount,
+      amount: resolvedAmount ?? validation.amount,
       rawPayment: payment as Record<string, unknown>,
       precheckedStanding: preCheck,
     });
 
+    if (settlement.nodeFrozen) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          nodeFrozen: true,
+          error: "Settlement blocked: Pioneer node is frozen.",
+          settlement,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (hasHardSettlementPersistenceFailure(settlement)) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          txid,
+          partialFailure: true,
+          error:
+            "Incomplete payment completed with Pi Platform, but settlement persistence encountered partial failure.",
+          settlement,
+        },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
+      partialFailure: settlement.partialFailure,
       action: completedAlready
         ? "ALREADY_COMPLETED_SYNCED"
         : "COMPLETED_AND_SETTLED",

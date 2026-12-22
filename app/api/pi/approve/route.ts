@@ -5,6 +5,8 @@ import {
   approvePiPayment,
   fetchAndAssertPiPaymentNetwork,
   isPiAlreadyApprovedResponse,
+  resolveUpstreamHttpStatus,
+  validateInspectedPiPayment,
 } from "@/lib/pi/piPlatform";
 import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
@@ -51,7 +53,15 @@ export async function POST(req: NextRequest) {
           success: false,
           error: inspectRes.error || "Failed to verify payment with Pi Platform.",
         },
-        { status: inspectRes.status }
+        { status: resolveUpstreamHttpStatus(inspectRes.status) }
+      );
+    }
+
+    const validation = validateInspectedPiPayment(inspectRes.payment);
+    if (!validation.ok) {
+      return NextResponse.json(
+        { success: false, error: validation.error },
+        { status: validation.status }
       );
     }
 
@@ -75,13 +85,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const amount = Number(inspectRes.payment.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json(
-        { success: false, error: "Invalid PI payment amount." },
-        { status: 400 }
-      );
-    }
+    const amount = validation.amount;
 
     if (inspectRes.payment.status?.developer_approved) {
       return NextResponse.json({
