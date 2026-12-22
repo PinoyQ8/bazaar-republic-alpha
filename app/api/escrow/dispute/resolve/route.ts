@@ -781,7 +781,8 @@ export async function POST(req: NextRequest) {
     const winnerUid = isFavorConsumer ? consumerUid : providerUid;
     const loserUid = isFavorConsumer ? providerUid : consumerUid;
 
-    let txHash = `0x_vrf_schelling_${Date.now().toString(16)}`;
+    const resolutionRef = `DISPUTE_RES_${resolvedEscrowId}_${Date.now().toString(36).toUpperCase()}`;
+    let onChainTxHash: string | null = null;
     let chainSettlement: "ON_CHAIN_VERIFIED" | "LEDGER_ONLY" = "LEDGER_ONLY";
 
     const activeVaultContractId = resolveVaultContractId();
@@ -801,7 +802,8 @@ export async function POST(req: NextRequest) {
 
       if (onChainStatus === expectedSettled) {
         chainSettlement = "ON_CHAIN_VERIFIED";
-        txHash = String(rawEscrow?.sorobanTxHash || rawEscrow?.txid || txHash);
+        const priorHash = String(rawEscrow?.sorobanTxHash || rawEscrow?.txid || "").trim();
+        onChainTxHash = priorHash || null;
       } else if (onChainStatus === "REFUNDED" || onChainStatus === "RELEASED") {
         return NextResponse.json(
           {
@@ -875,7 +877,7 @@ export async function POST(req: NextRequest) {
           if (!resolvedHash) {
             throw new Error("On-chain resolveDispute returned no transaction hash.");
           }
-          txHash = resolvedHash;
+          onChainTxHash = resolvedHash;
           chainSettlement = "ON_CHAIN_VERIFIED";
         } catch (chainErr: any) {
           console.error("[DISPUTE_CHAIN_SETTLEMENT_ERROR]:", chainErr?.message || chainErr);
@@ -889,6 +891,12 @@ export async function POST(req: NextRequest) {
         }
       }
     }
+
+    const existingPiTxid =
+      typeof rawEscrow?.txid === "string" && rawEscrow.txid.trim()
+        ? rawEscrow.txid.trim()
+        : null;
+    const ledgerAuditRef = onChainTxHash || existingPiTxid || resolutionRef;
 
     const nowIso = new Date().toISOString();
 
@@ -931,8 +939,11 @@ export async function POST(req: NextRequest) {
                 $set: {
                   status: finalEscrowStatus,
                   contractId: activeVaultContractId || rawEscrow?.contractId || null,
-                  ...(chainSettlement === "ON_CHAIN_VERIFIED"
-                    ? { sorobanTxHash: txHash, txid: txHash }
+                  ...(chainSettlement === "ON_CHAIN_VERIFIED" && onChainTxHash
+                    ? {
+                        sorobanTxHash: onChainTxHash,
+                        ...(!existingPiTxid ? { txid: onChainTxHash } : {}),
+                      }
                     : {}),
                   updatedAt: { $date: nowIso },
                 },
@@ -949,7 +960,7 @@ export async function POST(req: NextRequest) {
       loserUid,
       totalLoserBondMbzr,
       `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 100% bond slashed`,
-      txHash
+      ledgerAuditRef
     );
 
     await creditPioneerMbzrWithLedger(
@@ -958,7 +969,7 @@ export async function POST(req: NextRequest) {
       winnerCompensationMbzr,
       "SLASH_SETTLEMENT",
       `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 75% bond compensation`,
-      txHash
+      ledgerAuditRef
     );
 
     for (const eUid of majorityElders) {
@@ -969,14 +980,17 @@ export async function POST(req: NextRequest) {
         rewardPerElderMbzr,
         "SLASH_REWARD",
         `Dispute ${resolvedEscrowId} 5-Elder adjudication reward (25% pool split)`,
-        txHash
+        ledgerAuditRef
       );
     }
 
     return NextResponse.json(
       {
         success: true,
-        txHash,
+        txHash: onChainTxHash || existingPiTxid,
+        piTxid: existingPiTxid,
+        sorobanTxHash: onChainTxHash || rawEscrow?.sorobanTxHash || null,
+        resolutionRef,
         settlementMode: chainSettlement,
         escrowId: resolvedEscrowId,
         disputeId: disputeObjectId,

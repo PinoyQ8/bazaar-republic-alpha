@@ -100,7 +100,9 @@ export async function POST(req: NextRequest) {
           alreadyRefunded: true,
           escrowId,
           asset: "PI",
-          txHash: existing.sorobanTxHash || existing.txid || "ALREADY_REFUNDED",
+          txHash: existing.sorobanTxHash || existing.txid || null,
+          piTxid: existing.txid || null,
+          sorobanTxHash: existing.sorobanTxHash || null,
           status: "REFUNDED",
         });
       }
@@ -163,8 +165,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let txHash = "";
+    let onChainTxHash: string | null = null;
     let settlementMode: "ON_CHAIN" | "LEDGER_ONLY" = "ON_CHAIN";
+    const refundRef = `REF_${escrowId}_${Date.now().toString(36).toUpperCase()}`;
 
     if (liveVault) {
       const onChainStatus = String(liveVault.status || "").toUpperCase();
@@ -242,11 +245,17 @@ export async function POST(req: NextRequest) {
         effectiveCallerAddr,
         signer
       );
-      txHash = txResult?.hash || txResult?.txHash || "SETTLED_ON_CHAIN";
+      const realHash = String(txResult?.hash || txResult?.txHash || "").trim();
+      onChainTxHash = realHash || null;
     } else {
       settlementMode = "LEDGER_ONLY";
-      txHash = `LEDGER_REFUND_${Date.now().toString(16)}`;
     }
+
+    const existingPiTxid =
+      typeof existing?.txid === "string" && existing.txid.trim()
+        ? existing.txid.trim()
+        : null;
+    const responseTxHash = onChainTxHash || existingPiTxid;
 
     let dbSynced = false;
     if (db?.escrowLock) {
@@ -255,8 +264,8 @@ export async function POST(req: NextRequest) {
           where: { escrowId: { in: matchIds } },
           data: {
             status: "REFUNDED",
-            sorobanTxHash: txHash,
-            txid: txHash,
+            ...(onChainTxHash ? { sorobanTxHash: onChainTxHash } : {}),
+            ...(!existingPiTxid && onChainTxHash ? { txid: onChainTxHash } : {}),
             contractId: activeVaultContractId || existing?.contractId || null,
             updatedAt: new Date(),
           },
@@ -274,7 +283,9 @@ export async function POST(req: NextRequest) {
       payload: {
         escrowId,
         initiatedByUid: caller.uid,
-        txHash,
+        txHash: onChainTxHash,
+        piTxid: existingPiTxid,
+        refundRef,
         settlementMode,
         reason,
         refundedAt: new Date().toISOString(),
@@ -285,7 +296,10 @@ export async function POST(req: NextRequest) {
       success: true,
       escrowId,
       asset: "PI",
-      txHash,
+      txHash: responseTxHash,
+      piTxid: existingPiTxid,
+      sorobanTxHash: onChainTxHash || existing?.sorobanTxHash || null,
+      refundRef,
       status: "REFUNDED",
       settlementMode,
       dbSynced,
