@@ -12,18 +12,21 @@ import {
   Package,
   Plus,
   Search,
+  Server,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   Store,
   Wifi,
+  X,
 } from "lucide-react";
 import {
   getActiveListings,
   createMarketListing,
   toggleListingStatus,
-  executeMarketTransaction,
   seedVirtualMarket,
 } from "@/actions/marketActions";
+import LivePiCheckout from "@/components/vault/LivePiCheckout";
 import { useAuth } from "@/context/AuthContext";
 import {
   canAccessSubSection,
@@ -44,8 +47,15 @@ export interface MarketplaceConsoleProps {
   isFrozen?: boolean;
 }
 
-type CatalogSortOption = "DEFAULT" | "PRICE_ASC" | "PRICE_DESC" | "MBZR_DESC";
+type CatalogSortOption = "DEFAULT" | "PRICE_ASC" | "PRICE_DESC";
 type ServiceCategory = "COMPUTE" | "DIGITAL_ASSET" | "NODE_HOSTING" | "CONSULTING";
+
+interface SelectedCheckoutListing {
+  listingId: string;
+  providerId: string;
+  title: string;
+  pricePi: number;
+}
 
 export default function MarketplaceConsole({
   governanceTier,
@@ -64,14 +74,15 @@ export default function MarketplaceConsole({
   } = useMarketplaceMode();
 
   const [listings, setListings] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [selectedCheckout, setSelectedCheckout] =
+    useState<SelectedCheckoutListing | null>(null);
   const [activeTab, setActiveTab] = useState<"MARKET" | "INVENTORY">("MARKET");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<CatalogSortOption>("DEFAULT");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [lastOrderUrl, setLastOrderUrl] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>(
-    "All marketplace purchases are protected by a 48-hour escrow hold."
+    "All Buyer purchases settle in native Pi (PI) with 48-hour escrow protection."
   );
 
   // Seller Create Listing form state
@@ -152,11 +163,6 @@ export default function MarketplaceConsole({
     if (sortBy === "PRICE_DESC") {
       return [...filtered].sort((a, b) => Number(b.pricePi) - Number(a.pricePi));
     }
-    if (sortBy === "MBZR_DESC") {
-      return [...filtered].sort(
-        (a, b) => Number(b.pricePi) * 1000 - Number(a.pricePi) * 1000
-      );
-    }
 
     return filtered;
   }, [listings, selectedCategory, searchQuery, sortBy]);
@@ -171,33 +177,17 @@ export default function MarketplaceConsole({
     );
   }, [listings, activeBuyerUid, isFounder, pioneer?.username]);
 
-  const handlePurchase = async (merchantId: string, pricePi: number) => {
+  const handleOpenPiCheckout = (item: SelectedCheckoutListing) => {
     if (!activeBuyerUid) {
-      setStatusMsg("Sign in with Pi Browser first to buy with escrow protection.");
+      setStatusMsg("Sign in with Pi Browser first to buy with native Pi escrow protection.");
       return;
     }
     if (effectiveFrozen) return;
-    setIsLoading(true);
     setLastOrderUrl(null);
-    setStatusMsg(`Securing 48-hour escrow lock (${mode.toUpperCase()})...`);
-
-    const res = await executeMarketTransaction(activeBuyerUid, merchantId, pricePi);
-    const payload = res as any;
-
-    if (payload?.success && payload?.receipt) {
-      setStatusMsg(
-        `Order locked in 48h escrow (${payload.receipt.grossTotal.toFixed(2)} mBZR). ` +
-          `Merchant share ${payload.receipt.unitPrice.toFixed(2)} mBZR releases after delivery confirmation.`
-      );
-      if (payload?.redirectUrl) {
-        setLastOrderUrl(String(payload.redirectUrl));
-      }
-    } else {
-      setStatusMsg(`Order declined: ${payload?.message || "Unknown error"}`);
-    }
-
-    setIsLoading(false);
-    await fetchMarketData();
+    setSelectedCheckout(item);
+    setStatusMsg(
+      `Ready to lock ${item.pricePi} Pi in 48-hour escrow for "${item.title}". Seller fulfills via SoloHost.`
+    );
   };
 
   const handleCreateListing = async (e: React.FormEvent) => {
@@ -246,13 +236,13 @@ export default function MarketplaceConsole({
           <div className="min-w-0">
             <div className="font-mono text-[10px] tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
               <Store className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">48-Hour Escrow Protected</span>
+              <span className="truncate">Native Pi (PI) · 48-Hour Escrow</span>
             </div>
             <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-1">
               Community Marketplace
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Browse community services &amp; goods settled safely through escrow
+              Pi Browser Buyers lock Pi into escrow · SoloHost Sellers fulfill orders
             </p>
           </div>
 
@@ -306,6 +296,36 @@ export default function MarketplaceConsole({
           </span>
         </div>
 
+        {/* Buyer (Pi Browser) vs. Seller (SoloHost) Role Clarity */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl border border-emerald-800/60 bg-emerald-950/25 p-2.5 flex items-start gap-2">
+            <Smartphone className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] font-semibold text-emerald-300 uppercase">
+                Pi Browser · Buyer Flow
+              </div>
+              <p className="text-xs text-slate-300 leading-snug mt-0.5">
+                Pay native Pi into 48h escrow, then confirm delivery to release or open a dispute.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/mesh/node"
+            className="rounded-xl border border-cyan-800/60 bg-cyan-950/20 hover:border-cyan-600/80 p-2.5 flex items-start gap-2 transition-colors"
+          >
+            <Server className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] font-semibold text-cyan-300 uppercase">
+                SoloHost Node · Seller Fulfillment
+              </div>
+              <p className="text-xs text-slate-300 leading-snug mt-0.5">
+                Fulfill locked orders, run Counter POS, and track settlements on your SoloHost node.
+              </p>
+            </div>
+          </Link>
+        </div>
+
         {/* Market Catalog vs. Seller Inventory */}
         <div role="tablist" aria-label="Marketplace sections" className="grid grid-cols-2 gap-2">
           <button
@@ -320,7 +340,7 @@ export default function MarketplaceConsole({
             }`}
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Browse Catalog</span>
+            <span className="truncate">Buyer Catalog</span>
           </button>
 
           <button
@@ -337,7 +357,7 @@ export default function MarketplaceConsole({
             }`}
           >
             <Package className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Seller Inventory</span>
+            <span className="truncate">Seller Listings</span>
             {!inventoryAccess.allowed && (
               <Lock className="h-3 w-3 shrink-0 text-amber-400" />
             )}
@@ -372,6 +392,48 @@ export default function MarketplaceConsole({
           </div>
         )}
       </div>
+
+      {/* Active Native Pi Buyer Checkout Panel */}
+      {selectedCheckout && (
+        <div className="rounded-2xl border border-amber-700/70 bg-slate-950 p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                Live Pi-Only Buyer Checkout
+              </div>
+              <p className="text-xs text-slate-300 truncate">
+                {selectedCheckout.title} · {selectedCheckout.pricePi} Pi
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCheckout(null)}
+              aria-label="Close checkout"
+              className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <LivePiCheckout
+            amount={selectedCheckout.pricePi}
+            memo={`Bazaar Escrow: ${selectedCheckout.title}`}
+            merchantUid={selectedCheckout.providerId}
+            merchantLabel={selectedCheckout.providerId}
+            itemTitle={selectedCheckout.title}
+            onSuccess={async (_paymentId, _txid, createdEscrowId) => {
+              const targetId = createdEscrowId || selectedCheckout.listingId;
+              setStatusMsg(
+                `Order locked in 48h native Pi escrow (${selectedCheckout.pricePi} Pi). Confirm delivery once fulfilled by Seller.`
+              );
+              setLastOrderUrl(
+                `/checkout/success?orderId=${encodeURIComponent(targetId)}`
+              );
+              await fetchMarketData();
+            }}
+          />
+        </div>
+      )}
 
       {activeTab === "MARKET" ? (
         <div className="space-y-3.5">
@@ -416,7 +478,6 @@ export default function MarketplaceConsole({
                     <option value="DEFAULT">Newest First</option>
                     <option value="PRICE_ASC">Price: Low to High (Pi)</option>
                     <option value="PRICE_DESC">Price: High to Low (Pi)</option>
-                    <option value="MBZR_DESC">Value: High to Low (mBZR)</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 </div>
@@ -493,23 +554,27 @@ export default function MarketplaceConsole({
                   <div className="border-t border-slate-800 pt-3 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0">
                       <div className="font-mono text-[10px] text-slate-400 uppercase">
-                        Price
+                        Native Pi Price
                       </div>
-                      <div className="font-mono text-sm font-semibold text-slate-50 tabular-nums">
-                        {item.pricePi} Pi{" "}
-                        <span className="text-[11px] text-emerald-300 font-normal">
-                          ({(item.pricePi * 1000).toLocaleString()} mBZR)
-                        </span>
+                      <div className="font-mono text-sm font-semibold text-amber-300 tabular-nums">
+                        {item.pricePi} Pi
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isLoading || effectiveFrozen}
-                      onClick={() => handlePurchase(item.providerId, item.pricePi)}
+                      disabled={effectiveFrozen}
+                      onClick={() =>
+                        handleOpenPiCheckout({
+                          listingId: item.listingId,
+                          providerId: item.providerId,
+                          title: item.title,
+                          pricePi: Number(item.pricePi),
+                        })
+                      }
                       className="shrink-0 whitespace-nowrap min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      Buy with Escrow
+                      Buy {item.pricePi} Pi (Escrow)
                     </button>
                   </div>
                 </article>
@@ -541,6 +606,32 @@ export default function MarketplaceConsole({
         </div>
       ) : (
         <div className="space-y-4">
+          {/* Seller Fulfillment Links (SoloHost Node & Counter POS) */}
+          <div className="rounded-2xl border border-cyan-800/60 bg-cyan-950/20 p-3.5 space-y-2.5 text-xs">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              Seller / Merchant Fulfillment Tools (SoloHost)
+            </div>
+            <p className="text-slate-300 leading-relaxed">
+              Publish Pi-priced listings below, then fulfill locked Buyer orders and monitor settlements from your SoloHost Node or Counter POS.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/mesh/node"
+                className="min-h-10 px-3 py-2 rounded-xl border border-cyan-700/70 bg-slate-950 hover:border-cyan-500 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Server className="h-3.5 w-3.5 shrink-0" />
+                <span>SoloHost Fulfillment</span>
+              </Link>
+              <Link
+                href="/pos/orders"
+                className="min-h-10 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-emerald-600 text-emerald-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Store className="h-3.5 w-3.5 shrink-0" />
+                <span>Counter POS Orders</span>
+              </Link>
+            </div>
+          </div>
+
           {/* Publish New Listing Form */}
           <form
             onSubmit={handleCreateListing}

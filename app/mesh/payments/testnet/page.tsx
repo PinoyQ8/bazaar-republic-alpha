@@ -1,151 +1,207 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Send, Download, ShieldCheck, RefreshCw, Coins, Sparkles, ArrowUpRight, ArrowDownLeft, Users } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import {
+  ArrowLeft,
+  ShieldCheck,
+  RefreshCw,
+  ShoppingBag,
+  Server,
+  ExternalLink,
+} from 'lucide-react';
 import PioneerAuthGate from '@/app/components/PioneerAuthGate';
+import LivePiCheckout from '@/components/vault/LivePiCheckout';
 
-interface WalletEntry {
-  uid: string;
-  walletAddress: string;
-  txHash: string;
-  type: 'U2A' | 'A2U';
+interface RecentEscrowRow {
+  id: string;
+  escrowId: string;
   amount: number;
-  timestamp: string;
+  status: string;
+  txid?: string | null;
+  paymentId?: string | null;
+  serviceDescription?: string;
+  createdAt?: string;
 }
 
 export default function TestnetPaymentsPage() {
-  const { pioneer } = useAuth();
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [recentEscrows, setRecentEscrows] = useState<RecentEscrowRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const TARGET_WALLETS = 10;
-  const [wallets, setWallets] = useState<WalletEntry[]>([
-    { uid: 'pioneer-001', walletAddress: 'GBX...4K21', txHash: '0x3a12...9f01', type: 'U2A', amount: 1.0, timestamp: '2026-08-13 10:15' },
-    { uid: 'pioneer-002', walletAddress: 'GDT...8L99', txHash: '0x8f44...1b22', type: 'A2U', amount: 0.5, timestamp: '2026-08-13 11:30' },
-  ]);
-
-  const uniqueWalletCount = new Set(wallets.map((w) => w.walletAddress)).size;
-  const progressPercent = Math.min(Math.round((uniqueWalletCount / TARGET_WALLETS) * 100), 100);
-
-  const handleU2APayment = async () => {
-    setIsProcessing(true);
-    setStatusMessage('[TESTNET U2A] Initiating Pi SDK payment...');
+  const loadRecentEscrows = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const Pi = (window as any).Pi;
-      if (!Pi) {
-        await new Promise((res) => setTimeout(res, 1200));
-        const mockAddress = `G${Math.random().toString(36).substring(2, 6).toUpperCase()}...TEST`;
-        setWallets((prev) => [{ uid: pioneer?.uid || 'tester', walletAddress: mockAddress, txHash: `0x${Math.random().toString(16).substring(2, 8)}`, type: 'U2A', amount: 1.0, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' ') }, ...prev]);
-        setStatusMessage(`[TESTNET U2A SUCCESS] Verified wallet ${mockAddress}`);
+      const res = await fetch('/api/escrow/list', { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setRecentEscrows([]);
+        if (res.status !== 401) {
+          setError(data?.error || 'Could not load live escrow ledger.');
+        }
         return;
       }
-      await Pi.createPayment({ amount: 1.0, memo: 'Testnet U2A Audit', metadata: { env: 'TESTNET' } }, {
-        onReadyForServerApproval: (id: string) => setStatusMessage(`[TESTNET U2A] Approving payment ${id}...`),
-        onReadyForServerCompletion: (id: string, txid: string) => setStatusMessage(`[TESTNET U2A SUCCESS] Confirmed Tx: ${txid}`),
-        onCancel: () => setIsProcessing(false),
-        onError: (err: Error) => setStatusMessage(`[FAULT] ${err.message}`),
-      });
-    } catch (err: any) {
-      setStatusMessage(`[FAULT] ${err.message}`);
+      setRecentEscrows(Array.isArray(data.escrows) ? data.escrows.slice(0, 8) : []);
+    } catch {
+      setError('Unable to reach /api/escrow/list.');
     } finally {
-      setIsProcessing(false);
+      setLoading(false);
     }
-  };
+  }, []);
 
-  const handleA2UPayment = async () => {
-    setIsProcessing(true);
-    setStatusMessage('[TESTNET A2U] Disbursing Pi from App Vault...');
-    try {
-      await new Promise((res) => setTimeout(res, 1200));
-      const mockAddress = `G${Math.random().toString(36).substring(2, 6).toUpperCase()}...TEST`;
-      setWallets((prev) => [{ uid: pioneer?.uid || 'tester', walletAddress: mockAddress, txHash: `0x${Math.random().toString(16).substring(2, 8)}`, type: 'A2U', amount: 0.5, timestamp: new Date().toISOString().substring(0, 16).replace('T', ' ') }, ...prev]);
-      setStatusMessage(`[TESTNET A2U SUCCESS] Disbursed 0.5 Pi to ${mockAddress}`);
-    } finally {
-      setIsProcessing(false);
+  useEffect(() => {
+    void loadRecentEscrows();
+  }, [loadRecentEscrows]);
+
+  const statusTone = (status: string) => {
+    const norm = status.toUpperCase();
+    if (norm === 'RELEASED') {
+      return 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70';
     }
+    if (norm === 'DISPUTED') {
+      return 'bg-rose-950/60 text-rose-300 border-rose-800/70';
+    }
+    if (norm === 'REFUNDED') {
+      return 'bg-cyan-950/60 text-cyan-300 border-cyan-800/70';
+    }
+    return 'bg-amber-950/60 text-amber-300 border-amber-800/70';
   };
 
   return (
     <PioneerAuthGate>
-      <main className="w-full max-w-md mx-auto p-3 sm:p-4 pb-28 min-h-screen text-slate-100 font-mono">
-        <div className="flex items-center justify-between pt-2 pb-3 border-b border-neutral-800">
-          <Link href="/mesh" className="p-1.5 bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-400 hover:text-white transition flex items-center gap-1.5 text-xs">
-            <ArrowLeft size={16} /> Hub
+      <main className="w-full max-w-lg mx-auto px-3 sm:px-4 py-4 pb-28 min-h-screen text-slate-100 space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <Link
+            href="/mesh"
+            className="min-h-11 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-white transition inline-flex items-center gap-1.5 text-xs font-mono"
+          >
+            <ArrowLeft size={15} />
+            <span>Hub</span>
           </Link>
-          <span className="text-[10px] font-mono bg-amber-950 text-amber-400 border border-amber-800 px-2 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-1">
-            <Sparkles size={10} /> Testnet Environment
+          <span className="text-xs font-mono bg-amber-950/70 text-amber-300 border border-amber-800/70 px-2.5 py-1 rounded-lg font-semibold uppercase tracking-wider inline-flex items-center gap-1.5">
+            <ShieldCheck size={13} />
+            <span>Testnet · Native Pi Only</span>
           </span>
-        </div>
+        </header>
 
-        <div className="mt-4 bg-neutral-900 border border-neutral-800 rounded-3xl p-4 space-y-3">
-          <div className="flex justify-between items-start">
-            <div>
-              <h1 className="text-base font-bold text-white flex items-center gap-2">
-                <Coins size={18} className="text-amber-400" /> Testnet Payment Audit
-              </h1>
-              <p className="text-[11px] text-neutral-400 font-mono mt-0.5">Target: 10 Unique Pioneer Wallets</p>
-            </div>
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-amber-950 text-amber-400 border border-amber-800 rounded">TESTNET</span>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-base font-semibold text-slate-50 flex items-center gap-2">
+              <ShoppingBag size={17} className="text-amber-400 shrink-0" />
+              <span>Buyer Testnet Pi Checkout</span>
+            </h1>
+            <span className="text-xs font-mono text-amber-300 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded-md">
+              Pi Browser Flow
+            </span>
           </div>
-
-          <div className="space-y-1.5 pt-2 border-t border-neutral-800">
-            <div className="flex justify-between text-xs">
-              <span className="text-neutral-400 flex items-center gap-1"><Users size={14} className="text-amber-400" /> Unique Wallets</span>
-              <span className="font-bold text-amber-400">{uniqueWalletCount} / {TARGET_WALLETS} ({progressPercent}%)</span>
-            </div>
-            <div className="w-full h-2 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
-              <div className="h-full bg-amber-500 transition-all duration-500" style={{ width: `${progressPercent}%` }} />
-            </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Run an end-to-end Test-Pi checkout through the Pi SDK (native Pi only — no simulated balances or mBZR swaps). Each completed payment creates a LOCKED escrow for Seller fulfillment and Buyer delivery confirmation.
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1 text-xs font-mono">
+            <Link
+              href="/dashboard/marketplace"
+              className="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-cyan-300 hover:border-cyan-700"
+            >
+              Browse Marketplace
+            </Link>
+            <Link
+              href="/mesh/escrow"
+              className="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-amber-300 hover:border-amber-700"
+            >
+              Buyer Escrow Vaults
+            </Link>
+            <Link
+              href="/mesh/node"
+              className="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-emerald-300 hover:border-emerald-700 inline-flex items-center gap-1"
+            >
+              <Server size={12} />
+              <span>Seller SoloHost Queue</span>
+            </Link>
           </div>
-        </div>
+        </section>
 
-        {statusMessage && (
-          <div className="mt-3 p-3 bg-neutral-900 border border-neutral-800 rounded-2xl text-[11px] text-neutral-300 font-mono space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-amber-400">
-              <RefreshCw size={12} className={isProcessing ? 'animate-spin' : ''} /> Testnet Ledger Update
-            </div>
-            <div className="text-neutral-400 break-all">{statusMessage}</div>
-          </div>
-        )}
+        <LivePiCheckout
+          amount={1.0}
+          memo="Bazaar Republic Testnet Buyer Escrow"
+          onSuccess={() => {
+            void loadRecentEscrows();
+          }}
+        />
 
-        <div className="mt-4 space-y-3">
-          <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5">
-            <div className="flex justify-between items-center">
-              <h3 className="text-xs font-bold text-white flex items-center gap-1.5"><ArrowDownLeft size={16} className="text-cyan-400" /> U2A Payment (1.0 Pi)</h3>
-              <span className="text-[9px] bg-neutral-950 text-neutral-400 border border-neutral-800 px-2 py-0.5 rounded">Pi SDK</span>
-            </div>
-            <button onClick={handleU2APayment} disabled={isProcessing} className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-black font-bold text-xs uppercase rounded-xl transition flex items-center justify-center gap-2">
-              <Send size={14} /> Execute Testnet U2A Payment
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+              <ShieldCheck size={14} className="text-amber-400" />
+              <span>Live Testnet Escrow Receipts</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => void loadRecentEscrows()}
+              disabled={loading}
+              className="min-h-10 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-xs font-mono text-cyan-300 hover:border-slate-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
             </button>
           </div>
 
-          <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5">
-            <div className="flex justify-between items-center">
-              <h3 className="text-xs font-bold text-white flex items-center gap-1.5"><ArrowUpRight size={16} className="text-amber-400" /> A2U Disbursement (0.5 Pi)</h3>
-              <span className="text-[9px] bg-neutral-950 text-neutral-400 border border-neutral-800 px-2 py-0.5 rounded">Vault</span>
+          {error && (
+            <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/70 text-xs text-rose-200 font-mono">
+              {error}
             </div>
-            <button onClick={handleA2UPayment} disabled={isProcessing} className="w-full py-2.5 bg-neutral-800 hover:bg-neutral-700 text-amber-400 border border-amber-800 font-bold text-xs uppercase rounded-xl transition flex items-center justify-center gap-2">
-              <Download size={14} /> Execute Testnet A2U Disbursement
-            </button>
-          </div>
-        </div>
+          )}
 
-        <div className="mt-4 bg-neutral-900/60 border border-neutral-800 rounded-2xl p-3.5 space-y-2">
-          <div className="flex justify-between items-center text-xs font-bold text-neutral-300">
-            <span className="flex items-center gap-1.5"><ShieldCheck size={14} className="text-amber-400" /> Testnet Wallet Log</span>
-            <span className="text-[10px] text-neutral-500">{wallets.length} Tx</span>
-          </div>
-          <div className="space-y-1.5 pt-1">
-            {wallets.map((w, idx) => (
-              <div key={idx} className="p-2 bg-neutral-950 border border-neutral-800/80 rounded-xl flex items-center justify-between text-[11px]">
-                <span className="font-bold text-white font-mono">{w.type} • {w.walletAddress}</span>
-                <span className="font-bold text-amber-400 font-mono">+{w.amount} Pi</span>
-              </div>
-            ))}
-          </div>
-        </div>
+          {loading && recentEscrows.length === 0 ? (
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs font-mono text-slate-400">
+              Syncing verified escrow ledger...
+            </div>
+          ) : recentEscrows.length === 0 ? (
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs text-slate-400">
+              No Testnet Pi escrows recorded for your session yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentEscrows.map((row) => (
+                <div
+                  key={row.id || row.escrowId}
+                  className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-100 break-all">
+                        {row.escrowId}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold ${statusTone(
+                          row.status
+                        )}`}
+                      >
+                        {row.status}
+                      </span>
+                    </div>
+                    <div className="text-slate-400 truncate max-w-[260px]">
+                      {row.txid ? `Pi TXID: ${row.txid.slice(0, 12)}...` : 'Awaiting Pi TXID'}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-amber-300 tabular-nums">
+                      {Number(row.amount || 0).toFixed(2)} PI
+                    </span>
+                    <Link
+                      href={`/orders/${encodeURIComponent(row.escrowId)}`}
+                      className="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:border-cyan-600 text-cyan-300 inline-flex items-center gap-1"
+                    >
+                      <span>Track</span>
+                      <ExternalLink size={11} />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
     </PioneerAuthGate>
   );

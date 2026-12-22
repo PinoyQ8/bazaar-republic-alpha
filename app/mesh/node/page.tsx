@@ -4,14 +4,11 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Cpu,
-  Activity,
   ShieldCheck,
-  Coins,
   ArrowLeft,
   RefreshCw,
   Power,
   Terminal,
-  TrendingUp,
   Lock,
   Wifi,
   AlertTriangle,
@@ -20,16 +17,28 @@ import {
   BadgeCheck,
   Clock,
   PauseCircle,
+  PackageCheck,
+  Scale,
+  Store,
+  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNodeHeartbeat } from '@/hooks/useNodeHeartbeat';
 
-interface NodeJob {
+interface SellerEscrowOrder {
   id: string;
-  type: 'ZK_PROOF' | 'A2U_RECOVERY' | 'STATE_SYNC';
-  status: 'PROCESSING' | 'COMPLETED' | 'QUEUED';
-  reward: number;
-  time: string;
+  escrowId: string;
+  consumer: string;
+  provider: string;
+  amount: number;
+  status: string;
+  txid?: string | null;
+  paymentId?: string | null;
+  serviceDescription?: string;
+  createdAt?: string;
+  disputeStatus?: string;
+  votesForConsumer?: number;
+  votesForMerchant?: number;
 }
 
 interface HealthNodeIdentity {
@@ -133,42 +142,17 @@ export default function MeshNodePage() {
   const [fleetUpdatedAt, setFleetUpdatedAt] = useState<string | null>(null);
 
   const [isOnline, setIsOnline] = useState<boolean>(true);
-  const [stakedCollateral] = useState<number>(10000);
-  const [unclaimedYield, setUnclaimedYield] = useState<number>(142.85);
   const [p2pLatency, setP2pLatency] = useState<number>(18);
-
-  const [isClaiming, setIsClaiming] = useState<boolean>(false);
   const [isTogglingPower, setIsTogglingPower] = useState<boolean>(false);
 
-  const [jobs] = useState<NodeJob[]>([
-    {
-      id: 'JOB-8841-ZK',
-      type: 'ZK_PROOF',
-      status: 'PROCESSING',
-      reward: 2.5,
-      time: 'Just now',
-    },
-    {
-      id: 'JOB-8840-A2U',
-      type: 'A2U_RECOVERY',
-      status: 'COMPLETED',
-      reward: 1.2,
-      time: '2m ago',
-    },
-    {
-      id: 'JOB-8839-SYNC',
-      type: 'STATE_SYNC',
-      status: 'COMPLETED',
-      reward: 0.8,
-      time: '5m ago',
-    },
-  ]);
+  const [escrowOrders, setEscrowOrders] = useState<SellerEscrowOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState<boolean>(true);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
 
   const [logs, setLogs] = useState<string[]>([
-    '[INIT] DePIN Node Engine v1.0.4 initialized (Protocol v30).',
-    '[P2P] Connected to MESH Peers via WebSocket.',
-    '[STAKE] 10,000 mBZR Collateral verified on-chain.',
-    '[PROVER] Noir ZK-Prover worker thread active.',
+    '[INIT] SoloHost Seller & Fulfillment Node Engine initialized (Protocol v30).',
+    '[SYNC] Connected to Bazaar Republic Escrow & Fleet Registry.',
+    '[ESCROW] Native Pi (PI) settlement monitor ready.',
   ]);
 
   const appendLog = useCallback((message: string) => {
@@ -278,14 +262,43 @@ export default function MeshNodePage() {
     }
   }, []);
 
+  const fetchEscrowOrders = useCallback(async () => {
+    setOrdersLoading(true);
+    setOrdersError(null);
+    try {
+      const res = await fetch('/api/escrow/list', { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setEscrowOrders([]);
+        if (res.status === 401) {
+          setOrdersError(
+            'Sign in with your Pioneer or SoloHost Merchant session to view live fulfillment escrows.'
+          );
+        } else {
+          setOrdersError(data?.error || `Escrow queue read error (HTTP ${res.status})`);
+        }
+        return;
+      }
+      setEscrowOrders(Array.isArray(data.escrows) ? data.escrows : []);
+    } catch (err: unknown) {
+      setOrdersError(
+        err instanceof Error ? err.message : 'Unable to reach /api/escrow/list'
+      );
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchLocalHealth();
     void fetchFleet();
+    void fetchEscrowOrders();
     const fleetInterval = setInterval(() => {
       void fetchFleet();
+      void fetchEscrowOrders();
     }, 60_000);
     return () => clearInterval(fleetInterval);
-  }, [fetchLocalHealth, fetchFleet]);
+  }, [fetchLocalHealth, fetchFleet, fetchEscrowOrders]);
 
   const authenticatedUid = useMemo(() => {
     if (isHydrated && pioneer?.isAuthenticated && pioneer?.uid) {
@@ -345,7 +358,6 @@ export default function MeshNodePage() {
 
     const interval = setInterval(() => {
       setP2pLatency(15 + Math.floor(Math.random() * 8));
-      setUnclaimedYield((prev) => parseFloat((prev + 0.05).toFixed(2)));
     }, 4000);
 
     return () => clearInterval(interval);
@@ -356,8 +368,6 @@ export default function MeshNodePage() {
     const nextState = !isOnline;
     setIsTogglingPower(true);
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
     setIsOnline(nextState);
     setIsTogglingPower(false);
     appendLog(`Node power state toggled to: ${nextState ? 'ONLINE' : 'OFFLINE'}`);
@@ -367,19 +377,29 @@ export default function MeshNodePage() {
     }
   };
 
-  const handleClaimYield = async () => {
-    if (isClaiming || unclaimedYield <= 0 || !isOnline) return;
-    setIsClaiming(true);
+  const fulfillmentSummary = useMemo(() => {
+    let lockedCount = 0;
+    let disputedCount = 0;
+    let settledCount = 0;
+    let lockedPi = 0;
+    let settledPi = 0;
 
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    for (const order of escrowOrders) {
+      const st = String(order.status || '').toUpperCase();
+      const amt = Number(order.amount || 0);
+      if (st === 'LOCKED' || st === 'PENDING_RELEASE' || st === 'PENDING_ONCHAIN') {
+        lockedCount += 1;
+        lockedPi += amt;
+      } else if (st === 'DISPUTED') {
+        disputedCount += 1;
+      } else if (st === 'RELEASED' || st === 'REFUNDED') {
+        settledCount += 1;
+        if (st === 'RELEASED') settledPi += amt;
+      }
+    }
 
-    const claimed = unclaimedYield;
-    setUnclaimedYield(0);
-    setIsClaiming(false);
-    appendLog(
-      `Successfully claimed ${claimed.toFixed(2)} mBZR to Pioneer Treasury!`
-    );
-  };
+    return { lockedCount, disputedCount, settledCount, lockedPi, settledPi };
+  }, [escrowOrders]);
 
   const localNodeId = heartbeat.nodeId || healthIdentity?.nodeId || null;
   const localSoloHostId =
@@ -478,6 +498,44 @@ export default function MeshNodePage() {
           </span>
         </div>
       )}
+
+      {/* SoloHost Seller & Merchant Fulfillment Role Banner */}
+      <section className="rounded-2xl border border-emerald-800/60 bg-emerald-950/20 p-3.5 sm:p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
+            <Store size={14} className="shrink-0" />
+            <span>SoloHost Node · Seller &amp; Merchant Fulfillment</span>
+          </div>
+          <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border border-emerald-800/70 bg-emerald-950/60 font-mono text-xs font-semibold text-emerald-200">
+            Native Pi (PI) Settlement
+          </span>
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          Operate your self-hosted SoloHost node to fulfill Buyer Pi Browser orders, monitor LOCKED escrows awaiting delivery confirmation, and manage local POS counter fulfillment.
+        </p>
+        <div className="flex flex-wrap gap-2 font-mono text-xs pt-0.5">
+          <Link
+            href="/pos/orders"
+            className="min-h-10 px-3 py-1.5 rounded-xl border border-emerald-800/70 bg-slate-950 text-emerald-300 hover:border-emerald-600 inline-flex items-center gap-1.5"
+          >
+            <PackageCheck size={13} />
+            <span>Counter POS Orders</span>
+          </Link>
+          <Link
+            href="/pos"
+            className="min-h-10 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700 inline-flex items-center gap-1.5"
+          >
+            <Store size={13} />
+            <span>POS Register</span>
+          </Link>
+          <Link
+            href="/dashboard/marketplace"
+            className="min-h-10 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-950 text-cyan-300 hover:border-cyan-700 inline-flex items-center gap-1.5"
+          >
+            <span>Manage Seller Listings</span>
+          </Link>
+        </div>
+      </section>
 
       {/* Local Hydrated SoloHost Node Card */}
       <section
@@ -894,126 +952,176 @@ export default function MeshNodePage() {
         )}
       </section>
 
-      {/* PoCS Yield & Staking */}
-      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+      {/* Seller / Merchant Fulfillment Queue (Live Native Pi Escrows) */}
+      <section
+        aria-label="Seller Fulfillment Escrow Queue"
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3"
+      >
         <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
-          <span className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
-            <Coins size={15} className="text-amber-400 shrink-0" />
-            <span className="truncate">PoCS Yield &amp; Staking</span>
-          </span>
-          <span className="shrink-0 whitespace-nowrap text-xs font-mono text-slate-400 tabular-nums">
-            Trust: {heartbeat.trustScore}
-          </span>
+          <div className="min-w-0">
+            <h2 className="text-xs font-mono font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+              <PackageCheck size={15} className="text-emerald-400 shrink-0" />
+              <span className="truncate">Seller Fulfillment Escrow Queue</span>
+            </h2>
+            <p className="text-xs font-mono text-slate-400 mt-0.5">
+              Incoming Buyer Pi escrows · Fulfill LOCKED orders for Buyer release
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchEscrowOrders()}
+            disabled={ordersLoading}
+            className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-xs font-mono text-cyan-300 hover:border-slate-700 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw
+              size={13}
+              className={`shrink-0 ${
+                ordersLoading ? 'animate-spin motion-reduce:animate-none' : ''
+              }`}
+            />
+            <span>Sync Orders</span>
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-            <span className="text-xs font-mono text-slate-400 uppercase block truncate">
-              Staked Collateral
+        {/* Native Pi Fulfillment KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
+          <div className="min-w-0 bg-slate-950 border border-amber-800/50 rounded-xl p-2.5">
+            <span className="text-xs text-slate-400 uppercase block truncate">
+              Locked (To Fulfill)
             </span>
-            <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-cyan-300 flex items-center gap-1 truncate">
-              <Lock size={13} className="shrink-0" />
-              <span className="truncate">
-                {stakedCollateral.toLocaleString()} mBZR
-              </span>
+            <span className="text-base font-semibold text-amber-300 block mt-0.5">
+              {fulfillmentSummary.lockedCount}
             </span>
-            <span className="text-xs font-mono text-emerald-300 block truncate">
-              Adjudicator Active
+            <span className="text-xs text-slate-500 block truncate">
+              {fulfillmentSummary.lockedPi.toFixed(2)} PI
             </span>
           </div>
-
-          <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-            <span className="text-xs font-mono text-slate-400 uppercase block truncate">
-              Unclaimed Yield
+          <div className="min-w-0 bg-slate-950 border border-rose-800/50 rounded-xl p-2.5">
+            <span className="text-xs text-slate-400 uppercase block truncate">
+              Disputed
             </span>
-            <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-amber-300 flex items-center gap-1 truncate">
-              <TrendingUp size={13} className="shrink-0" />
-              <span className="truncate">{unclaimedYield.toFixed(2)} mBZR</span>
+            <span className="text-base font-semibold text-rose-300 block mt-0.5">
+              {fulfillmentSummary.disputedCount}
             </span>
-            <span className="text-xs font-mono text-slate-400 block truncate">
-              Relayer APY ~18.4%
+            <span className="text-xs text-slate-500 block truncate">
+              5-Elder Panel
+            </span>
+          </div>
+          <div className="min-w-0 bg-slate-950 border border-emerald-800/50 rounded-xl p-2.5">
+            <span className="text-xs text-slate-400 uppercase block truncate">
+              Settled
+            </span>
+            <span className="text-base font-semibold text-emerald-300 block mt-0.5">
+              {fulfillmentSummary.settledCount}
+            </span>
+            <span className="text-xs text-slate-500 block truncate">
+              {fulfillmentSummary.settledPi.toFixed(2)} PI Paid
+            </span>
+          </div>
+          <div className="min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+            <span className="text-xs text-slate-400 uppercase block truncate">
+              Node Trust
+            </span>
+            <span className="text-base font-semibold text-cyan-300 block mt-0.5">
+              {heartbeat.trustScore}
+            </span>
+            <span className="text-xs text-slate-500 block truncate">
+              Shield {effectiveShield.toFixed(1)}%
             </span>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleClaimYield}
-          disabled={isClaiming || unclaimedYield <= 0 || !isOnline}
-          className={`w-full min-h-12 py-3 px-4 rounded-xl font-semibold font-mono text-xs sm:text-sm uppercase tracking-wider tabular-nums transition-colors duration-150 flex items-center justify-center gap-2 shrink-0 whitespace-nowrap ${
-            isClaiming
-              ? 'bg-amber-950/70 border border-amber-800/70 text-amber-300 cursor-wait'
-              : unclaimedYield <= 0 || !isOnline
-              ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
-          }`}
-        >
-          {isClaiming ? (
-            <>
-              <RefreshCw
-                size={14}
-                className="shrink-0 animate-spin motion-reduce:animate-none text-amber-300"
-              />
-              <span>Settling On-Chain...</span>
-            </>
-          ) : (
-            <>
-              <Coins size={14} className="shrink-0" />
-              <span>Claim {unclaimedYield.toFixed(2)} mBZR Yield</span>
-            </>
-          )}
-        </button>
-      </section>
+        {ordersError && (
+          <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-800/70 text-amber-200 font-mono text-xs break-words">
+            {ordersError}
+          </div>
+        )}
 
-      {/* Active Relayer Jobs */}
-      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <span className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
-            <Activity size={15} className="text-cyan-400 shrink-0" />
-            <span className="truncate">Active Relayer Jobs</span>
-          </span>
-          <span className="shrink-0 whitespace-nowrap text-xs font-mono text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded-md border border-cyan-800/70 tabular-nums">
-            {jobs.length} Active Queues
-          </span>
-        </div>
-
-        <div className="space-y-2 font-mono text-xs">
-          {jobs.map((job) => (
-            <div
-              key={job.id}
-              className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between gap-2"
+        {ordersLoading && escrowOrders.length === 0 ? (
+          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center font-mono text-xs text-slate-400">
+            Loading live Seller fulfillment escrows...
+          </div>
+        ) : escrowOrders.length === 0 ? (
+          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs text-slate-400 space-y-2">
+            <p>
+              No Buyer Pi escrows are queued on this node yet. Buyers place native Pi orders from Pi Browser Marketplace and confirm delivery once fulfilled.
+            </p>
+            <Link
+              href="/mesh/escrow"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-cyan-300 font-mono text-xs hover:border-cyan-600"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-semibold text-slate-100 truncate">
-                    {job.id}
-                  </span>
-                  <span className="shrink-0 whitespace-nowrap text-xs bg-slate-900 border border-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
-                    {job.type}
-                  </span>
-                </div>
-                <span className="text-xs text-slate-500 block mt-0.5">
-                  {job.time}
-                </span>
-              </div>
+              <Lock size={12} />
+              <span>Open Escrow Vault Ledger</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-2 font-mono text-xs">
+            {escrowOrders.slice(0, 10).map((order) => {
+              const st = String(order.status || 'LOCKED').toUpperCase();
+              const badgeClass =
+                st === 'RELEASED'
+                  ? 'bg-emerald-950/60 border-emerald-800/70 text-emerald-300'
+                  : st === 'DISPUTED'
+                  ? 'bg-rose-950/60 border-rose-800/70 text-rose-300'
+                  : st === 'REFUNDED'
+                  ? 'bg-cyan-950/60 border-cyan-800/70 text-cyan-300'
+                  : 'bg-amber-950/60 border-amber-800/70 text-amber-300';
 
-              <div className="text-right shrink-0 tabular-nums">
-                <span className="text-sm text-amber-300 font-semibold block whitespace-nowrap">
-                  +{job.reward} mBZR
-                </span>
-                <span
-                  className={`text-xs font-semibold whitespace-nowrap ${
-                    job.status === 'PROCESSING'
-                      ? 'text-cyan-300'
-                      : 'text-emerald-300'
-                  }`}
+              return (
+                <div
+                  key={order.id || order.escrowId}
+                  className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2"
                 >
-                  {job.status}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-slate-100 break-all">
+                          {order.escrowId}
+                        </span>
+                        <span
+                          className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border text-[11px] font-semibold ${badgeClass}`}
+                        >
+                          {st}
+                        </span>
+                      </div>
+                      <p className="text-xs font-sans text-slate-300 truncate max-w-[320px]">
+                        {order.serviceDescription || 'Marketplace Pi Escrow Order'}
+                      </p>
+                      <div className="text-xs text-slate-500">
+                        Buyer: <span className="text-slate-300">{order.consumer.slice(0, 12)}</span>
+                        {order.txid ? ` · Pi TX: ${order.txid.slice(0, 10)}...` : ''}
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0 tabular-nums space-y-1">
+                      <span className="text-sm text-amber-300 font-semibold block whitespace-nowrap">
+                        {Number(order.amount || 0).toFixed(2)} PI
+                      </span>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/orders/${encodeURIComponent(order.escrowId)}`}
+                          className="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:border-cyan-600 text-cyan-300 text-[11px] inline-flex items-center gap-1"
+                        >
+                          <span>Order</span>
+                          <ExternalLink size={11} />
+                        </Link>
+                        {st === 'DISPUTED' && (
+                          <Link
+                            href="/mesh/escrow"
+                            className="px-2 py-1 rounded-lg border border-rose-800/70 bg-rose-950/40 hover:bg-rose-900/50 text-rose-200 text-[11px] inline-flex items-center gap-1"
+                          >
+                            <Scale size={11} />
+                            <span>Dispute</span>
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* DePIN Node Terminal */}

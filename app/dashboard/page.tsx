@@ -193,7 +193,7 @@ export default function DashboardPage({
             ) : (
               <Lock className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={2} />
             )}
-            <span className="max-w-[104px] sm:max-w-[140px] truncate">
+            <span className="max-w-26 sm:max-w-35 truncate">
               {nodeDisplayId}
             </span>
           </button>
