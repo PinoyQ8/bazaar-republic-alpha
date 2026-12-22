@@ -3,6 +3,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
+import {
+  ensurePiSdkInitialized,
+  recoverIncompletePaymentOnServer,
+  safePiAuthenticate,
+} from '@/app/utils/safePi';
 import { Loader2, Coins, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 interface PiPaymentForgeProps {
@@ -61,6 +66,46 @@ export default function PiPaymentForge({
     }
 
     setProcessing(true);
+    setStatusMsg('[AUTH] Authenticating Pi SDK payment scope...');
+
+    ensurePiSdkInitialized((window as any).Pi);
+
+    let effectiveUid = pioneer.uid;
+    let effectiveUsername = pioneer.username;
+
+    try {
+      const authResult = await safePiAuthenticate(
+        ['username', 'payments', 'wallet_address'],
+        async (incompletePayment) => {
+          setStatusMsg('[RECOVERY] Resolving previous incomplete Pi payment...');
+          try {
+            await recoverIncompletePaymentOnServer(incompletePayment);
+          } catch (recoveryErr: unknown) {
+            const msg =
+              recoveryErr instanceof Error
+                ? recoveryErr.message
+                : 'Incomplete payment recovery failed.';
+            console.error('[PAYMENT_FAULT] Incomplete recovery:', recoveryErr);
+            setErrorMsg(`Incomplete Recovery Fault: ${msg}`);
+            throw recoveryErr;
+          }
+        }
+      );
+
+      if (authResult?.user?.uid?.trim()) {
+        effectiveUid = authResult.user.uid.trim();
+      }
+      if (authResult?.user?.username?.trim()) {
+        effectiveUsername = authResult.user.username.trim();
+      }
+    } catch (authErr: any) {
+      console.error('[PAYMENT_FAULT] Auth phase:', authErr);
+      setErrorMsg(`Auth Fault: ${authErr?.message || 'Pi authentication failed.'}`);
+      setStatusMsg(null);
+      setProcessing(false);
+      return;
+    }
+
     setStatusMsg(`[INIT] Preparing ${resolvedAmount} Pi Ledger Payload...`);
 
     const networkTag = isMainnet ? 'mainnet' : 'testnet';
@@ -71,7 +116,7 @@ export default function PiPaymentForge({
       metadata: {
         ...metadata,
         network: isMainnet ? 'MESH_MAINNET' : 'MESH_TESTNET',
-        pioneer_uid: pioneer.uid,
+        pioneer_uid: effectiveUid,
       },
     };
 
@@ -81,21 +126,25 @@ export default function PiPaymentForge({
         try {
           const res = await fetch('/api/payments', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'approve',
               paymentId,
               network: networkTag,
+              pioneerUid: effectiveUid,
+              uid: effectiveUid,
             }),
           });
 
-          if (!res.ok) {
-            const errDetails = await res.json().catch(() => ({}));
-            throw new Error(errDetails.error || 'Server rejected approval.');
+          const resData = await res.json().catch(() => ({}));
+          if (!res.ok || resData?.success === false) {
+            throw new Error(resData?.error || `Server rejected approval (HTTP ${res.status}).`);
           }
         } catch (err: any) {
           console.error('[PAYMENT_FAULT] Approval phase:', err);
           setErrorMsg(`Approval Fault: ${err.message}`);
+          setProcessing(false);
           throw err;
         }
       },
@@ -105,20 +154,22 @@ export default function PiPaymentForge({
         try {
           const res = await fetch('/api/payments', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'complete',
               paymentId,
               txid,
               network: networkTag,
-              uid: pioneer.uid,
-              username: pioneer.username,
+              pioneerUid: effectiveUid,
+              uid: effectiveUid,
+              username: effectiveUsername,
             }),
           });
 
-          if (!res.ok) {
-            const errDetails = await res.json().catch(() => ({}));
-            throw new Error(errDetails.error || 'Server completion failure.');
+          const resData = await res.json().catch(() => ({}));
+          if (!res.ok || resData?.success === false) {
+            throw new Error(resData?.error || `Server completion failure (HTTP ${res.status}).`);
           }
 
           setStatusMsg('[VERIFIED] Stake Locked in MESH Vault.');

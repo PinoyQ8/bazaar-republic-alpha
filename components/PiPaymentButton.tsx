@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  ensurePiSdkInitialized,
   recoverIncompletePaymentOnServer,
   safePiAuthenticate,
 } from "@/app/utils/safePi";
@@ -26,15 +27,12 @@ export default function PiPaymentButton({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const Pi = (window as any).Pi;
-    if (Pi && typeof Pi.init === "function") {
-      const isPiBrowser = /PiBrowser/i.test(navigator.userAgent);
-      try {
-        Pi.init({ version: "2.0", sandbox: !isPiBrowser });
-      } catch {
-        // Ignore if already initialized on this window
-      }
-    }
+    if (ensurePiSdkInitialized()) return;
+
+    const interval = setInterval(() => {
+      if (ensurePiSdkInitialized()) clearInterval(interval);
+    }, 150);
+    return () => clearInterval(interval);
   }, []);
 
   const initiatePayment = async () => {
@@ -98,14 +96,16 @@ export default function PiPaymentButton({
             setStatus("VERIFYING_WITH_SERVER");
             const res = await fetch("/api/payments/approve", {
               method: "POST",
+              credentials: "include",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ paymentId }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data?.success) {
-              setErrorMsg(data?.error || "Server approval failed.");
+              const message = data?.error || `Server approval failed (HTTP ${res.status}).`;
+              setErrorMsg(message);
               setStatus("HALT_FAILED");
-              return;
+              throw new Error(message);
             }
             setStatus("AWAITING_WALLET_SIGN");
           },
@@ -113,6 +113,7 @@ export default function PiPaymentButton({
             setStatus("FINALIZING_PAYMENT");
             const res = await fetch("/api/payments/complete", {
               method: "POST",
+              credentials: "include",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 paymentId,
@@ -123,9 +124,10 @@ export default function PiPaymentButton({
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data?.success) {
-              setErrorMsg(data?.error || "Server completion failed.");
+              const message = data?.error || `Server completion failed (HTTP ${res.status}).`;
+              setErrorMsg(message);
               setStatus("COMPLETION_FAILED");
-              return;
+              throw new Error(message);
             }
             setStatus("COMPLETED");
             if (onSuccess) {
