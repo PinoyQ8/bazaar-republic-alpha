@@ -1,6 +1,7 @@
 'use client';
 import {
   safePiAuthenticate,
+  recoverIncompletePaymentOnServer,
   ensurePiSdkInitialized,
   isMainnetHost,
   resolvePiClientId,
@@ -190,21 +191,32 @@ function ScanBridgeContent() {
       try {
         const authResult = await safePiAuthenticate(
           ['username', 'payments', 'wallet_address'],
-          async (incompletePayment: any) => {
-            if (incompletePayment?.identifier && incompletePayment?.transaction?.txid) {
-              await fetch('/api/payments', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  action: 'complete',
-                  paymentId: incompletePayment.identifier,
-                  txid: incompletePayment.transaction.txid,
-                  pioneerUid: incompletePayment?.user_uid || pioneer?.uid || null,
-                }),
-              }).catch(() => {});
+          async (incompletePayment) => {
+            setStatusMsg('Recovering incomplete Pi payment...');
+            try {
+              await recoverIncompletePaymentOnServer(incompletePayment);
+            } catch (recoveryErr: unknown) {
+              const msg =
+                recoveryErr instanceof Error
+                  ? recoveryErr.message
+                  : 'Incomplete payment recovery failed.';
+              console.error('[SCAN_INCOMPLETE_RECOVERY_ERROR]', recoveryErr);
+              setErrorMsg(`Incomplete payment recovery failed: ${msg}`);
+              throw recoveryErr;
             }
           }
         );
+
+        // Ensure verified session cookies (bzr_passport / mesh_session) are established
+        // via /api/auth/pi-verify before calling protected /api/payments routes on /scan.
+        if (!accessToken || !pioneer?.uid) {
+          const freshToken = authResult?.accessToken?.trim();
+          if (!freshToken) {
+            throw new Error('NO_PI_ACCESS_TOKEN_RETURNED');
+          }
+          setStatusMsg('Verifying Pioneer session...');
+          await verifyPiToken(freshToken);
+        }
 
         const resolvedPioneerUid =
           authResult?.user?.uid?.trim() || pioneer?.uid?.trim() || null;
@@ -225,25 +237,29 @@ function ScanBridgeContent() {
           {
             onReadyForServerApproval: async (paymentId: string) => {
               if (approvedOnce) return;
-              approvedOnce = true;
               setStatusMsg('Approving payment on SoloHost server...');
               const res = await fetch('/api/payments', {
                 method: 'POST',
+                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'approve', paymentId }),
               });
               const data = await res.json().catch(() => ({}));
               if (!res.ok || data?.success === false) {
-                setErrorMsg(data?.error || 'Payment approval rejected by server.');
+                const errMessage =
+                  data?.error || `Payment approval rejected by server (HTTP ${res.status}).`;
+                setErrorMsg(errMessage);
                 setSigningIn(false);
+                throw new Error(errMessage);
               }
+              approvedOnce = true;
             },
             onReadyForServerCompletion: async (paymentId: string, txid: string) => {
               if (completedOnce) return;
-              completedOnce = true;
               setStatusMsg('Completing payment & settling SoloHost challenge...');
               const res = await fetch('/api/payments', {
                 method: 'POST',
+                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   action: 'complete',
@@ -255,13 +271,17 @@ function ScanBridgeContent() {
               });
               const data = await res.json().catch(() => ({}));
               if (!res.ok || data?.success === false) {
-                setErrorMsg(data?.error || 'Payment completion failed.');
+                const errMessage =
+                  data?.error || `Payment completion failed (HTTP ${res.status}).`;
+                setErrorMsg(errMessage);
                 setSigningIn(false);
-                return;
+                throw new Error(errMessage);
               }
+              completedOnce = true;
 
               await fetch('/api/auth/challenge/confirm', {
                 method: 'POST',
+                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   challengeId: challenge.challengeId,
@@ -295,7 +315,7 @@ function ScanBridgeContent() {
         setSigningIn(false);
       }
     },
-    [pioneer?.uid]
+    [accessToken, pioneer?.uid, verifyPiToken]
   );
 
   const handlePiSignIn = async () => {
