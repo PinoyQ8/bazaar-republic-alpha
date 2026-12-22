@@ -5,7 +5,17 @@ import { useState, useCallback } from 'react';
 import { EscrowStatus } from '@/types/bazaar-vault';
 import { normalizeEscrowSymbol } from '@/lib/soroban-config';
 
+export interface EscrowDisputeDetails {
+  id?: string | null;
+  status: string;
+  votesForConsumer: number;
+  votesForMerchant: number;
+  reason?: string | null;
+  selectedElders?: string[];
+}
+
 export interface EscrowDetails {
+  escrow_id?: string;
   consumer: string;
   provider: string;
   amount: string | bigint | number;
@@ -13,6 +23,11 @@ export interface EscrowDetails {
   protocol_version: number;
   token_contract?: string;
   expires_at?: string | number | null;
+  pi_txid?: string | null;
+  payment_id?: string | null;
+  soroban_tx_hash?: string | null;
+  service_description?: string | null;
+  dispute?: EscrowDisputeDetails | null;
 }
 
 export function useBazaarVault() {

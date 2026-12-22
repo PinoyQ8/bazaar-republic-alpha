@@ -142,6 +142,9 @@ export async function GET(req: NextRequest) {
             status: 1,
             timelockExpiresAt: 1,
             serviceDescription: 1,
+            txid: 1,
+            paymentId: 1,
+            sorobanTxHash: 1,
             createdAt: 1,
             updatedAt: 1,
             disputeDocs: 1,
@@ -170,6 +173,18 @@ export async function GET(req: NextRequest) {
       return {
         id: rawId,
         escrowId: doc.escrowId || `ESC_${rawId.slice(-6)}`,
+        txid:
+          typeof doc.txid === "string" && doc.txid.trim()
+            ? doc.txid.trim()
+            : null,
+        paymentId:
+          typeof doc.paymentId === "string" && doc.paymentId.trim()
+            ? doc.paymentId.trim()
+            : null,
+        sorobanTxHash:
+          typeof doc.sorobanTxHash === "string" && doc.sorobanTxHash.trim()
+            ? doc.sorobanTxHash.trim()
+            : null,
         consumer,
         consumerUid: consumer,
         provider,

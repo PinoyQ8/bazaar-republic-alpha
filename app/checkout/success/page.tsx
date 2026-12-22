@@ -21,11 +21,14 @@ function CheckoutSuccessContent() {
         <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-emerald-950/70 border border-emerald-800/70 text-emerald-400">
           <CheckCircle2 className="w-6 h-6" />
         </div>
+        <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-300">
+          Buyer Confirmation · Native Pi (PI) Only
+        </div>
         <h1 className="text-base sm:text-lg font-semibold text-slate-50">
-          Payment Secured in 48-Hour Escrow
+          Pi Payment Secured in 48-Hour Escrow
         </h1>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Your funds stay protected in the Bazaar Escrow Vault until you confirm delivery.
+          Your Pi stays locked in the Bazaar Escrow Vault while the Seller fulfills your order on SoloHost. Confirm delivery below to release Pi, or open a dispute if there is an issue.
         </p>
       </div>
 

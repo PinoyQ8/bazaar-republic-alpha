@@ -33,6 +33,9 @@ import {
 export interface EscrowVaultItem {
   id: string;
   escrowId?: string;
+  txid?: string | null;
+  paymentId?: string | null;
+  sorobanTxHash?: string | null;
   provider: string;
   consumer: string;
   amount: number;
@@ -418,11 +421,45 @@ export default function MeshEscrowPage() {
         <div className="bg-slate-900 border border-emerald-800/60 px-3.5 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-emerald-300">
           <span className="flex items-center gap-1.5 min-w-0 font-semibold">
             <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
-            <span className="truncate">Pi Ecosystem Compliant</span>
+            <span className="truncate">Pi Browser · Buyer Escrow &amp; Delivery</span>
           </span>
           <span className="shrink-0 whitespace-nowrap bg-emerald-950/70 text-emerald-200 px-2 py-0.5 rounded-md text-xs font-semibold uppercase border border-emerald-800/70">
-            100% Settled in Pi (PI)
+            Native Pi (PI) Only
           </span>
+        </div>
+
+        {/* Buyer vs. Seller Role Split */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className="rounded-2xl border border-cyan-800/60 bg-cyan-950/20 p-3 space-y-1">
+            <div className="font-mono font-semibold text-cyan-300 uppercase tracking-wider">
+              Buyer (Pi Browser)
+            </div>
+            <p className="text-slate-300 leading-relaxed">
+              Pay native Pi into a 48h LOCKED escrow, confirm delivery to RELEASE funds, or open a 5-Elder DISPUTE.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-emerald-800/60 bg-emerald-950/20 p-3 space-y-1.5">
+            <div className="font-mono font-semibold text-emerald-300 uppercase tracking-wider">
+              Seller / Merchant (SoloHost Node)
+            </div>
+            <p className="text-slate-300 leading-relaxed">
+              Fulfill incoming LOCKED orders and track settlement from your SoloHost node console.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-0.5 font-mono">
+              <Link
+                href="/mesh/node"
+                className="text-emerald-300 hover:text-emerald-200 underline"
+              >
+                SoloHost Node Queue
+              </Link>
+              <Link
+                href="/pos/orders"
+                className="text-slate-300 hover:text-slate-100 underline"
+              >
+                POS Orders
+              </Link>
+            </div>
+          </div>
         </div>
 
         {/* Passkey / Secure Context Readiness Banner (when on plain HTTP LAN or iframe) */}
@@ -475,7 +512,7 @@ export default function MeshEscrowPage() {
 
         {/* Native Pi SDK Gateway Component */}
         <LivePiCheckout
-          memo="Bazaar Republic Escrow Settlement Test"
+          memo="Bazaar Republic Buyer Escrow Checkout"
           onSuccess={() => fetchEscrows({ clearVaultCache: true })}
         />
 
@@ -631,11 +668,36 @@ export default function MeshEscrowPage() {
             ) : (
               filteredVaults.map((vault) => {
                 const escrowKey = (vault.escrowId || vault.id).trim();
+                const hasDisputeData = Boolean(
+                  vault.disputeId ||
+                    vault.disputeStatus ||
+                    vault.status === 'DISPUTED'
+                );
                 return (
                   <EscrowCard
                     key={escrowKey}
                     initialEscrowId={escrowKey}
                     cachedVault={vaultCache.get(escrowKey)}
+                    piTxid={vault.txid}
+                    paymentId={vault.paymentId}
+                    sorobanTxHash={vault.sorobanTxHash}
+                    ledgerDispute={
+                      hasDisputeData
+                        ? {
+                            disputeId: vault.disputeId,
+                            disputeStatus: vault.disputeStatus,
+                            votesForConsumer: vault.votesForConsumer,
+                            votesForMerchant: vault.votesForMerchant,
+                            consumerClaim: vault.consumerClaim,
+                            selectedElders: vault.selectedElders,
+                          }
+                        : undefined
+                    }
+                    onOpenDisputeReview={
+                      hasDisputeData
+                        ? () => handleOpenDisputeReview(vault)
+                        : undefined
+                    }
                     approvalMode="auto"
                     onRequestVaultLookup={(force) =>
                       fetchVaultLookup(escrowKey, { force })

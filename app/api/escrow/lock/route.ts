@@ -571,12 +571,11 @@ export async function POST(req: NextRequest) {
     );
 
     const txHash =
-      (txResponse as any).hash ||
-      (txResponse as any).txHash ||
-      `CLI_${escrowId}_${Date.now()}`;
+      String((txResponse as any).hash || (txResponse as any).txHash || "").trim() ||
+      null;
     const expiresAtDate = new Date(Date.now() + Number(durationSecs) * 1000);
 
-    // 5. Persist to MongoDB (linking only verified Payment.paymentId when present)
+    // 5. Persist to MongoDB (linking only verified Payment.paymentId when present, never overwriting real Pi txid)
     let dbRecord: any = null;
     try {
       if (db?.escrowLock) {
@@ -605,6 +604,13 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const priorEscrow = await db.escrowLock
+          .findUnique({ where: { escrowId }, select: { txid: true } })
+          .catch(() => null);
+        const hasExistingPiTxid = Boolean(
+          typeof priorEscrow?.txid === "string" && priorEscrow.txid.trim()
+        );
+
         dbRecord = await db.escrowLock.upsert({
           where: { escrowId },
           update: {
@@ -612,8 +618,8 @@ export async function POST(req: NextRequest) {
             amount: amountPi,
             timelockExpiresAt: expiresAtDate,
             ...(verifiedPaymentId ? { paymentId: verifiedPaymentId } : {}),
-            txid: txHash,
-            sorobanTxHash: txHash,
+            ...(txHash ? { sorobanTxHash: txHash } : {}),
+            ...(!hasExistingPiTxid && txHash ? { txid: txHash } : {}),
             contractId: activeVaultContractId,
             updatedAt: new Date(),
           },
@@ -628,8 +634,7 @@ export async function POST(req: NextRequest) {
             ...(verifiedPaymentId ? { paymentId: verifiedPaymentId } : {}),
             serviceDescription:
               body.description || "Project Bazaar E-Network Escrow",
-            txid: txHash,
-            sorobanTxHash: txHash,
+            ...(txHash ? { txid: txHash, sorobanTxHash: txHash } : {}),
             contractId: activeVaultContractId,
           },
         });

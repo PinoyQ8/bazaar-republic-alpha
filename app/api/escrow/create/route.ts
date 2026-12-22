@@ -46,6 +46,7 @@ export async function POST(req: Request) {
     }
 
     const {
+      escrowId: rawEscrowId,
       consumerUid: rawConsumerUid,
       providerId,
       amount,
@@ -113,12 +114,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Resolve Service Provider
+    // 2. Resolve Service Provider (by ObjectId, providerUid, or fallback active provider)
     const db = prisma as any;
     let targetProvider: any = null;
 
     if (providerId && typeof providerId === "string" && /^[0-9a-fA-F]{24}$/.test(providerId)) {
       targetProvider = await db.serviceProvider.findUnique({ where: { id: providerId } }).catch(() => null);
+    }
+    if (!targetProvider && typeof providerId === "string" && providerId.trim()) {
+      targetProvider = await db.serviceProvider
+        .findFirst({ where: { providerUid: providerId.trim() } })
+        .catch(() => null);
     }
     if (!targetProvider) {
       targetProvider = await db.serviceProvider.findFirst().catch(() => null);
@@ -162,8 +168,14 @@ export async function POST(req: Request) {
         ? "DUAL_OUSD_PI"
         : "NATIVE_PI_ONLY";
 
-    // 4. Compute Deterministic Escrow Lock (PENDING_ONCHAIN until settled on Soroban)
-    const escrowId = normalizeEscrowSymbol(`escrow_${crypto.randomBytes(8).toString("hex")}`);
+    // 4. Preserve caller-supplied escrowId or generate a deterministic symbol (never fabricate fake payment/tx IDs)
+    const cleanRequestedEscrowId =
+      typeof rawEscrowId === "string" && rawEscrowId.trim()
+        ? normalizeEscrowSymbol(rawEscrowId.trim())
+        : null;
+    const escrowId =
+      cleanRequestedEscrowId ||
+      normalizeEscrowSymbol(`ESC_${crypto.randomBytes(6).toString("hex").toUpperCase()}`);
     const timelockExpiresAt = new Date(Date.now() + Number(timelockHours) * 60 * 60 * 1000);
     const railNote =
       effectiveRail === "NATIVE_PI_ONLY" && railDecision.reasons.length > 0
@@ -173,23 +185,59 @@ export async function POST(req: Request) {
     const resolvedPaymentId =
       typeof paymentId === "string" && paymentId.trim()
         ? paymentId.trim()
-        : `pay_${crypto.randomBytes(6).toString("hex")}`;
+        : null;
     const resolvedTxid =
       typeof txid === "string" && txid.trim()
         ? txid.trim()
         : null;
 
+    // If a confirmed Pi paymentId + on-chain txid were already verified via /api/payments/complete,
+    // record the escrow directly as LOCKED so Buyer delivery confirmation & Dispute flows activate immediately.
+    const initialStatus =
+      resolvedPaymentId && resolvedTxid ? "LOCKED" : "PENDING_ONCHAIN";
+
+    // Idempotent check: if this confirmed paymentId/txid already created an EscrowLock, return it without overwriting
+    if (resolvedPaymentId || resolvedTxid) {
+      const existingByPayment = await db.escrowLock
+        .findFirst({
+          where: {
+            OR: [
+              ...(resolvedPaymentId ? [{ paymentId: resolvedPaymentId }] : []),
+              ...(resolvedTxid ? [{ txid: resolvedTxid }] : []),
+              { escrowId },
+            ],
+          },
+        })
+        .catch(() => null);
+
+      if (existingByPayment) {
+        return NextResponse.json({
+          success: true,
+          idempotentReplay: true,
+          escrowId: existingByPayment.escrowId,
+          paymentId: existingByPayment.paymentId,
+          txid: existingByPayment.txid,
+          status: existingByPayment.status,
+          timelockExpiresAt: existingByPayment.timelockExpiresAt,
+          amount: existingByPayment.amount,
+          token: existingByPayment.token,
+          settlementRail: effectiveRail,
+          railGuard: railDecision,
+        });
+      }
+    }
+
     const lock = await db.escrowLock.create({
       data: {
         escrowId,
-        paymentId: resolvedPaymentId,
+        ...(resolvedPaymentId ? { paymentId: resolvedPaymentId } : {}),
         ...(resolvedTxid ? { txid: resolvedTxid } : {}),
         contractId: resolveVaultContractId() || null,
         consumerUid,
         providerId: targetProvider.id,
         amount: parseFloat(Number(amount).toFixed(7)),
         token: "PI",
-        status: "PENDING_ONCHAIN",
+        status: initialStatus,
         timelockExpiresAt,
         serviceDescription: `${serviceDescription || "Mesh Marketplace Escrow Settlement"}${railNote}`,
       },

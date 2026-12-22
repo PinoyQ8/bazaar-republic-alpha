@@ -2,7 +2,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useBazaarVault, type EscrowDetails } from '@/hooks/useBazaarVault';
+import {
+  useBazaarVault,
+  type EscrowDetails,
+  type EscrowDisputeDetails,
+} from '@/hooks/useBazaarVault';
 import { EscrowStatus } from '@/types/bazaar-vault';
 import {
   RefreshCw,
@@ -11,6 +15,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   CheckCircle2,
+  Scale,
 } from 'lucide-react';
 import {
   SoloHostQrModal,
@@ -34,12 +39,26 @@ export interface VaultLookupCacheEntry {
 export type EscrowApprovalMode = 'auto' | 'direct' | 'qr';
 type PendingDirectAction = 'RELEASE' | 'DISPUTE' | 'REFUND' | null;
 
+export interface LedgerDisputeSummary {
+  disputeId?: string;
+  disputeStatus?: string;
+  votesForConsumer?: number;
+  votesForMerchant?: number;
+  consumerClaim?: string;
+  selectedElders?: string[];
+}
+
 export interface EscrowCardProps {
   initialEscrowId?: string;
   defaultTokenContract?: string;
   cachedVault?: VaultLookupCacheEntry;
   onRequestVaultLookup?: (force?: boolean) => Promise<VaultLookupCacheEntry>;
   onEscrowMutated?: () => Promise<void> | void;
+  onOpenDisputeReview?: () => void;
+  ledgerDispute?: LedgerDisputeSummary;
+  piTxid?: string | null;
+  paymentId?: string | null;
+  sorobanTxHash?: string | null;
   approvalMode?: EscrowApprovalMode;
   /** Optional legacy override: true forces QR handoff, false forces direct execution. */
   requireQrApproval?: boolean;
@@ -70,7 +89,25 @@ function extractCachedEscrowDetails(
   if (!rawVault || typeof rawVault !== 'object') return null;
   const v = rawVault as Record<string, unknown>;
   if (typeof v.status !== 'string') return null;
+  const rawDispute =
+    v.dispute && typeof v.dispute === 'object'
+      ? (v.dispute as Record<string, unknown>)
+      : null;
+  const dispute: EscrowDisputeDetails | null = rawDispute
+    ? {
+        id: typeof rawDispute.id === 'string' ? rawDispute.id : null,
+        status: typeof rawDispute.status === 'string' ? rawDispute.status : 'VOTING',
+        votesForConsumer: Number(rawDispute.votesForConsumer ?? 0),
+        votesForMerchant: Number(rawDispute.votesForMerchant ?? 0),
+        reason: typeof rawDispute.reason === 'string' ? rawDispute.reason : null,
+        selectedElders: Array.isArray(rawDispute.selectedElders)
+          ? (rawDispute.selectedElders as string[])
+          : [],
+      }
+    : null;
+
   return {
+    escrow_id: typeof v.escrow_id === 'string' ? v.escrow_id : undefined,
     consumer: String(v.consumer || ''),
     provider: String(v.provider || ''),
     amount: (v.amount as string | number | bigint) ?? '0',
@@ -82,6 +119,13 @@ function extractCachedEscrowDetails(
       v.expires_at !== undefined && v.expires_at !== null
         ? (v.expires_at as string | number)
         : null,
+    pi_txid: typeof v.pi_txid === 'string' ? v.pi_txid : null,
+    payment_id: typeof v.payment_id === 'string' ? v.payment_id : null,
+    soroban_tx_hash:
+      typeof v.soroban_tx_hash === 'string' ? v.soroban_tx_hash : null,
+    service_description:
+      typeof v.service_description === 'string' ? v.service_description : null,
+    dispute,
   };
 }
 
@@ -90,6 +134,11 @@ export function EscrowCard({
   cachedVault,
   onRequestVaultLookup,
   onEscrowMutated,
+  onOpenDisputeReview,
+  ledgerDispute,
+  piTxid,
+  paymentId,
+  sorobanTxHash,
   approvalMode = 'auto',
   requireQrApproval,
   nodeId,
@@ -150,7 +199,46 @@ export function EscrowCard({
     [cachedVault]
   );
   const escrow = fetchedEscrow ?? cachedEscrow;
-  const displayTxHash = actionTxHash || hookTxHash;
+  const displayPiTxid = escrow?.pi_txid || piTxid || null;
+  const displayPaymentId = escrow?.payment_id || paymentId || null;
+  const displaySorobanTxHash =
+    actionTxHash ||
+    escrow?.soroban_tx_hash ||
+    sorobanTxHash ||
+    (hookTxHash && hookTxHash !== displayPiTxid ? hookTxHash : null);
+
+  const activeDispute = useMemo(() => {
+    if (escrow?.dispute) return escrow.dispute;
+    if (
+      ledgerDispute &&
+      (ledgerDispute.disputeId ||
+        ledgerDispute.disputeStatus ||
+        ledgerDispute.consumerClaim)
+    ) {
+      return {
+        id: ledgerDispute.disputeId ?? null,
+        status: ledgerDispute.disputeStatus || 'VOTING',
+        votesForConsumer: Number(ledgerDispute.votesForConsumer ?? 0),
+        votesForMerchant: Number(ledgerDispute.votesForMerchant ?? 0),
+        reason: ledgerDispute.consumerClaim ?? null,
+        selectedElders: ledgerDispute.selectedElders ?? [],
+      };
+    }
+    return null;
+  }, [escrow?.dispute, ledgerDispute]);
+
+  const userPartyRole = useMemo<'BUYER' | 'SELLER' | null>(() => {
+    if (!escrow) return null;
+    const identities = [pioneer?.uid, pioneer?.publicKey]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim().toLowerCase());
+    if (identities.length === 0) return null;
+    const consumerNorm = (escrow.consumer || '').trim().toLowerCase();
+    const providerNorm = (escrow.provider || '').trim().toLowerCase();
+    if (consumerNorm && identities.includes(consumerNorm)) return 'BUYER';
+    if (providerNorm && identities.includes(providerNorm)) return 'SELLER';
+    return null;
+  }, [escrow, pioneer?.publicKey, pioneer?.uid]);
 
   const isFrozenAccount = useMemo(() => {
     const st = String(pioneer?.status || '').toUpperCase();
@@ -351,8 +439,16 @@ export function EscrowCard({
         );
       }
 
-      if (typeof data?.txHash === 'string' && data.txHash.trim()) {
-        setActionTxHash(data.txHash.trim());
+      const returnedSorobanHash =
+        typeof data?.sorobanTxHash === 'string' && data.sorobanTxHash.trim()
+          ? data.sorobanTxHash.trim()
+          : typeof data?.txHash === 'string' &&
+            data.txHash.trim() &&
+            data.txHash.trim() !== displayPiTxid
+          ? data.txHash.trim()
+          : '';
+      if (returnedSorobanHash) {
+        setActionTxHash(returnedSorobanHash);
       }
 
       const successText =
@@ -360,7 +456,7 @@ export function EscrowCard({
           ? `Dispute opened (${Array.isArray(data?.selectedElders) ? data.selectedElders.length : 5}-Elder panel assigned).`
           : action === 'REFUND'
           ? '48h timelock refund executed and synced to ledger.'
-          : 'Escrow funds released and settled to merchant.';
+          : 'Buyer delivery confirmed. Locked Pi released to Seller.';
 
       setActionFeedback({ type: 'ok', text: successText });
       setPendingAction(null);
@@ -497,16 +593,29 @@ export function EscrowCard({
         </div>
       )}
 
-      {displayTxHash && (
+      {displaySorobanTxHash && (
         <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 text-emerald-200 text-xs break-all">
-          [BZR-NODE-TX]: {displayTxHash}
+          [SOROBAN-TX]: {displaySorobanTxHash}
         </div>
       )}
 
       {escrow ? (
         <div className="space-y-2.5 bg-slate-950 rounded-xl p-3 border border-slate-800">
-          <div className="flex justify-between items-center gap-2">
-            <span className="shrink-0 text-slate-400 text-xs">STATUS</span>
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="shrink-0 text-slate-400 text-xs">STATUS</span>
+              {userPartyRole && (
+                <span
+                  className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-[11px] font-semibold border ${
+                    userPartyRole === 'BUYER'
+                      ? 'bg-cyan-950/60 text-cyan-300 border-cyan-800/70'
+                      : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
+                  }`}
+                >
+                  YOU · {userPartyRole}
+                </span>
+              )}
+            </div>
             <span
               className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md text-xs font-semibold ${getStatusBadge(
                 escrow.status
@@ -528,7 +637,7 @@ export function EscrowCard({
           </div>
 
           <div className="flex justify-between items-center gap-2 text-xs">
-            <span className="shrink-0 text-slate-400">CONSUMER</span>
+            <span className="shrink-0 text-slate-400">BUYER (CONSUMER)</span>
             <span
               className="text-slate-200 min-w-0 truncate"
               title={escrow.consumer}
@@ -538,7 +647,7 @@ export function EscrowCard({
           </div>
 
           <div className="flex justify-between items-center gap-2 text-xs">
-            <span className="shrink-0 text-slate-400">PROVIDER</span>
+            <span className="shrink-0 text-slate-400">SELLER (MERCHANT)</span>
             <span
               className="text-slate-200 min-w-0 truncate"
               title={escrow.provider}
@@ -546,6 +655,30 @@ export function EscrowCard({
               {formatAddress(escrow.provider)}
             </span>
           </div>
+
+          {displayPaymentId && (
+            <div className="flex justify-between items-center gap-2 text-xs">
+              <span className="shrink-0 text-slate-400">PI PAYMENT ID</span>
+              <span
+                className="text-cyan-300 min-w-0 truncate"
+                title={displayPaymentId}
+              >
+                {formatAddress(displayPaymentId)}
+              </span>
+            </div>
+          )}
+
+          {displayPiTxid && (
+            <div className="flex justify-between items-center gap-2 text-xs">
+              <span className="shrink-0 text-slate-400">PI TXID</span>
+              <span
+                className="text-emerald-300 min-w-0 truncate"
+                title={displayPiTxid}
+              >
+                {formatAddress(displayPiTxid)}
+              </span>
+            </div>
+          )}
 
           <div className="flex justify-between items-center gap-2 text-xs">
             <span className="shrink-0 text-slate-400">TIMELOCK</span>
@@ -577,12 +710,12 @@ export function EscrowCard({
                   ) : useQrHandoff ? (
                     <>
                       <QrCode size={14} className="shrink-0" />
-                      <span>QR APPROVE &amp; RELEASE</span>
+                      <span>QR CONFIRM DELIVERY &amp; RELEASE PI</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck size={14} className="shrink-0" />
-                      <span>RELEASE &amp; SETTLE</span>
+                      <span>CONFIRM DELIVERY &amp; RELEASE PI</span>
                     </>
                   )}
                 </button>
@@ -698,13 +831,90 @@ export function EscrowCard({
           )}
 
           {escrow.status === 'Disputed' && (
-            <div className="p-2.5 rounded-xl bg-rose-950/30 border border-rose-800/60 text-center space-y-0.5">
-              <span className="text-xs text-rose-300 font-semibold uppercase tracking-wider block">
-                Escrow In DAO Arbitration
-              </span>
-              <span className="text-xs text-slate-400 font-sans block">
-                Settlement &amp; Refunds frozen pending 5-Elder VRF adjudication.
-              </span>
+            <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-800/60 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-xs text-rose-300 font-semibold uppercase tracking-wider inline-flex items-center gap-1.5">
+                  <Scale size={13} className="shrink-0 text-rose-400" />
+                  <span>Disputed · 5-Elder Resolution</span>
+                </span>
+                <span className="text-xs text-rose-200 bg-rose-950/70 border border-rose-800/70 px-2 py-0.5 rounded font-semibold">
+                  {activeDispute?.status || 'VOTING'}
+                </span>
+              </div>
+              {activeDispute && (
+                <div className="text-xs text-slate-300 space-y-1">
+                  <div className="flex flex-wrap justify-between gap-2 tabular-nums">
+                    <span className="text-rose-200">
+                      Buyer Refund Votes: {activeDispute.votesForConsumer}/5
+                    </span>
+                    <span className="text-emerald-200">
+                      Seller Release Votes: {activeDispute.votesForMerchant}/5
+                    </span>
+                  </div>
+                  {activeDispute.reason && (
+                    <p className="font-sans text-slate-300 break-words">
+                      Claim: &ldquo;{activeDispute.reason}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
+              {!activeDispute && (
+                <p className="text-xs text-slate-400 font-sans">
+                  Settlement &amp; refunds are frozen pending 5-Elder VRF adjudication.
+                </p>
+              )}
+              {onOpenDisputeReview && (
+                <button
+                  type="button"
+                  onClick={onOpenDisputeReview}
+                  className="w-full min-h-11 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-700/70 text-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Scale size={13} className="shrink-0" />
+                  <span>Inspect / Adjudicate Dispute</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {escrow.status === 'Released' && (
+            <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={13} className="shrink-0" />
+                  <span>RELEASED TO SELLER (MERCHANT)</span>
+                </span>
+                {activeDispute && (
+                  <span className="text-emerald-200 font-normal">
+                    Elder Ruling ({activeDispute.votesForMerchant}/5)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-sans text-slate-300">
+                {activeDispute
+                  ? '5-Elder arbitration resolved this dispute in favor of the Seller.'
+                  : 'Buyer confirmed delivery and released the locked Pi to the Seller.'}
+              </p>
+            </div>
+          )}
+
+          {escrow.status === 'Refunded' && (
+            <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-800/60 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-cyan-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={13} className="shrink-0" />
+                  <span>REFUNDED TO BUYER (CONSUMER)</span>
+                </span>
+                {activeDispute && (
+                  <span className="text-cyan-200 font-normal">
+                    Elder Ruling ({activeDispute.votesForConsumer}/5)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-sans text-slate-300">
+                {activeDispute
+                  ? '5-Elder arbitration resolved this dispute in favor of the Buyer.'
+                  : 'Escrow was refunded back to the Buyer under the 48h timelock.'}
+              </p>
             </div>
           )}
         </div>

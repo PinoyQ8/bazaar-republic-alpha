@@ -156,6 +156,9 @@ async function syncEscrowLockRecord(params: {
 
   try {
     if (existingRecord?.id) {
+      const hasExistingPiTxid = Boolean(
+        typeof existingRecord.txid === "string" && existingRecord.txid.trim()
+      );
       await db.escrowLock.update({
         where: { id: existingRecord.id },
         data: {
@@ -164,8 +167,8 @@ async function syncEscrowLockRecord(params: {
             ? { amount: params.amountPi }
             : {}),
           ...(status === "LOCKED" ? { timelockExpiresAt } : {}),
-          txid: txHash,
-          sorobanTxHash: txHash,
+          ...(!hasExistingPiTxid && txHash ? { txid: txHash } : {}),
+          ...(txHash ? { sorobanTxHash: txHash } : {}),
           contractId: BAZAAR_VAULT_CONTRACT_ID,
           updatedAt: now,
         },
@@ -349,7 +352,76 @@ export async function GET(req: NextRequest) {
     }
     targetEscrowId = normalizedTargetId;
 
-    const vault: any = await bazaarVaultService.getVault(targetEscrowId);
+    const vault: any = await bazaarVaultService.getVault(targetEscrowId).catch(() => null);
+
+    // Always look up DB metadata (dispute status, vote tallies, original Pi paymentId/txid)
+    // without fabricating or double-prefixing escrow IDs.
+    let dbDoc: any = null;
+    if (db?.$runCommandRaw) {
+      const cleanRaw = rawId.trim();
+      const prefixedCandidate = cleanRaw.startsWith("ESC_")
+        ? cleanRaw
+        : tryNormalizeEscrowSymbol(`ESC_${cleanRaw}`);
+      const strippedCandidate = cleanRaw.startsWith("ESC_")
+        ? tryNormalizeEscrowSymbol(cleanRaw.slice(4))
+        : null;
+      const matchCandidates = Array.from(
+        new Set(
+          [
+            targetEscrowId,
+            cleanRaw,
+            prefixedCandidate,
+            strippedCandidate,
+          ].filter((v): v is string => Boolean(v))
+        )
+      );
+
+      const rawRes: any = await db
+        .$runCommandRaw({
+          aggregate: "EscrowLock",
+          pipeline: [
+            {
+              $match: {
+                $or: [
+                  { escrowId: { $in: matchCandidates } },
+                  { txid: cleanRaw },
+                  { paymentId: cleanRaw },
+                ],
+              },
+            },
+            { $limit: 1 },
+            {
+              $lookup: {
+                from: "dispute_records",
+                localField: "escrowId",
+                foreignField: "escrowId",
+                as: "disputeDocs",
+              },
+            },
+          ],
+          cursor: {},
+        })
+        .catch(() => null);
+
+      dbDoc = rawRes?.cursor?.firstBatch?.[0] ?? null;
+    }
+
+    const dbDispute =
+      Array.isArray(dbDoc?.disputeDocs) && dbDoc.disputeDocs.length > 0
+        ? dbDoc.disputeDocs[0]
+        : null;
+    const disputePayload = dbDispute
+      ? {
+          id: String(dbDispute._id?.$oid || dbDispute._id || ""),
+          status: String(dbDispute.status || "VOTING"),
+          votesForConsumer: Number(dbDispute.votesForConsumer ?? 0),
+          votesForMerchant: Number(dbDispute.votesForMerchant ?? 0),
+          reason: typeof dbDispute.reason === "string" ? dbDispute.reason : "",
+          selectedElders: Array.isArray(dbDispute.selectedElders)
+            ? dbDispute.selectedElders
+            : [],
+        }
+      : null;
 
     if (vault) {
       return NextResponse.json(
@@ -360,78 +432,68 @@ export async function GET(req: NextRequest) {
           contractId: BAZAAR_VAULT_CONTRACT_ID,
           vault: {
             ...vault,
+            escrow_id: dbDoc?.escrowId || targetEscrowId,
             amount: vault.amount ? vault.amount.toString() : "0",
             expires_at: vault.expires_at ? vault.expires_at.toString() : null,
+            pi_txid: dbDoc?.txid || null,
+            payment_id: dbDoc?.paymentId || null,
+            soroban_tx_hash: dbDoc?.sorobanTxHash || null,
+            service_description: dbDoc?.serviceDescription || null,
+            dispute: disputePayload,
           },
         },
         { status: 200 }
       );
     }
 
-    if (db?.$runCommandRaw) {
-      const cleanRaw = rawId.trim();
-      const rawRes: any = await db
-        .$runCommandRaw({
-          aggregate: "EscrowLock",
-          pipeline: [
-            {
-              $match: {
-                $or: [
-                  { escrowId: targetEscrowId },
-                  { escrowId: cleanRaw },
-                  { txid: cleanRaw },
-                  { paymentId: cleanRaw },
-                ],
-              },
-            },
-            { $limit: 1 },
-          ],
-          cursor: {},
-        })
-        .catch(() => null);
+    if (dbDoc) {
+      const amountPi = Number(dbDoc.amountPi ?? dbDoc.amount ?? 0);
+      const stroops = Math.round(amountPi * STROOPS_PER_PI).toString();
+      const rawStatus = String(dbDoc.status || "PENDING_ONCHAIN").toUpperCase();
+      const normalizedStatus =
+        rawStatus === "PENDING_ONCHAIN"
+          ? "PendingOnChain"
+          : rawStatus === "RELEASED"
+          ? "Released"
+          : rawStatus === "REFUNDED"
+          ? "Refunded"
+          : rawStatus === "DISPUTED"
+          ? "Disputed"
+          : "Locked";
 
-      const doc = rawRes?.cursor?.firstBatch?.[0];
-      if (doc) {
-        const amountPi = Number(doc.amountPi ?? doc.amount ?? 0);
-        const stroops = Math.round(amountPi * STROOPS_PER_PI).toString();
-        const rawStatus = String(doc.status || "PENDING_ONCHAIN").toUpperCase();
-        const normalizedStatus =
-          rawStatus === "PENDING_ONCHAIN"
-            ? "PendingOnChain"
-            : rawStatus === "RELEASED"
-            ? "Released"
-            : rawStatus === "REFUNDED"
-            ? "Refunded"
-            : rawStatus === "DISPUTED"
-            ? "Disputed"
-            : "Locked";
+      const expRaw = dbDoc.timelockExpiresAt?.$date || dbDoc.timelockExpiresAt;
+      const expiresUnix = expRaw
+        ? Math.floor(new Date(expRaw).getTime() / 1000).toString()
+        : null;
 
-        const expRaw = doc.timelockExpiresAt?.$date || doc.timelockExpiresAt;
-        const expiresUnix = expRaw
-          ? Math.floor(new Date(expRaw).getTime() / 1000).toString()
-          : null;
-
-        return NextResponse.json(
-          {
-            found: true,
-            source: "DATABASE_PENDING",
-            escrowId: doc.escrowId,
-            contractId: BAZAAR_VAULT_CONTRACT_ID,
-            vault: {
-              escrow_id: doc.escrowId,
-              consumer: doc.consumerUid || "",
-              provider: doc.providerId
-                ? String(doc.providerId?.$oid || doc.providerId)
-                : "",
-              amount: stroops,
-              status: normalizedStatus,
-              protocol_version: 30,
-              expires_at: expiresUnix,
-            },
+      return NextResponse.json(
+        {
+          found: true,
+          source:
+            rawStatus === "PENDING_ONCHAIN"
+              ? "DATABASE_PENDING"
+              : "DATABASE_LEDGER",
+          escrowId: dbDoc.escrowId,
+          contractId: dbDoc.contractId || BAZAAR_VAULT_CONTRACT_ID,
+          vault: {
+            escrow_id: dbDoc.escrowId,
+            consumer: dbDoc.consumerUid || "",
+            provider: dbDoc.providerId
+              ? String(dbDoc.providerId?.$oid || dbDoc.providerId)
+              : "",
+            amount: stroops,
+            status: normalizedStatus,
+            protocol_version: 30,
+            expires_at: expiresUnix,
+            pi_txid: dbDoc.txid || null,
+            payment_id: dbDoc.paymentId || null,
+            soroban_tx_hash: dbDoc.sorobanTxHash || null,
+            service_description: dbDoc.serviceDescription || null,
+            dispute: disputePayload,
           },
-          { status: 200 }
-        );
-      }
+        },
+        { status: 200 }
+      );
     }
 
     return NextResponse.json(
