@@ -3,23 +3,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
 import {
   completePiPayment,
+  extractCompletedPiPayment,
   fetchAndAssertPiPaymentNetwork,
   isPiAlreadyCompletedResponse,
+  resolveUpstreamHttpStatus,
+  validateInspectedPiPayment,
 } from "@/lib/pi/piPlatform";
 import {
   checkPioneerPaymentStanding,
+  hasHardSettlementPersistenceFailure,
   settleConfirmedPiPayment,
 } from "@/lib/pi/settlementHook";
 
 export const dynamic = "force-dynamic";
-
-const HARD_PERSISTENCE_WARNING_PREFIXES = [
-  "PRISMA_CLIENT_UNAVAILABLE",
-  "PAYMENT_UPSERT_FAILED:",
-  "ESCROW_UPDATE_FAILED:",
-  "MESH_LEDGER_FAILED:",
-  "AUDIT_LOG_FAILED:",
-];
 
 export async function POST(req: NextRequest) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
@@ -81,19 +77,44 @@ export async function POST(req: NextRequest) {
     }
 
     const check = await fetchAndAssertPiPaymentNetwork(env, paymentId);
-    if (!check.ok) {
-      const status =
-        check.status === 409 || check.status === 503 || check.status === 504
-          ? check.status
-          : 502;
+    if (!check.ok || !check.payment) {
       return NextResponse.json(
         {
           success: false,
           network: env.network,
           realm: env.realm,
-          error: check.error,
+          error: check.error || "Unable to inspect Pi payment.",
         },
-        { status }
+        { status: resolveUpstreamHttpStatus(check.status) }
+      );
+    }
+
+    const validation = validateInspectedPiPayment(check.payment);
+    if (!validation.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          error: validation.error,
+        },
+        { status: validation.status }
+      );
+    }
+
+    const inspectedTxid =
+      typeof check.payment.transaction?.txid === "string"
+        ? check.payment.transaction.txid.trim()
+        : "";
+    if (inspectedTxid && inspectedTxid !== txid) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          error: "Provided txid does not match Pi Platform payment transaction.",
+        },
+        { status: 409 }
       );
     }
 
@@ -140,7 +161,10 @@ export async function POST(req: NextRequest) {
       if (!completed.ok) {
         if (isPiAlreadyCompletedResponse(completed)) {
           idempotentReplay = true;
-          completedData = completed.data;
+          completedData = extractCompletedPiPayment(
+            completed.data,
+            check.payment
+          );
         } else {
           return NextResponse.json(
             {
@@ -153,30 +177,25 @@ export async function POST(req: NextRequest) {
                   : `Pi payment completion failed (HTTP ${completed.status}).`,
             },
             {
-              status:
-                completed.status >= 400 && completed.status < 600
-                  ? completed.status
-                  : 502,
+              status: resolveUpstreamHttpStatus(completed.status),
             }
           );
         }
       } else {
-        completedData = completed.data;
+        completedData = extractCompletedPiPayment(
+          completed.data,
+          check.payment
+        );
       }
     }
 
-    const paymentObj =
-      completedData?.payment && typeof completedData.payment === "object"
-        ? (completedData.payment as Record<string, unknown>)
-        : completedData;
+    const paymentObj = extractCompletedPiPayment(completedData, check.payment);
 
     const rawAmount =
       typeof paymentObj?.amount === "number" ||
       typeof paymentObj?.amount === "string"
         ? paymentObj.amount
-        : typeof body?.amount === "number" || typeof body?.amount === "string"
-        ? body.amount
-        : null;
+        : validation.amount;
 
     const metaObj =
       paymentObj?.metadata && typeof paymentObj.metadata === "object"
@@ -229,11 +248,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const hasHardPersistenceFailure = settlement.warnings.some((w) =>
-      HARD_PERSISTENCE_WARNING_PREFIXES.some((prefix) => w.startsWith(prefix))
-    );
-
-    if (hasHardPersistenceFailure) {
+    if (hasHardSettlementPersistenceFailure(settlement)) {
       console.warn("[API_PAYMENTS_COMPLETE] Partial settlement failure:", {
         paymentId,
         txid,
@@ -243,6 +258,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          partialFailure: true,
           network: env.network,
           realm: env.realm,
           networkLabel: env.networkLabel,
@@ -259,6 +275,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       idempotentReplay,
+      partialFailure: settlement.partialFailure,
       network: env.network,
       realm: env.realm,
       networkLabel: env.networkLabel,

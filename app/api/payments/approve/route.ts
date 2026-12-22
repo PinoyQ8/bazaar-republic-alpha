@@ -5,6 +5,8 @@ import {
   approvePiPayment,
   fetchAndAssertPiPaymentNetwork,
   isPiAlreadyApprovedResponse,
+  resolveUpstreamHttpStatus,
+  validateInspectedPiPayment,
 } from "@/lib/pi/piPlatform";
 import { checkPioneerPaymentStanding } from "@/lib/pi/settlementHook";
 
@@ -55,19 +57,28 @@ export async function POST(req: NextRequest) {
     }
 
     const check = await fetchAndAssertPiPaymentNetwork(env, paymentId);
-    if (!check.ok) {
-      const status =
-        check.status === 409 || check.status === 503 || check.status === 504
-          ? check.status
-          : 502;
+    if (!check.ok || !check.payment) {
       return NextResponse.json(
         {
           success: false,
           network: env.network,
           realm: env.realm,
-          error: check.error,
+          error: check.error || "Unable to inspect Pi payment.",
         },
-        { status }
+        { status: resolveUpstreamHttpStatus(check.status) }
+      );
+    }
+
+    const validation = validateInspectedPiPayment(check.payment);
+    if (!validation.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: env.network,
+          realm: env.realm,
+          error: validation.error,
+        },
+        { status: validation.status }
       );
     }
 

@@ -188,6 +188,72 @@ export async function fetchAndAssertPiPaymentNetwork(
   return { ok: true, status: 200, payment };
 }
 
+export function resolveUpstreamHttpStatus(status: number): number {
+  return Number.isInteger(status) && status >= 400 && status < 600
+    ? status
+    : 502;
+}
+
+export function validateInspectedPiPayment(
+  payment?: PiPaymentNetworkInfo | null
+):
+  | { ok: true; amount: number }
+  | { ok: false; status: number; error: string } {
+  if (!payment || typeof payment !== "object") {
+    return {
+      ok: false,
+      status: 502,
+      error: "Pi Platform returned an empty payment payload.",
+    };
+  }
+
+  if (payment.status?.cancelled || payment.status?.user_cancelled) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Payment has been cancelled and cannot be processed.",
+    };
+  }
+
+  const amount = Number(payment.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Invalid PI payment amount.",
+    };
+  }
+
+  return { ok: true, amount };
+}
+
+export function extractCompletedPiPayment(
+  completedData: Record<string, unknown> | null | undefined,
+  fallbackPayment?: PiPaymentNetworkInfo | null
+): Record<string, unknown> {
+  if (
+    completedData?.payment &&
+    typeof completedData.payment === "object" &&
+    !Array.isArray(completedData.payment)
+  ) {
+    return completedData.payment as Record<string, unknown>;
+  }
+
+  if (
+    completedData &&
+    typeof completedData === "object" &&
+    (completedData.identifier !== undefined || completedData.amount !== undefined)
+  ) {
+    return completedData;
+  }
+
+  if (fallbackPayment && typeof fallbackPayment === "object") {
+    return fallbackPayment as Record<string, unknown>;
+  }
+
+  return (completedData as Record<string, unknown>) || {};
+}
+
 export async function approvePiPayment(env: ResolvedMeshEnv, paymentId: string) {
   return piRequest(env, `/payments/${encodeURIComponent(paymentId)}/approve`, {
     method: "POST",

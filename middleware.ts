@@ -53,6 +53,26 @@ function isPublicAuthApiPath(pathname: string): boolean {
   );
 }
 
+/**
+ * Pi SDK invokes `onIncompletePaymentFound` DURING `Pi.authenticate(...)`,
+ * before any accessToken, `bzr_passport`, or `mesh_session` cookie exists.
+ * Permit ONLY the dedicated incomplete-payment recovery endpoints (POST)
+ * that validate payments directly against Pi Platform with server-side API keys,
+ * while preserving full auth enforcement on all other payment/escrow/A2U mutations.
+ */
+function isIncompletePaymentRecoveryPath(
+  pathname: string,
+  method: string
+): boolean {
+  if (method.trim().toUpperCase() !== "POST") {
+    return false;
+  }
+  return (
+    pathname === "/api/payments/incomplete" ||
+    pathname === "/api/pi/complete"
+  );
+}
+
 function isPublicPage(pathname: string): boolean {
   return (
     pathname === "/" ||
@@ -345,8 +365,12 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  // 4. Explicit public/auth API routes and public pages
-  if (isPublicAuthApiPath(pathname) || isPublicPage(pathname)) {
+  // 4. Explicit public/auth API routes, incomplete-payment recovery, and public pages
+  if (
+    isPublicAuthApiPath(pathname) ||
+    isIncompletePaymentRecoveryPath(pathname, req.method) ||
+    isPublicPage(pathname)
+  ) {
     return NextResponse.next();
   }
 
