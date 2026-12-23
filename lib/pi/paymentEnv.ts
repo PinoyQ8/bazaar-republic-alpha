@@ -110,11 +110,11 @@ export function getMeshServerEnv(options?: {
     );
   }
 
+  const rawMainnetRpc = (process.env.MAINNET_SOROBAN_RPC_URL || "").trim();
   const rpcUrl = isMainnet
-    ? (
-        process.env.MAINNET_SOROBAN_RPC_URL ||
-        "https://api.mainnet.minepi.com"
-      ).trim()
+    ? rawMainnetRpc && !/testnet/i.test(rawMainnetRpc)
+      ? rawMainnetRpc
+      : "https://api.mainnet.minepi.com"
     : (
         process.env.TESTNET_SOROBAN_RPC_URL ||
         process.env.SOROBAN_RPC_URL ||
@@ -159,5 +159,66 @@ export function getMeshServerEnv(options?: {
     rpcUrl,
     networkPassphrase,
     piApiKey,
+  };
+}
+
+function extractSafeDatabaseName(rawUri?: string | null): string | null {
+  if (!rawUri || typeof rawUri !== "string") return null;
+  const trimmed = rawUri.trim();
+  if (!trimmed) return null;
+  const withoutQuery = trimmed.split("?")[0] || "";
+  const afterScheme = withoutQuery.replace(/^mongodb(?:\+srv)?:\/\//i, "");
+  const slashIdx = afterScheme.indexOf("/");
+  if (slashIdx < 0) return null;
+  const dbName = afterScheme.slice(slashIdx + 1).split("/")[0]?.trim() || "";
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(dbName) ? dbName : null;
+}
+
+export interface RuntimeRealmDiagnostics {
+  network: MeshNetwork;
+  realm: AppRealm;
+  piSandbox: boolean;
+  sandboxEnvMismatch: boolean;
+  databaseName: string | null;
+  sharedTestnetDbSuspected: boolean;
+  warnings: string[];
+}
+
+/**
+ * Non-destructive runtime diagnostics for /api/health, /api/mesh/health, and /api/runtime-config.
+ * Never exposes credentials or raw connection strings—only the sanitized DB name and isolation flags.
+ */
+export function buildRuntimeRealmDiagnostics(
+  meshEnv: Pick<ResolvedMeshEnv, "network" | "realm" | "sandbox">
+): RuntimeRealmDiagnostics {
+  const isMainnet = meshEnv.network === "mainnet";
+  const piSandbox = isMainnet ? false : Boolean(meshEnv.sandbox);
+  const sandboxEnvMismatch =
+    isMainnet && process.env.NEXT_PUBLIC_PI_SANDBOX !== "false";
+  const databaseName = extractSafeDatabaseName(
+    process.env.DATABASE_URL || process.env.MONGODB_URI || null
+  );
+  const sharedTestnetDbSuspected =
+    isMainnet &&
+    Boolean(databaseName && /(alpha|testnet|sandbox|academy|dev)/i.test(databaseName));
+
+  const warnings: string[] = [];
+  if (sandboxEnvMismatch) {
+    warnings.push("MAINNET_SANDBOX_ENV_MISMATCH: NEXT_PUBLIC_PI_SANDBOX is not 'false' on Mainnet host.");
+  }
+  if (sharedTestnetDbSuspected && databaseName) {
+    warnings.push(
+      `MAINNET_SHARED_TESTNET_DB_SUSPECTED: Mainnet DATABASE_URL targets '${databaseName}'.`
+    );
+  }
+
+  return {
+    network: meshEnv.network,
+    realm: meshEnv.realm,
+    piSandbox,
+    sandboxEnvMismatch,
+    databaseName,
+    sharedTestnetDbSuspected,
+    warnings,
   };
 }

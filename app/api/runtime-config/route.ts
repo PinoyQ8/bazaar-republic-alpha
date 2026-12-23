@@ -9,7 +9,10 @@ import {
   type SoloHostOperatingMode,
 } from "@/lib/solohost-origin";
 import { resolveAndValidateSoloHostRuntimeIdentity } from "@/lib/solohost-identity";
-import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import {
+  buildRuntimeRealmDiagnostics,
+  getMeshServerEnv,
+} from "@/lib/pi/paymentEnv";
 import {
   resolveStakeContractId,
   resolveTokenContractId,
@@ -78,13 +81,16 @@ export async function GET(req: NextRequest) {
     true
   );
   const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const isMainnet = meshEnv.network === "mainnet";
+  const piSandbox = isMainnet ? false : meshEnv.sandbox;
   const runtimeSorobanEnv = {
     ...process.env,
-    NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? "true" : "false",
+    NEXT_PUBLIC_PI_SANDBOX: isMainnet ? "false" : "true",
   };
   const vaultContractId = resolveVaultContractId(runtimeSorobanEnv);
   const stakeContractId = resolveStakeContractId(runtimeSorobanEnv);
   const tokenContractId = resolveTokenContractId(runtimeSorobanEnv);
+  const realmIsolation = buildRuntimeRealmDiagnostics(meshEnv);
 
   const identity = resolveAndValidateSoloHostRuntimeIdentity({
     hostName: os.hostname(),
@@ -107,12 +113,13 @@ export async function GET(req: NextRequest) {
       allowOfflineCash,
       network: meshEnv.network,
       realm: meshEnv.realm,
-      piSandbox: meshEnv.sandbox,
+      piSandbox,
       sorobanRpcUrl: meshEnv.rpcUrl,
       networkPassphrase: meshEnv.networkPassphrase,
       vaultContractId: vaultContractId || null,
       stakeContractId: stakeContractId || null,
       tokenContractId: tokenContractId || null,
+      realmIsolation,
       wanReachable: wanStatus.reachable,
       posEnabled,
       isSoloHost,

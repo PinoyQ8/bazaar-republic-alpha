@@ -2,7 +2,10 @@
 import os from 'os';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getMeshServerEnv } from '@/lib/pi/paymentEnv';
+import {
+  buildRuntimeRealmDiagnostics,
+  getMeshServerEnv,
+} from '@/lib/pi/paymentEnv';
 import { resolveVaultContractId } from '@/lib/soroban-config';
 import { ensureReconnectWorkerStarted } from '@/lib/pos/reconnect-worker';
 import {
@@ -224,11 +227,14 @@ export async function GET(req?: NextRequest) {
   });
 
   const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const isMainnet = meshEnv.network === 'mainnet';
+  const piSandbox = isMainnet ? false : meshEnv.sandbox;
   const resolvedVaultContract = resolveVaultContractId({
     ...process.env,
-    NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? 'true' : 'false',
+    NEXT_PUBLIC_PI_SANDBOX: isMainnet ? 'false' : 'true',
   });
   const vaultContract = resolvedVaultContract || null;
+  const realmIsolation = buildRuntimeRealmDiagnostics(meshEnv);
 
   const deviceId = process.env.DEVICE_ID || hostName;
   const nodeId = identity.nodeId || process.env.NODE_ID?.trim() || `UNASSIGNED-${hostName}`;
@@ -254,8 +260,9 @@ export async function GET(req?: NextRequest) {
       ...(dbError ? { dbError } : {}),
       network: meshEnv.network,
       realm: meshEnv.realm,
-      piSandbox: meshEnv.sandbox,
+      piSandbox,
       vaultContract,
+      realmIsolation,
       runtime,
       runtimeType,
       isSoloHost,

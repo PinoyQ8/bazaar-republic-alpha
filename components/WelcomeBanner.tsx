@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { isMainnetHost, isTestnetHost } from "@/lib/pi/piClientEnv";
+import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
 
 export default function WelcomeBanner() {
   const router = useRouter();
@@ -13,12 +13,7 @@ export default function WelcomeBanner() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const host = window.location.hostname;
-      if (isMainnetHost(host)) {
-        setIsMainnet(true);
-      } else if (isTestnetHost(host)) {
-        setIsMainnet(false);
-      }
+      setIsMainnet(resolveIsMainnetClient(window.location.hostname));
     }
     // Check if the Pioneer has visited before
     const hasVisited = localStorage.getItem("mesh_welcomed");
@@ -62,8 +57,8 @@ export default function WelcomeBanner() {
             🌐 Network Layer:{" "}
             <span className="text-emerald-400 font-bold">
               {isMainnet
-                ? "Pi Mainnet (0.1 Pi Escrow & Staking Testing)"
-                : "Pi Testnet · Academy Sandbox (1 Test-Pi)"}
+                ? "Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking)"
+                : "Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)"}
             </span>
           </p>
           <p>

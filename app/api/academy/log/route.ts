@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
@@ -12,6 +14,16 @@ import {
 } from "@/lib/governance/academyCurriculum";
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
+  const mainnetAcademyBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_ACADEMY_READ_ONLY",
+    "Interactive Academy module writes are disabled on Mainnet. Complete hands-on Academy labs at https://bazaarrepublic3496.pinet.com/academy."
+  );
+  if (mainnetAcademyBlock) return mainnetAcademyBlock;
+
   try {
     const body = await req.json();
     const identifier = String(body.uid || body.pioneerUid || "").trim();

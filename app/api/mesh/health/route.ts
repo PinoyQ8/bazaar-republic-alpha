@@ -2,7 +2,10 @@
 import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import {
+  buildRuntimeRealmDiagnostics,
+  getMeshServerEnv,
+} from "@/lib/pi/paymentEnv";
 import { resolveVaultContractId } from "@/lib/soroban-config";
 import {
   getAuthoritativePioneerByUid,
@@ -127,11 +130,14 @@ export async function GET(req?: NextRequest) {
   });
 
   const meshEnv = getMeshServerEnv({ req, requireApiKey: false });
+  const isMainnet = meshEnv.network === "mainnet";
+  const piSandbox = isMainnet ? false : meshEnv.sandbox;
   const vaultContract =
     resolveVaultContractId({
       ...process.env,
-      NEXT_PUBLIC_PI_SANDBOX: meshEnv.sandbox ? "true" : "false",
+      NEXT_PUBLIC_PI_SANDBOX: isMainnet ? "false" : "true",
     }) || null;
+  const realmIsolation = buildRuntimeRealmDiagnostics(meshEnv);
 
   const memoryUsage = process.memoryUsage();
   const nodeId = identity.nodeId || rawConfiguredNodeId || "Node-001-X570-Taichi";
@@ -143,8 +149,9 @@ export async function GET(req?: NextRequest) {
       database: dbStatus,
       network: meshEnv.network,
       realm: meshEnv.realm,
-      piSandbox: meshEnv.sandbox,
+      piSandbox,
       vaultContract,
+      realmIsolation,
       operatorSource: identity.operatorSource,
       bindingVerified: isHealthy ? identity.bindingVerified : false,
       paymentEligible: isHealthy ? identity.paymentEligible : false,

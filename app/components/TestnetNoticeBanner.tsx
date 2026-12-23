@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, Info, GraduationCap, Coins } from 'lucide-react';
-import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
+import { resolveIsMainnetClient } from '@/lib/pi/piClientEnv';
 
 export function TestnetNoticeBanner() {
   const [isMainnet, setIsMainnet] = useState<boolean>(
@@ -12,12 +12,7 @@ export function TestnetNoticeBanner() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const host = window.location.hostname;
-    if (isMainnetHost(host)) {
-      setIsMainnet(true);
-    } else if (isTestnetHost(host)) {
-      setIsMainnet(false);
-    }
+    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
   }, []);
 
   if (isMainnet) {

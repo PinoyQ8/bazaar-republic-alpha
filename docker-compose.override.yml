@@ -1,0 +1,5 @@
+﻿services:
+  web:
+    environment:
+      - PI_MAINNET_API_KEY=${PI_MAINNET_API_KEY}
+      - NEXT_PUBLIC_PI_SANDBOX=false

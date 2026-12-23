@@ -1,6 +1,9 @@
 // Location: lib/pi/piClientEnv.ts
 // Client-safe host-aware Mainnet/Testnet resolution for Pi SDK init & OAuth client_id.
 
+export const CANONICAL_MAINNET_PINET_ORIGIN = "https://bazaardao6650.pinet.com";
+export const CANONICAL_TESTNET_PINET_ORIGIN = "https://bazaarrepublic3496.pinet.com";
+
 const MAINNET_EXACT_HOSTS = new Set([
   "bazaardao6650.pinet.com",
   "project-bazaar-mainnet.vercel.app",
@@ -52,6 +55,20 @@ export function isTestnetHost(rawHost?: string | null): boolean {
   if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   return false;
+}
+
+/**
+ * Host-aware client Mainnet detection matching TestnetNoticeBanner:
+ * - Recognizes Mainnet hosts (`bazaardao6650.pinet.com`, `project-bazaar-mainnet.vercel.app`) as `true`.
+ * - Recognizes Testnet/Academy/local hosts as `false`.
+ * - Falls back to `NEXT_PUBLIC_PI_SANDBOX === "false"` only when hostname is unavailable/unmatched.
+ */
+export function resolveIsMainnetClient(rawHost?: string | null): boolean {
+  const host =
+    rawHost !== undefined ? normalizeHostname(rawHost) : getCurrentBrowserHostname();
+  if (isMainnetHost(host)) return true;
+  if (isTestnetHost(host)) return false;
+  return process.env.NEXT_PUBLIC_PI_SANDBOX === "false";
 }
 
 export function isPiBrowserUserAgent(): boolean {

@@ -1,7 +1,7 @@
 // Location: components/MenuConsole.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
+  Coins,
   Crown,
   Landmark,
   LogOut,
@@ -19,6 +20,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
 import {
   GOVERNANCE_TIER_META,
   normalizeTierLevel,
@@ -41,6 +43,14 @@ export default function MenuConsole({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
+  }, []);
 
   const currentPanel = onSelectPanel ? activePanel : localPanel;
 
@@ -105,18 +115,43 @@ export default function MenuConsole({
 
   return (
     <section className="space-y-3 text-slate-100">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <Menu className="h-4 w-4 shrink-0 text-cyan-400" />
           <h1 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-100 truncate">
             Menu &amp; Services
           </h1>
         </div>
-        <span
-          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
-        >
-          {tierMeta.shortLabel}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`whitespace-nowrap inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+              isMainnet
+                ? "border-emerald-700/80 bg-emerald-950/70 text-emerald-300"
+                : "border-amber-700/80 bg-amber-950/70 text-amber-300"
+            }`}
+          >
+            <Coins className="h-3 w-3 shrink-0" />
+            <span>{isMainnet ? "Mainnet · 0.1 Pi" : "Testnet · 1 Test-Pi"}</span>
+          </span>
+          <span
+            className={`whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
+          >
+            {tierMeta.shortLabel}
+          </span>
+        </div>
+      </div>
+
+      {/* Host-Aware Realm Indicator */}
+      <div
+        className={`rounded-xl border px-3 py-2 font-mono text-[11px] leading-snug ${
+          isMainnet
+            ? "border-emerald-800/60 bg-emerald-950/25 text-emerald-200"
+            : "border-amber-800/60 bg-amber-950/25 text-amber-200"
+        }`}
+      >
+        {isMainnet
+          ? "Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking) · Academy Read-Only"
+          : "Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)"}
       </div>
 
       {/* Session & Role Card */}
@@ -193,7 +228,9 @@ export default function MenuConsole({
             href="/academy"
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-emerald-700/70 text-slate-200 transition-colors"
           >
-            <span className="truncate">Academy</span>
+            <span className="truncate">
+              {isMainnet ? "Academy (Read-Only)" : "Academy"}
+            </span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           <Link

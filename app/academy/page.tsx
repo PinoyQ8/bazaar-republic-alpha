@@ -26,12 +26,17 @@ import {
   type PiCurriculumTopicId,
 } from '@/lib/governance/academyCurriculum';
 import {
+  CANONICAL_TESTNET_PINET_ORIGIN,
+  resolveIsMainnetClient,
+} from '@/lib/pi/piClientEnv';
+import {
   Loader2,
   AlertTriangle,
   CheckCircle2,
   Lock,
   ArrowLeft,
   ArrowRight,
+  ExternalLink,
   GraduationCap,
   RefreshCw,
   Wrench,
@@ -93,6 +98,16 @@ export default function AcademyPage() {
   const [sortingRemote, setSortingRemote] =
     useState<SortingEvaluationWithStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
+  }, []);
+
+  const academySandboxUrl = `${CANONICAL_TESTNET_PINET_ORIGIN}/academy`;
 
   const activeUid = useMemo(() => {
     if (!isHydrated || !pioneer?.isAuthenticated || !pioneer?.uid) return null;
@@ -323,6 +338,9 @@ export default function AcademyPage() {
   };
 
   const handleStep1QuickUpgrade = async () => {
+    if (isMainnet) {
+      return;
+    }
     if (!activeUid) {
       setError('Sign in with Pi first to save your progress.');
       return;
@@ -398,10 +416,14 @@ export default function AcademyPage() {
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-semibold text-slate-50 flex items-center gap-1.5 truncate">
               <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="truncate">Pioneer Academy</span>
+              <span className="truncate">
+                {isMainnet ? 'Pioneer Academy (Read-Only)' : 'Pioneer Academy'}
+              </span>
             </h1>
             <p className="text-xs text-slate-400 truncate mt-0.5">
-              4 steps to unlock member, builder &amp; steward tools
+              {isMainnet
+                ? 'Curriculum overview · Hands-on labs run in Academy Sandbox (1 Test-Pi)'
+                : '4 steps to unlock member, builder & steward tools'}
             </p>
           </div>
         </div>
@@ -422,6 +444,43 @@ export default function AcademyPage() {
           <span className="hidden sm:inline">Refresh</span>
         </button>
       </header>
+
+      {/* Mainnet Read-Only Academy Status & Sandbox Handoff */}
+      {isMainnet && (
+        <section
+          aria-label="Mainnet Read-Only Academy Overview"
+          className="rounded-2xl border border-emerald-800/70 bg-slate-900 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300 truncate">
+                Mainnet Read-Only Curriculum
+              </h2>
+            </div>
+            {allCompleted || (Boolean(activeUid) && completedCount > 0) || Boolean(isFounder) ? (
+              <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-md border border-emerald-700/80 bg-emerald-950/70 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>{allCompleted ? 'Academy Graduate · Verified' : 'Trained in Academy'}</span>
+              </span>
+            ) : (
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-950 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-300">
+                Curriculum Overview
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            On Production Mainnet (0.1 Pi live microtransactions), Academy modules are read-only and Test-Pi / mBZR swap labs are disabled. Open the Academy Sandbox (1 Test-Pi) for hands-on module completions, swaps, and enhanced 1–5 min governance drills.
+          </p>
+          <a
+            href={academySandboxUrl}
+            className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/70 bg-amber-950/40 hover:bg-amber-900/40 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors duration-150"
+          >
+            <span className="truncate">Open Academy Sandbox (Testnet · 1 Test-Pi)</span>
+            <ExternalLink className="w-4 h-4 shrink-0 text-amber-300" />
+          </a>
+        </section>
+      )}
 
       {/* 1. Top Status & Progress Header */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3.5">
@@ -486,7 +545,7 @@ export default function AcademyPage() {
           </div>
         </div>
 
-        {activeUid && (
+        {!isMainnet && activeUid && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
               <span className="text-xs font-mono text-slate-400 truncate">
@@ -674,85 +733,100 @@ export default function AcademyPage() {
             </div>
           )}
 
-          {/* Primary CTA (single clear primary action) + Optional Compact Practice Tool */}
-          <div className="space-y-2 pt-0.5">
-            {activeStepStatus === 'COMPLETED' ? (
-              <Link
-                href={activePhase.primaryRoute}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+          {/* Primary CTA (Interactive on Testnet Academy; Read-Only Sandbox Link on Mainnet) */}
+          {isMainnet ? (
+            <div className="space-y-2 pt-0.5">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2.5 text-xs text-slate-300 leading-relaxed">
+                Read-only overview on Mainnet. Interactive module completions, Test-Pi swaps, and tier upgrades execute in the Academy Sandbox.
+              </div>
+              <a
+                href={academySandboxUrl}
+                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/70 bg-amber-950/35 hover:bg-amber-900/40 text-amber-200 font-semibold text-xs font-mono flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Completed — Review Step</span>
-              </Link>
-            ) : activeStepStatus === 'LOCKED' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setHasUserPickedStep(false);
-                  setSelectedPhaseNum(currentPhaseNumber);
-                }}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                <span>Go to Current Step (Step {currentPhaseNumber})</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            ) : !activeUid ? (
-              <Link
-                href="/scan"
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
-              >
-                <span>Sign In to Start Step</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </Link>
-            ) : activePhase.phaseNumber === 1 && !isQuarantined ? (
-              <button
-                type="button"
-                onClick={handleStep1QuickUpgrade}
-                disabled={isUpgrading}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                {isUpgrading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                    <span>Saving Progress...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>Complete &amp; Level Up</span>
-                  </>
-                )}
-              </button>
-            ) : (
-              <Link
-                href={activePhase.primaryRoute}
-                className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
-              >
-                <span>Start Step</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </Link>
-            )}
-
-            {/* Compact Practice Tool Link (only where helpful) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              {activePhase.phaseNumber === 1 && activeStepStatus === 'CURRENT' && activeUid ? (
+                <span>Run Hands-On Lab in Academy Sandbox</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            </div>
+          ) : (
+            <div className="space-y-2 pt-0.5">
+              {activeStepStatus === 'COMPLETED' ? (
                 <Link
                   href={activePhase.primaryRoute}
-                  className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                  className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
-                  <span>Full Step Guide</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Completed — Review Step</span>
                 </Link>
-              ) : null}
+              ) : activeStepStatus === 'LOCKED' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasUserPickedStep(false);
+                    setSelectedPhaseNum(currentPhaseNumber);
+                  }}
+                  className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <span>Go to Current Step (Step {currentPhaseNumber})</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              ) : !activeUid ? (
+                <Link
+                  href="/scan"
+                  className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                >
+                  <span>Sign In to Start Step</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              ) : activePhase.phaseNumber === 1 && !isQuarantined ? (
+                <button
+                  type="button"
+                  onClick={handleStep1QuickUpgrade}
+                  disabled={isUpgrading}
+                  className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  {isUpgrading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                      <span>Saving Progress...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>Complete &amp; Level Up</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <Link
+                  href={activePhase.primaryRoute}
+                  className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                >
+                  <span>Start Step</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              )}
 
-              <Link
-                href={activePhase.practiceRoute}
-                className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
-              >
-                <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-                <span>Practice Tool · {activePhase.practiceLabel}</span>
-              </Link>
+              {/* Compact Practice Tool Link (only where helpful) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {activePhase.phaseNumber === 1 && activeStepStatus === 'CURRENT' && activeUid ? (
+                  <Link
+                    href={activePhase.primaryRoute}
+                    className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                  >
+                    <span>Full Step Guide</span>
+                  </Link>
+                ) : null}
+
+                <Link
+                  href={activePhase.practiceRoute}
+                  className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+                >
+                  <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
+                  <span>Practice Tool · {activePhase.practiceLabel}</span>
+                </Link>
+              </div>
             </div>
-          </div>
+          )}
         </article>
       </section>
 
@@ -1201,15 +1275,17 @@ export default function AcademyPage() {
         </article>
       </section>
 
-      {/* 6. Advanced Account Protection (Collapsed / Hidden by Default) */}
-      <AdvancedProtectionDrawer
-        uid={activeUid}
-        accessToken={accessToken || pioneer?.accessToken || null}
-        walletAddress={pioneer?.publicKey || null}
-        tierLevel={effectiveTierLevel}
-        isFounder={Boolean(isFounder)}
-        onResetComplete={syncAcademyAndSorting}
-      />
+      {/* 6. Advanced Account Protection (Testnet Academy only; hidden on read-only Mainnet) */}
+      {!isMainnet && (
+        <AdvancedProtectionDrawer
+          uid={activeUid}
+          accessToken={accessToken || pioneer?.accessToken || null}
+          walletAddress={pioneer?.publicKey || null}
+          tierLevel={effectiveTierLevel}
+          isFounder={Boolean(isFounder)}
+          onResetComplete={syncAcademyAndSorting}
+        />
+      )}
 
       {/* Secondary Link: Optional Community Simulators Lab (Never Required for 4-Step Completion) */}
       <section
