@@ -3,6 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authorizePosAdmin, requireStaffSession } from "@/lib/pos/staff-auth";
 import { isMainnetListingRequest } from "@/lib/mainnetListingGuard";
+import {
+  isValidU2UWalletAddress,
+  resolveStoreU2UWalletAddress,
+  saveStoreU2UWalletAddress,
+} from "@/lib/pos/u2uHorizonVerifier";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +42,19 @@ export async function GET(req: NextRequest) {
       receiptFooter: "Thank you for supporting local SoloHost commerce!",
     };
 
+    const u2uWalletAddress = await resolveStoreU2UWalletAddress(
+      auth.staff.pioneerUid
+    );
+
     return NextResponse.json(
-      { success: true, persisted: Boolean(existing), config },
+      {
+        success: true,
+        persisted: Boolean(existing),
+        config: {
+          ...config,
+          u2uWalletAddress,
+        },
+      },
       { status: 200 }
     );
   } catch (error: unknown) {
@@ -114,6 +130,33 @@ export async function PATCH(req: NextRequest) {
         ? body.receiptFooter.trim().slice(0, 240)
         : null;
 
+    const hasU2UWalletField = Object.prototype.hasOwnProperty.call(
+      body,
+      "u2uWalletAddress"
+    );
+    let nextU2UWallet: string | null | undefined = undefined;
+    if (hasU2UWalletField) {
+      const rawWallet =
+        typeof body.u2uWalletAddress === "string"
+          ? body.u2uWalletAddress.trim()
+          : "";
+      if (!rawWallet) {
+        nextU2UWallet = null;
+      } else if (!isValidU2UWalletAddress(rawWallet)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "INVALID_U2U_WALLET_ADDRESS",
+            message:
+              "Direct U2U receiving wallet must be a valid 56-character Pi/Stellar public key starting with 'G'.",
+          },
+          { status: 400 }
+        );
+      } else {
+        nextU2UWallet = rawWallet;
+      }
+    }
+
     const db = prisma as any;
     const updated = await db.storeConfig.upsert({
       where: { storeSlug: "default" },
@@ -142,8 +185,26 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    if (nextU2UWallet !== undefined) {
+      await saveStoreU2UWalletAddress({
+        walletAddress: nextU2UWallet,
+        actorStaffId: admin.staffId || admin.pioneerUid || "pos_admin",
+      });
+    }
+
+    const resolvedU2UWallet =
+      nextU2UWallet !== undefined
+        ? nextU2UWallet
+        : await resolveStoreU2UWalletAddress(null);
+
     return NextResponse.json(
-      { success: true, config: updated },
+      {
+        success: true,
+        config: {
+          ...updated,
+          u2uWalletAddress: resolvedU2UWallet,
+        },
+      },
       { status: 200 }
     );
   } catch (error: unknown) {
