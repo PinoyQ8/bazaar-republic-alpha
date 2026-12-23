@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
+import PiNetworkStatsStrip from "@/components/explorer/PiNetworkStatsStrip";
 import {
   canAccessDashboardSection,
   canPerformGovernanceAction,
@@ -260,6 +261,9 @@ export default function DashboardPage({
           </Link>
         </div>
       </section>
+
+      {/* Live Pi Mainnet / Testnet Horizon Block Explorer Strip */}
+      <PiNetworkStatsStrip />
 
       {/* Dev / Founder 5-Tier RBAC Preview Switcher */}
       {canShowPreviewBar && (

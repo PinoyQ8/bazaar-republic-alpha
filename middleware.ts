@@ -44,6 +44,7 @@ function isPublicAuthApiPath(pathname: string): boolean {
     pathname === "/api/health" ||
     pathname === "/api/runtime-config" ||
     pathname === "/api/sandbox-status" ||
+    pathname === "/api/pi/network-stats" ||
     pathname.startsWith("/api/pi-auth") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/passport") ||
@@ -94,7 +95,9 @@ function isPublicPage(pathname: string): boolean {
     pathname === "/store" ||
     pathname.startsWith("/store/") ||
     pathname === "/receipt" ||
-    pathname.startsWith("/receipt/")
+    pathname.startsWith("/receipt/") ||
+    pathname === "/explorer" ||
+    pathname.startsWith("/explorer/")
   );
 }
 
