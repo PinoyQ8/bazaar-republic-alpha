@@ -1,7 +1,7 @@
 // Location: components/MenuConsole.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
@@ -20,7 +20,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
+import { useIsMainnet } from "@/context/RealmContext";
 import {
   GOVERNANCE_TIER_META,
   normalizeTierLevel,
@@ -43,14 +43,7 @@ export default function MenuConsole({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
-  );
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-  }, []);
+  const isMainnet = useIsMainnet();
 
   const currentPanel = onSelectPanel ? activePanel : localPanel;
 

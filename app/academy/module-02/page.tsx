@@ -7,10 +7,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import PioneerAuthGate from "@/app/components/PioneerAuthGate";
 import PiPaymentForge from "@/app/components/PiPaymentForge";
-import {
-  CANONICAL_TESTNET_PINET_ORIGIN,
-  resolveIsMainnetClient,
-} from "@/lib/pi/piClientEnv";
+import { CANONICAL_TESTNET_PINET_ORIGIN } from "@/lib/pi/piClientEnv";
+import { useIsMainnet } from "@/context/RealmContext";
 import {
   getLaymanRoleLabel,
   getLaymanTierMeta,
@@ -78,14 +76,7 @@ export default function Module02Governance() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
-  );
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-  }, []);
+  const isMainnet = useIsMainnet();
 
   const piLabel = isMainnet ? "Pi" : "Test-Pi";
   const piLabelUpper = isMainnet ? "PI" : "TEST-PI";

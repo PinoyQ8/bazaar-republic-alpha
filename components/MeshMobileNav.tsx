@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield, Coins } from 'lucide-react';
-import { resolveIsMainnetClient } from '@/lib/pi/piClientEnv';
+import { useIsMainnet } from '@/context/RealmContext';
 
 const DRAWER_LINKS = [
   { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
@@ -16,19 +16,18 @@ const DRAWER_LINKS = [
   { href: '/menu', label: 'Menu & Services', description: 'Services, account status & settings', accent: 'text-slate-200' },
 ] as const;
 
-export default function MeshMobileNav() {
+interface MeshMobileNavProps {
+  initialIsMainnet?: boolean;
+}
+
+export default function MeshMobileNav({
+  initialIsMainnet,
+}: MeshMobileNavProps = {}) {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
-  );
+  const isMainnet = useIsMainnet(initialIsMainnet);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;

@@ -12,12 +12,14 @@ interface RootAppShellProps {
   children: React.ReactNode;
   releaseVersion: string;
   protocolHorizon: string | number;
+  initialIsMainnet?: boolean;
 }
 
 export default function RootAppShell({
   children,
   releaseVersion,
   protocolHorizon,
+  initialIsMainnet,
 }: RootAppShellProps) {
   const pathname = usePathname() || "";
   const isPosWorkspace = pathname === "/pos" || pathname.startsWith("/pos/");
@@ -59,7 +61,7 @@ export default function RootAppShell({
   return (
     <div className="w-full max-w-lg min-h-dvh flex flex-col relative bg-slate-950 overflow-x-hidden sm:border-x sm:border-slate-800/80">
       <MainnetDemoBanner />
-      <TestnetNoticeBanner />
+      <TestnetNoticeBanner initialIsMainnet={initialIsMainnet} />
       <main className="flex-1 w-full min-w-0 px-3 sm:px-4 pt-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
         {children}
         <footer className="mt-8 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
@@ -70,7 +72,7 @@ export default function RootAppShell({
         </footer>
       </main>
       <DemoTourPill />
-      <MeshMobileNav />
+      <MeshMobileNav initialIsMainnet={initialIsMainnet} />
     </div>
   );
 }

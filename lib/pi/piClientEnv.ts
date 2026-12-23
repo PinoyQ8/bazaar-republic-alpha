@@ -20,7 +20,8 @@ const TESTNET_EXACT_HOSTS = new Set([
 
 export function normalizeHostname(rawHost?: string | null): string {
   if (!rawHost) return "";
-  return rawHost
+  const firstCandidate = rawHost.split(",")[0] ?? "";
+  return firstCandidate
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
