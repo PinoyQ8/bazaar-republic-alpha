@@ -323,6 +323,40 @@ export function isBuyerOrSteward(
   );
 }
 
+export async function isSellerOrSteward(
+  caller: VerifiedEscrowCaller,
+  parties: {
+    dbProviderId?: string | null;
+    dbProviderUid?: string | null;
+    onChainProvider?: string | null;
+  }
+): Promise<boolean> {
+  if (caller.isFounder || caller.isSteward) return true;
+
+  if (
+    matchesIdentifier(caller, parties.dbProviderUid) ||
+    matchesIdentifier(caller, parties.dbProviderId) ||
+    matchesIdentifier(caller, parties.onChainProvider)
+  ) {
+    return true;
+  }
+
+  const rawProviderId = String(parties.dbProviderId || "").trim();
+  if (rawProviderId && HEX_OBJECT_ID_REGEX.test(rawProviderId)) {
+    const providerDoc = await prisma.serviceProvider
+      .findUnique({
+        where: { id: rawProviderId },
+        select: { providerUid: true },
+      })
+      .catch(() => null);
+    if (providerDoc?.providerUid && matchesIdentifier(caller, providerDoc.providerUid)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export async function isPartyOrSteward(
   caller: VerifiedEscrowCaller,
   parties: {
@@ -367,7 +401,13 @@ export async function isPartyOrSteward(
 }
 
 export async function recordEscrowAuditLog(params: {
-  action: "ESCROW_REFUNDED" | "ESCROW_DISPUTE_OPENED" | "ESCROW_RELEASED";
+  action:
+    | "ESCROW_REFUNDED"
+    | "ESCROW_DISPUTE_OPENED"
+    | "ESCROW_RELEASED"
+    | "ESCROW_SELLER_DELIVERED"
+    | "ESCROW_SELLER_DISPUTE_RESPONSE"
+    | "ESCROW_DISPUTE_RESOLVED";
   nodeId: string;
   payload: Record<string, unknown>;
 }): Promise<void> {

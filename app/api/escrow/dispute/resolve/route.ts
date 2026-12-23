@@ -9,7 +9,11 @@ import {
   resolveVaultContractId,
 } from "@/lib/soroban-config";
 import { isValidSorobanAddress } from "@/lib/protocol30";
-import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
+import {
+  verifyEscrowCallerOrWorker,
+  recordEscrowAuditLog,
+} from "@/lib/escrow/escrowAuth";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 
 export const dynamic = "force-dynamic";
 
@@ -955,38 +959,67 @@ export async function POST(req: NextRequest) {
         .catch(() => null);
     }
 
-    await debitLoserBondWithLedger(
-      db,
-      loserUid,
-      totalLoserBondMbzr,
-      `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 100% bond slashed`,
-      ledgerAuditRef
-    );
+    const resolvedNetwork = resolveMeshNetwork({ req });
+    const isMainnet = resolvedNetwork === "mainnet";
 
-    await creditPioneerMbzrWithLedger(
-      db,
-      winnerUid,
-      winnerCompensationMbzr,
-      "SLASH_SETTLEMENT",
-      `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 75% bond compensation`,
-      ledgerAuditRef
-    );
+    await recordEscrowAuditLog({
+      action: "ESCROW_DISPUTE_RESOLVED",
+      nodeId: cleanElderUid || winnerUid || "5_elder_panel",
+      payload: {
+        escrowId: resolvedEscrowId,
+        disputeId: disputeObjectId,
+        ruling: finalRuling,
+        winningOutcome: finalDisputeStatus,
+        escrowStatus: finalEscrowStatus,
+        asset: "PI",
+        principalEscrowPi,
+        settlementMode: chainSettlement,
+        resolutionRef,
+        txHash: onChainTxHash,
+        piTxid: existingPiTxid,
+        network: resolvedNetwork,
+        resolvedAt: nowIso,
+      },
+    });
 
-    for (const eUid of majorityElders) {
-      if (conflictedUids.has(eUid)) continue;
-      await creditPioneerMbzrWithLedger(
+    // Mainnet uses native Pi (PI) accounting only; legacy mBZR bond slashing/crediting
+    // remains active exclusively in Testnet/Academy Sandbox mode.
+    if (!isMainnet) {
+      await debitLoserBondWithLedger(
         db,
-        eUid,
-        rewardPerElderMbzr,
-        "SLASH_REWARD",
-        `Dispute ${resolvedEscrowId} 5-Elder adjudication reward (25% pool split)`,
+        loserUid,
+        totalLoserBondMbzr,
+        `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 100% bond slashed`,
         ledgerAuditRef
       );
+
+      await creditPioneerMbzrWithLedger(
+        db,
+        winnerUid,
+        winnerCompensationMbzr,
+        "SLASH_SETTLEMENT",
+        `Dispute ${resolvedEscrowId} ruling (${finalRuling}): 75% bond compensation`,
+        ledgerAuditRef
+      );
+
+      for (const eUid of majorityElders) {
+        if (conflictedUids.has(eUid)) continue;
+        await creditPioneerMbzrWithLedger(
+          db,
+          eUid,
+          rewardPerElderMbzr,
+          "SLASH_REWARD",
+          `Dispute ${resolvedEscrowId} 5-Elder adjudication reward (25% pool split)`,
+          ledgerAuditRef
+        );
+      }
     }
 
     return NextResponse.json(
       {
         success: true,
+        asset: "PI",
+        network: resolvedNetwork,
         txHash: onChainTxHash || existingPiTxid,
         piTxid: existingPiTxid,
         sorobanTxHash: onChainTxHash || rawEscrow?.sorobanTxHash || null,
@@ -1002,16 +1035,27 @@ export async function POST(req: NextRequest) {
         winnerUid,
         eligibleVrfElders: eligibleElders,
         majorityElderUids: majorityElders,
-        settlementLedger: {
-          principalEscrowPi,
-          principalMbzr,
-          totalLoserBondMbzr,
-          winnerCompensationMbzr,
-          totalWinnerCreditMbzr: principalMbzr + winnerCompensationMbzr,
-          elderPoolTotalMbzr,
-          participatingMajorityElders,
-          rewardPerElderMbzr,
-        },
+        ...(isMainnet
+          ? {
+              settlement: {
+                asset: "PI",
+                principalEscrowPi,
+                settlementMode: chainSettlement,
+                participatingMajorityElders,
+              },
+            }
+          : {
+              settlementLedger: {
+                principalEscrowPi,
+                principalMbzr,
+                totalLoserBondMbzr,
+                winnerCompensationMbzr,
+                totalWinnerCreditMbzr: principalMbzr + winnerCompensationMbzr,
+                elderPoolTotalMbzr,
+                participatingMajorityElders,
+                rewardPerElderMbzr,
+              },
+            }),
       },
       { status: 200 }
     );

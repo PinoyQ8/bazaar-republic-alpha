@@ -17,6 +17,10 @@ import {
   isBuyerOrSteward,
   isPartyOrSteward,
 } from "@/lib/escrow/escrowAuth";
+import {
+  getEscrowLifecycleFromMap,
+  loadEscrowLifecycleMetaMap,
+} from "@/lib/escrow/escrowLifecycle";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -423,6 +427,22 @@ export async function GET(req: NextRequest) {
         }
       : null;
 
+    const resolvedIdForLifecycle = dbDoc?.escrowId || targetEscrowId;
+    const lifecycleMap =
+      vault || dbDoc
+        ? await loadEscrowLifecycleMetaMap([
+            {
+              escrowId: resolvedIdForLifecycle,
+              status: vault?.status || dbDoc?.status || "LOCKED",
+              sorobanTxHash: dbDoc?.sorobanTxHash || null,
+            },
+          ])
+        : new Map();
+    const lifecycle = getEscrowLifecycleFromMap(
+      lifecycleMap,
+      resolvedIdForLifecycle
+    );
+
     if (vault) {
       return NextResponse.json(
         {
@@ -439,6 +459,15 @@ export async function GET(req: NextRequest) {
             payment_id: dbDoc?.paymentId || null,
             soroban_tx_hash: dbDoc?.sorobanTxHash || null,
             service_description: dbDoc?.serviceDescription || null,
+            seller_delivery: lifecycle.sellerDelivery,
+            seller_dispute_response: lifecycle.sellerDisputeResponse,
+            settlement_mode:
+              lifecycle.settlementMode ||
+              (String(vault.status || "").toUpperCase() === "RELEASED" ||
+              String(vault.status || "").toUpperCase() === "REFUNDED"
+                ? "ON_CHAIN"
+                : null),
+            settlement_ref: lifecycle.settlementRef,
             dispute: disputePayload,
           },
         },
@@ -489,6 +518,10 @@ export async function GET(req: NextRequest) {
             payment_id: dbDoc.paymentId || null,
             soroban_tx_hash: dbDoc.sorobanTxHash || null,
             service_description: dbDoc.serviceDescription || null,
+            seller_delivery: lifecycle.sellerDelivery,
+            seller_dispute_response: lifecycle.sellerDisputeResponse,
+            settlement_mode: lifecycle.settlementMode,
+            settlement_ref: lifecycle.settlementRef,
             dispute: disputePayload,
           },
         },

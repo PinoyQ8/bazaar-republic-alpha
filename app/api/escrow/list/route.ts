@@ -8,6 +8,11 @@ import {
   getAuthoritativePioneerByUid,
   readMeshSessionCookie,
 } from "@/lib/solohost-auth";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  getEscrowLifecycleFromMap,
+  loadEscrowLifecycleMetaMap,
+} from "@/lib/escrow/escrowLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -156,11 +161,25 @@ export async function GET(req: NextRequest) {
 
     const rawBatch = rawRes?.cursor?.firstBatch || [];
     const nowMs = Date.now();
+    const isMainnet = resolveMeshNetwork({ req }) === "mainnet";
+
+    const lifecycleMap = await loadEscrowLifecycleMetaMap(
+      rawBatch.map((doc: any) => {
+        const rawId = extractBsonString(doc._id, "");
+        return {
+          escrowId: doc.escrowId || `ESC_${rawId.slice(-6)}`,
+          status: doc.status || "LOCKED",
+          sorobanTxHash:
+            typeof doc.sorobanTxHash === "string" ? doc.sorobanTxHash : null,
+        };
+      })
+    );
 
     const formatted = rawBatch.map((doc: any) => {
       const amountPi = Number(doc.amount || 0);
       const amountMbzr = amountPi * 1000;
       const rawId = extractBsonString(doc._id, "");
+      const resolvedEscrowId = doc.escrowId || `ESC_${rawId.slice(-6)}`;
       const consumer = extractBsonString(doc.consumerUid, "usr_pioneer");
       const provider = extractBsonString(doc.providerId, "usr_provider");
       const expiresAt = extractBsonDate(doc.timelockExpiresAt);
@@ -169,10 +188,11 @@ export async function GET(req: NextRequest) {
         Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000)
       );
       const dispute = Array.isArray(doc.disputeDocs) ? doc.disputeDocs[0] : null;
+      const lifecycle = getEscrowLifecycleFromMap(lifecycleMap, resolvedEscrowId);
 
       return {
         id: rawId,
-        escrowId: doc.escrowId || `ESC_${rawId.slice(-6)}`,
+        escrowId: resolvedEscrowId,
         txid:
           typeof doc.txid === "string" && doc.txid.trim()
             ? doc.txid.trim()
@@ -191,13 +211,17 @@ export async function GET(req: NextRequest) {
         providerId: provider,
         amount: amountPi,
         amountPi,
-        amountMbzr,
+        ...(isMainnet ? {} : { amountMbzr }),
         token: doc.token || "PI",
         status: doc.status || "LOCKED",
         expiresAt,
         timelockRemainingSeconds,
         createdAt: extractBsonDate(doc.createdAt),
         serviceDescription: doc.serviceDescription || "E-Network Merchant Escrow Lock",
+        sellerDelivery: lifecycle.sellerDelivery,
+        sellerDisputeResponse: lifecycle.sellerDisputeResponse,
+        settlementMode: lifecycle.settlementMode,
+        settlementRef: lifecycle.settlementRef,
         ...(dispute
           ? {
               disputeId: extractBsonString(dispute._id, ""),
@@ -207,7 +231,7 @@ export async function GET(req: NextRequest) {
                 : [],
               votesForConsumer: Number(dispute.votesForConsumer ?? 0),
               votesForMerchant: Number(dispute.votesForMerchant ?? 0),
-              bondAmount: Number(dispute.bondAmount ?? 0),
+              ...(isMainnet ? {} : { bondAmount: Number(dispute.bondAmount ?? 0) }),
               consumerClaim: typeof dispute.reason === "string" ? dispute.reason : undefined,
             }
           : {}),

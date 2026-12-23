@@ -29,6 +29,11 @@ import {
   getWebAuthnEnvironmentStatus,
   type WebAuthnEnvironmentStatus,
 } from '@/app/utils/webauthSupport';
+import type {
+  SellerDeliveryInfo,
+  SellerDisputeResponseInfo,
+  SettlementModeValue,
+} from '@/lib/escrow/settlementDisplay';
 
 export interface EscrowVaultItem {
   id: string;
@@ -53,6 +58,9 @@ export interface EscrowVaultItem {
   bondAmount?: number;
   consumerClaim?: string;
   zkProofHash?: string;
+  sellerDelivery?: SellerDeliveryInfo | null;
+  sellerDisputeResponse?: SellerDisputeResponseInfo | null;
+  settlementMode?: SettlementModeValue | null;
 }
 
 export interface VaultLookupCacheEntry {
@@ -681,6 +689,9 @@ export default function MeshEscrowPage() {
                     piTxid={vault.txid}
                     paymentId={vault.paymentId}
                     sorobanTxHash={vault.sorobanTxHash}
+                    sellerDelivery={vault.sellerDelivery}
+                    sellerDisputeResponse={vault.sellerDisputeResponse}
+                    settlementMode={vault.settlementMode}
                     ledgerDispute={
                       hasDisputeData
                         ? {
@@ -957,6 +968,7 @@ export default function MeshEscrowPage() {
               serviceDescription: selectedDisputeVault.serviceDescription,
               consumerClaim:
                 selectedDisputeVault.consumerClaim || 'SLA verification failed.',
+              sellerDisputeResponse: selectedDisputeVault.sellerDisputeResponse ?? null,
               zkProofHash: selectedDisputeVault.zkProofHash || undefined,
               votesForConsumer: Number(selectedDisputeVault.votesForConsumer ?? 0),
               votesForMerchant: Number(selectedDisputeVault.votesForMerchant ?? 0),

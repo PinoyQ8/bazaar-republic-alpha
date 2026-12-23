@@ -9,6 +9,8 @@ import {
   Scale,
   RefreshCw,
   ShieldCheck,
+  PackageCheck,
+  MessageSquare,
 } from 'lucide-react';
 import { useBazaarVault, EscrowDetails } from '@/hooks/useBazaarVault';
 import { useAuth } from '@/context/AuthContext';
@@ -16,6 +18,11 @@ import {
   buildBearerAuthHeaders,
   sanitizeClientBearerToken,
 } from '@/lib/auth/client-token';
+import {
+  normalizeClientSettlementMode,
+  resolveSettlementDisclosure,
+  type SettlementModeValue,
+} from '@/lib/escrow/settlementDisplay';
 
 interface EscrowWidgetProps {
   orderId: string;
@@ -40,6 +47,8 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   const { fetchEscrow } = useBazaarVault();
   const [escrow, setEscrow] = useState<EscrowDetails | null>(null);
   const [actionTxHash, setActionTxHash] = useState<string | null>(null);
+  const [actionSettlementMode, setActionSettlementMode] =
+    useState<SettlementModeValue | null>(null);
   const [isQuerying, setIsQuerying] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [autoSyncing, setAutoSyncing] = useState<boolean>(false);
@@ -203,10 +212,22 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
       } else if (typeof data?.piTxid === 'string' && data.piTxid) {
         setActionTxHash(data.piTxid);
       }
+      const returnedMode = normalizeClientSettlementMode(data?.settlementMode);
+      if (returnedMode) {
+        setActionSettlementMode(returnedMode);
+      }
+      const modeLabel =
+        returnedMode === 'ON_CHAIN' || returnedMode === 'ON_CHAIN_VERIFIED'
+          ? ' (On-Chain Settled)'
+          : returnedMode === 'A2U'
+            ? ' (Pi A2U Payout)'
+            : returnedMode === 'LEDGER_ONLY'
+              ? ' (Ledger-Recorded · LEDGER_ONLY)'
+              : '';
       setActionMessage(
         data?.alreadyReleased
           ? 'Delivery already confirmed — escrow funds are RELEASED.'
-          : 'Delivery confirmed. Escrow transitioned to RELEASED.'
+          : `Delivery confirmed. Escrow transitioned to RELEASED${modeLabel}.`
       );
       await loadState();
     } catch (err: any) {
@@ -283,6 +304,16 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   const isResolved = isReleased || isRefunded;
   const displayPiTxid = escrow.pi_txid || actionTxHash;
   const dispute = escrow.dispute;
+  const sellerDelivery = escrow.seller_delivery ?? null;
+  const sellerDisputeResponse = escrow.seller_dispute_response ?? null;
+  const isSellerDelivered = Boolean(sellerDelivery?.delivered);
+  const settlementDisclosure = isResolved
+    ? resolveSettlementDisclosure({
+        settlementMode: actionSettlementMode || escrow.settlement_mode,
+        sorobanTxHash: escrow.soroban_tx_hash,
+        isRefund: isRefunded,
+      })
+    : null;
 
   return (
     <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900 space-y-4 text-slate-100">
@@ -339,10 +370,12 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
               ? 'border-rose-700/80 bg-rose-950/40 text-rose-300 font-semibold'
               : isResolved
                 ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300 font-semibold'
-                : 'border-amber-800/60 bg-amber-950/25 text-amber-300'
+                : isSellerDelivered
+                  ? 'border-cyan-700/80 bg-cyan-950/45 text-cyan-200 font-semibold'
+                  : 'border-amber-800/60 bg-amber-950/25 text-amber-300'
           }`}
         >
-          2. {isDisputed ? 'DISPUTED' : 'DELIVERY'}
+          2. {isDisputed ? 'DISPUTED' : isSellerDelivered ? 'DELIVERED' : 'DELIVERY'}
         </div>
         <div
           className={`rounded-lg border px-2 py-1.5 ${
@@ -409,6 +442,31 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
       {isLocked && (
         <div className="space-y-2.5">
+          {isSellerDelivered && sellerDelivery && (
+            <div className="rounded-xl border border-cyan-700/70 bg-cyan-950/30 p-3 space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-mono font-semibold text-cyan-200 uppercase inline-flex items-center gap-1.5">
+                  <PackageCheck className="w-4 h-4 shrink-0 text-cyan-300" />
+                  <span>Seller Marked Order Delivered</span>
+                </span>
+                <span className="font-mono text-[10px] text-cyan-300/90 tabular-nums">
+                  {new Date(sellerDelivery.deliveredAt).toLocaleString([], {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              </div>
+              {sellerDelivery.note && (
+                <p className="text-slate-200 leading-relaxed">
+                  Seller note: &ldquo;{sellerDelivery.note}&rdquo;
+                </p>
+              )}
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Verify receipt of your order, then tap Confirm Delivery below to release Pi to the Seller—or open a 5-Elder dispute if there is an issue.
+              </p>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => void handleConfirmDeliveryAndRelease()}
@@ -486,7 +544,34 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
             </span>
           </div>
           {dispute?.reason && (
-            <p className="text-slate-300 leading-relaxed">{dispute.reason}</p>
+            <p className="text-slate-300 leading-relaxed">
+              <strong className="text-rose-200 font-medium">Buyer claim:</strong>{' '}
+              {dispute.reason}
+            </p>
+          )}
+          {sellerDisputeResponse && (
+            <div className="rounded-lg border border-cyan-800/60 bg-slate-950/80 p-2.5 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px] text-cyan-300">
+                <span className="inline-flex items-center gap-1 font-semibold uppercase">
+                  <MessageSquare className="w-3 h-3 shrink-0" />
+                  <span>Seller Dispute Response</span>
+                </span>
+                <span className="text-slate-400 tabular-nums">
+                  {new Date(sellerDisputeResponse.respondedAt).toLocaleString([], {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              </div>
+              <p className="text-slate-200 leading-relaxed">
+                {sellerDisputeResponse.response}
+              </p>
+              {sellerDisputeResponse.evidenceRef && (
+                <p className="font-mono text-[10px] text-cyan-300 break-all">
+                  Evidence Ref: {sellerDisputeResponse.evidenceRef}
+                </p>
+              )}
+            </div>
           )}
           <div className="flex items-center justify-between font-mono text-[11px] text-slate-400 pt-1 border-t border-rose-900/50">
             <span>Buyer Votes: {dispute?.votesForConsumer ?? 0}</span>
@@ -503,24 +588,47 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
       {isResolved && (
         <div
-          className={`rounded-xl border p-3.5 space-y-1.5 text-xs ${
+          className={`rounded-xl border p-3.5 space-y-2 text-xs ${
             isReleased
               ? 'border-emerald-800/70 bg-emerald-950/30 text-emerald-200'
               : 'border-cyan-800/70 bg-cyan-950/30 text-cyan-200'
           }`}
         >
-          <div className="font-semibold flex items-center gap-1.5">
-            {isReleased ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-            ) : (
-              <Lock className="w-4 h-4 shrink-0 text-cyan-400" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold flex items-center gap-1.5">
+              {isReleased ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              ) : (
+                <Lock className="w-4 h-4 shrink-0 text-cyan-400" />
+              )}
+              <span>
+                {isReleased
+                  ? 'Escrow Released to Seller'
+                  : 'Escrow Refunded to Buyer'}
+              </span>
+            </div>
+            {settlementDisclosure && (
+              <span
+                className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                  settlementDisclosure.tone === 'emerald'
+                    ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
+                    : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
+                }`}
+              >
+                {settlementDisclosure.badge}
+              </span>
             )}
-            <span>
-              {isReleased
-                ? 'Escrow Released to Seller'
-                : 'Escrow Refunded to Buyer'}
-            </span>
           </div>
+          {settlementDisclosure && (
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {settlementDisclosure.detail}
+            </p>
+          )}
+          {escrow.soroban_tx_hash && (
+            <p className="text-[11px] font-mono text-emerald-300 break-all">
+              Soroban TX: {escrow.soroban_tx_hash}
+            </p>
+          )}
           {dispute && (
             <p className="text-[11px] text-slate-300 font-mono">
               Resolution Outcome: {dispute.status} (Buyer {dispute.votesForConsumer} · Seller {dispute.votesForMerchant})

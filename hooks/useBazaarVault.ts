@@ -4,6 +4,11 @@
 import { useState, useCallback } from 'react';
 import { EscrowStatus } from '@/types/bazaar-vault';
 import { normalizeEscrowSymbol } from '@/lib/soroban-config';
+import type {
+  SellerDeliveryInfo,
+  SellerDisputeResponseInfo,
+  SettlementModeValue,
+} from '@/lib/escrow/settlementDisplay';
 
 export interface EscrowDisputeDetails {
   id?: string | null;
@@ -27,6 +32,10 @@ export interface EscrowDetails {
   payment_id?: string | null;
   soroban_tx_hash?: string | null;
   service_description?: string | null;
+  seller_delivery?: SellerDeliveryInfo | null;
+  seller_dispute_response?: SellerDisputeResponseInfo | null;
+  settlement_mode?: SettlementModeValue | null;
+  settlement_ref?: string | null;
   dispute?: EscrowDisputeDetails | null;
 }
 

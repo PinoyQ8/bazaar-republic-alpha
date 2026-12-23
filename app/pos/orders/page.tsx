@@ -171,10 +171,16 @@ export default function PosOrdersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-50">
-            Counter Orders &amp; Receipts
+            Counter POS Orders &amp; Receipts
           </h1>
           <p className="text-xs text-slate-400">
-            Inspect receipts, settle parked drafts, or void orders with stock restoration.
+            In-Store Counter POS · Inspect counter receipts, settle parked drafts, or void orders with stock restoration.{" "}
+            <Link
+              href="/mesh/node"
+              className="text-cyan-300 hover:text-cyan-200 underline font-medium"
+            >
+              View Online Pi Escrow Fulfillment →
+            </Link>
           </p>
         </div>
         <button

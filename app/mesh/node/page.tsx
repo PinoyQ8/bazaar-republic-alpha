@@ -21,9 +21,21 @@ import {
   Scale,
   Store,
   ExternalLink,
+  CheckCircle2,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNodeHeartbeat } from '@/hooks/useNodeHeartbeat';
+import {
+  buildBearerAuthHeaders,
+  sanitizeClientBearerToken,
+} from '@/lib/auth/client-token';
+import {
+  resolveSettlementDisclosure,
+  type SellerDeliveryInfo,
+  type SellerDisputeResponseInfo,
+  type SettlementModeValue,
+} from '@/lib/escrow/settlementDisplay';
 
 interface SellerEscrowOrder {
   id: string;
@@ -34,11 +46,16 @@ interface SellerEscrowOrder {
   status: string;
   txid?: string | null;
   paymentId?: string | null;
+  sorobanTxHash?: string | null;
   serviceDescription?: string;
   createdAt?: string;
   disputeStatus?: string;
+  consumerClaim?: string;
   votesForConsumer?: number;
   votesForMerchant?: number;
+  sellerDelivery?: SellerDeliveryInfo | null;
+  sellerDisputeResponse?: SellerDisputeResponseInfo | null;
+  settlementMode?: SettlementModeValue | null;
 }
 
 interface HealthNodeIdentity {
@@ -122,7 +139,7 @@ function formatHeartbeatRelative(iso: string | null): string {
 }
 
 export default function MeshNodePage() {
-  const { pioneer, isHydrated } = useAuth();
+  const { pioneer, accessToken, isHydrated } = useAuth();
 
   const [healthIdentity, setHealthIdentity] = useState<HealthNodeIdentity | null>(
     null
@@ -148,6 +165,22 @@ export default function MeshNodePage() {
   const [escrowOrders, setEscrowOrders] = useState<SellerEscrowOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState<boolean>(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [orderNotice, setOrderNotice] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [activeDeliverEscrowId, setActiveDeliverEscrowId] = useState<
+    string | null
+  >(null);
+  const [deliveryNoteInput, setDeliveryNoteInput] = useState<string>('');
+  const [activeDisputeEscrowId, setActiveDisputeEscrowId] = useState<
+    string | null
+  >(null);
+  const [disputeResponseInput, setDisputeResponseInput] = useState<string>('');
+  const [disputeEvidenceInput, setDisputeEvidenceInput] = useState<string>('');
+  const [orderActionBusyId, setOrderActionBusyId] = useState<string | null>(
+    null
+  );
 
   const [logs, setLogs] = useState<string[]>([
     '[INIT] SoloHost Seller & Fulfillment Node Engine initialized (Protocol v30).',
@@ -363,6 +396,119 @@ export default function MeshNodePage() {
     return () => clearInterval(interval);
   }, [isOnline]);
 
+  const buildSellerHeaders = useCallback(() => {
+    const token =
+      sanitizeClientBearerToken(accessToken) ||
+      sanitizeClientBearerToken(pioneer?.accessToken) ||
+      '';
+    const headers = buildBearerAuthHeaders(token, {
+      'Content-Type': 'application/json',
+    });
+    const uid = (pioneer?.uid || '').trim();
+    if (uid) headers['x-pioneer-uid'] = uid;
+    return headers;
+  }, [accessToken, pioneer?.accessToken, pioneer?.uid]);
+
+  const handleMarkOrderDelivered = async (escrowId: string) => {
+    if (orderActionBusyId) return;
+    setOrderActionBusyId(escrowId);
+    setOrderNotice(null);
+    try {
+      const res = await fetch('/api/escrow/deliver', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildSellerHeaders(),
+        body: JSON.stringify({
+          escrowId,
+          deliveryNote: deliveryNoteInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setOrderNotice({
+          tone: 'err',
+          text:
+            data?.error ||
+            `Failed to mark ${escrowId} delivered (HTTP ${res.status}).`,
+        });
+        return;
+      }
+      setActiveDeliverEscrowId(null);
+      setDeliveryNoteInput('');
+      setOrderNotice({
+        tone: 'ok',
+        text: `Marked ${escrowId} delivered. Buyer can now confirm receipt & release Pi.`,
+      });
+      appendLog(`[FULFILL] Marked escrow ${escrowId} DELIVERED (awaiting Buyer release).`);
+      await fetchEscrowOrders();
+    } catch (err: unknown) {
+      setOrderNotice({
+        tone: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Network error while recording Seller delivery.',
+      });
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
+  const handleSubmitDisputeResponse = async (escrowId: string) => {
+    if (orderActionBusyId) return;
+    const responseText = disputeResponseInput.trim();
+    if (!responseText) {
+      setOrderNotice({
+        tone: 'err',
+        text: 'Enter your Seller fulfillment response before submitting.',
+      });
+      return;
+    }
+    setOrderActionBusyId(escrowId);
+    setOrderNotice(null);
+    try {
+      const res = await fetch('/api/escrow/dispute/respond', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildSellerHeaders(),
+        body: JSON.stringify({
+          escrowId,
+          response: responseText,
+          evidenceRef: disputeEvidenceInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setOrderNotice({
+          tone: 'err',
+          text:
+            data?.error ||
+            `Failed to submit Seller dispute response (HTTP ${res.status}).`,
+        });
+        return;
+      }
+      setActiveDisputeEscrowId(null);
+      setDisputeResponseInput('');
+      setDisputeEvidenceInput('');
+      setOrderNotice({
+        tone: 'ok',
+        text: `Seller dispute response recorded for ${escrowId} (visible to Buyer & 5-Elder panel).`,
+      });
+      appendLog(`[DISPUTE] Recorded Seller response for ${escrowId}.`);
+      await fetchEscrowOrders();
+    } catch (err: unknown) {
+      setOrderNotice({
+        tone: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Network error while submitting Seller dispute response.',
+      });
+    } finally {
+      setOrderActionBusyId(null);
+    }
+  };
+
   const handleToggleNode = async () => {
     if (isTogglingPower) return;
     const nextState = !isOnline;
@@ -499,19 +645,19 @@ export default function MeshNodePage() {
         </div>
       )}
 
-      {/* SoloHost Seller & Merchant Fulfillment Role Banner */}
+      {/* SoloHost Seller & Online Pi Escrow Fulfillment Role Banner */}
       <section className="rounded-2xl border border-emerald-800/60 bg-emerald-950/20 p-3.5 sm:p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
             <Store size={14} className="shrink-0" />
-            <span>SoloHost Node · Seller &amp; Merchant Fulfillment</span>
+            <span>SoloHost Node · Online Pi Escrow Fulfillment</span>
           </div>
           <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border border-emerald-800/70 bg-emerald-950/60 font-mono text-xs font-semibold text-emerald-200">
             Native Pi (PI) Settlement
           </span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Operate your self-hosted SoloHost node to fulfill Buyer Pi Browser orders, monitor LOCKED escrows awaiting delivery confirmation, and manage local POS counter fulfillment.
+          Operate your self-hosted SoloHost node to fulfill online Buyer Pi Browser orders, mark LOCKED escrows delivered, respond to disputes, or switch to Counter POS for in-store counter sales.
         </p>
         <div className="flex flex-wrap gap-2 font-mono text-xs pt-0.5">
           <Link
@@ -952,19 +1098,19 @@ export default function MeshNodePage() {
         )}
       </section>
 
-      {/* Seller / Merchant Fulfillment Queue (Live Native Pi Escrows) */}
+      {/* Online Pi Escrow Fulfillment Queue (Live Native Pi Escrows) */}
       <section
-        aria-label="Seller Fulfillment Escrow Queue"
+        aria-label="Online Pi Escrow Fulfillment Queue"
         className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3"
       >
         <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
           <div className="min-w-0">
             <h2 className="text-xs font-mono font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
               <PackageCheck size={15} className="text-emerald-400 shrink-0" />
-              <span className="truncate">Seller Fulfillment Escrow Queue</span>
+              <span className="truncate">Online Pi Escrow Fulfillment Queue</span>
             </h2>
             <p className="text-xs font-mono text-slate-400 mt-0.5">
-              Incoming Buyer Pi escrows · Fulfill LOCKED orders for Buyer release
+              Incoming Pi Browser orders · Mark LOCKED orders delivered or respond to disputes
             </p>
           </div>
           <button
@@ -1037,6 +1183,19 @@ export default function MeshNodePage() {
           </div>
         )}
 
+        {orderNotice && (
+          <div
+            role="status"
+            className={`p-2.5 rounded-xl border font-mono text-xs break-words ${
+              orderNotice.tone === 'ok'
+                ? 'bg-emerald-950/35 border-emerald-800/70 text-emerald-200'
+                : 'bg-rose-950/40 border-rose-800/70 text-rose-200'
+            }`}
+          >
+            {orderNotice.text}
+          </div>
+        )}
+
         {ordersLoading && escrowOrders.length === 0 ? (
           <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-center font-mono text-xs text-slate-400">
             Loading live Seller fulfillment escrows...
@@ -1055,9 +1214,23 @@ export default function MeshNodePage() {
             </Link>
           </div>
         ) : (
-          <div className="space-y-2 font-mono text-xs">
+          <div className="space-y-2.5 font-mono text-xs">
             {escrowOrders.slice(0, 10).map((order) => {
               const st = String(order.status || 'LOCKED').toUpperCase();
+              const isLockedOrder =
+                st === 'LOCKED' || st === 'PENDING_RELEASE';
+              const isDisputedOrder = st === 'DISPUTED';
+              const isSettledOrder = st === 'RELEASED' || st === 'REFUNDED';
+              const isBusy = orderActionBusyId === order.escrowId;
+              const isDeliverOpen = activeDeliverEscrowId === order.escrowId;
+              const isDisputeOpen = activeDisputeEscrowId === order.escrowId;
+              const settlementDisclosure = isSettledOrder
+                ? resolveSettlementDisclosure({
+                    settlementMode: order.settlementMode,
+                    sorobanTxHash: order.sorobanTxHash,
+                    isRefund: st === 'REFUNDED',
+                  })
+                : null;
               const badgeClass =
                 st === 'RELEASED'
                   ? 'bg-emerald-950/60 border-emerald-800/70 text-emerald-300'
@@ -1070,7 +1243,7 @@ export default function MeshNodePage() {
               return (
                 <div
                   key={order.id || order.escrowId}
-                  className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2"
+                  className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 space-y-0.5">
@@ -1083,6 +1256,12 @@ export default function MeshNodePage() {
                         >
                           {st}
                         </span>
+                        {order.sellerDelivery?.delivered && isLockedOrder && (
+                          <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border border-cyan-700/80 bg-cyan-950/60 text-cyan-200 text-[10px] font-semibold inline-flex items-center gap-1">
+                            <CheckCircle2 size={11} className="shrink-0" />
+                            <span>DELIVERED</span>
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs font-sans text-slate-300 truncate max-w-[320px]">
                         {order.serviceDescription || 'Marketplace Pi Escrow Order'}
@@ -1105,18 +1284,240 @@ export default function MeshNodePage() {
                           <span>Order</span>
                           <ExternalLink size={11} />
                         </Link>
-                        {st === 'DISPUTED' && (
+                        {isDisputedOrder && (
                           <Link
                             href="/mesh/escrow"
                             className="px-2 py-1 rounded-lg border border-rose-800/70 bg-rose-950/40 hover:bg-rose-900/50 text-rose-200 text-[11px] inline-flex items-center gap-1"
                           >
                             <Scale size={11} />
-                            <span>Dispute</span>
+                            <span>Vault</span>
                           </Link>
                         )}
                       </div>
                     </div>
                   </div>
+
+                  {/* Seller Delivery Status & Action for LOCKED Orders */}
+                  {isLockedOrder && (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                      {order.sellerDelivery?.delivered ? (
+                        <div className="rounded-lg border border-cyan-800/60 bg-cyan-950/25 px-2.5 py-2 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-cyan-200 font-semibold">
+                            <span className="inline-flex items-center gap-1">
+                              <PackageCheck size={12} className="shrink-0 text-cyan-300" />
+                              <span>Delivered · Awaiting Buyer Confirmation</span>
+                            </span>
+                            <span className="text-slate-400 font-normal tabular-nums">
+                              {new Date(order.sellerDelivery.deliveredAt).toLocaleString([], {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })}
+                            </span>
+                          </div>
+                          {order.sellerDelivery.note && (
+                            <p className="font-sans text-xs text-slate-200 break-words">
+                              Note: &ldquo;{order.sellerDelivery.note}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                      ) : null}
+
+                      {!isDeliverOpen ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActiveDisputeEscrowId(null);
+                            setActiveDeliverEscrowId(order.escrowId);
+                            setDeliveryNoteInput(order.sellerDelivery?.note || '');
+                          }}
+                          className={`w-full min-h-10 px-3 py-2 rounded-xl font-mono text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                            order.sellerDelivery?.delivered
+                              ? 'border border-slate-700 bg-slate-900 hover:border-cyan-600 text-cyan-200'
+                              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                          }`}
+                        >
+                          <PackageCheck size={14} className="shrink-0" />
+                          <span>
+                            {order.sellerDelivery?.delivered
+                              ? 'Update Delivery Note'
+                              : 'Mark Delivered / Fulfilled'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-emerald-800/70 bg-slate-900 p-2.5 space-y-2">
+                          <label className="block text-[11px] font-semibold text-emerald-300">
+                            Optional Delivery / Handoff Note
+                          </label>
+                          <input
+                            type="text"
+                            value={deliveryNoteInput}
+                            onChange={(e) => setDeliveryNoteInput(e.target.value)}
+                            disabled={isBusy}
+                            maxLength={280}
+                            placeholder="Tracking #, handoff details, or fulfillment confirmation..."
+                            className="w-full min-h-10 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-sans text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setActiveDeliverEscrowId(null);
+                                setDeliveryNoteInput('');
+                              }}
+                              className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 text-xs font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleMarkOrderDelivered(order.escrowId)}
+                              className="min-h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusy ? 'Saving...' : 'Confirm Delivered'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Seller Dispute View & Response Form for DISPUTED Orders */}
+                  {isDisputedOrder && (
+                    <div className="pt-2 border-t border-rose-900/50 space-y-2">
+                      <div className="rounded-lg border border-rose-800/60 bg-rose-950/25 p-2.5 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                          <span className="font-semibold text-rose-300 uppercase">
+                            Dispute · {order.disputeStatus || 'VOTING'}
+                          </span>
+                          <span className="text-slate-300 tabular-nums">
+                            Buyer {order.votesForConsumer ?? 0} · Seller {order.votesForMerchant ?? 0}
+                          </span>
+                        </div>
+                        {order.consumerClaim && (
+                          <p className="font-sans text-xs text-slate-200 break-words">
+                            Buyer claim: &ldquo;{order.consumerClaim}&rdquo;
+                          </p>
+                        )}
+                      </div>
+
+                      {order.sellerDisputeResponse && (
+                        <div className="rounded-lg border border-cyan-800/60 bg-cyan-950/20 p-2.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-cyan-200 font-semibold">
+                            <span className="inline-flex items-center gap-1">
+                              <MessageSquare size={12} className="shrink-0" />
+                              <span>Seller Response Submitted</span>
+                            </span>
+                            <span className="text-slate-400 font-normal tabular-nums">
+                              {new Date(order.sellerDisputeResponse.respondedAt).toLocaleString([], {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })}
+                            </span>
+                          </div>
+                          <p className="font-sans text-xs text-slate-200 break-words">
+                            {order.sellerDisputeResponse.response}
+                          </p>
+                          {order.sellerDisputeResponse.evidenceRef && (
+                            <p className="text-[11px] text-cyan-300 break-all">
+                              Evidence Ref: {order.sellerDisputeResponse.evidenceRef}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {!isDisputeOpen ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setActiveDeliverEscrowId(null);
+                            setActiveDisputeEscrowId(order.escrowId);
+                            setDisputeResponseInput(
+                              order.sellerDisputeResponse?.response || ''
+                            );
+                            setDisputeEvidenceInput(
+                              order.sellerDisputeResponse?.evidenceRef || ''
+                            );
+                          }}
+                          className="w-full min-h-10 px-3 py-2 rounded-xl border border-rose-700/80 bg-rose-950/40 hover:bg-rose-900/50 text-rose-100 font-mono text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <MessageSquare size={13} className="shrink-0" />
+                          <span>
+                            {order.sellerDisputeResponse
+                              ? 'Update Seller Dispute Response'
+                              : 'Respond to Dispute'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-rose-800/70 bg-slate-900 p-2.5 space-y-2">
+                          <label className="block text-[11px] font-semibold text-rose-200">
+                            Seller Response for Buyer &amp; 5-Elder Panel
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={disputeResponseInput}
+                            onChange={(e) => setDisputeResponseInput(e.target.value)}
+                            disabled={isBusy}
+                            maxLength={500}
+                            placeholder="Explain fulfillment status, delivery proof, or resolution offer..."
+                            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-sans text-xs text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={disputeEvidenceInput}
+                            onChange={(e) => setDisputeEvidenceInput(e.target.value)}
+                            disabled={isBusy}
+                            maxLength={200}
+                            placeholder="Optional evidence ref (receipt #, tracking #, hash)..."
+                            className="w-full min-h-10 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-sans text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setActiveDisputeEscrowId(null);
+                                setDisputeResponseInput('');
+                                setDisputeEvidenceInput('');
+                              }}
+                              className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 text-xs font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleSubmitDisputeResponse(order.escrowId)}
+                              className="min-h-10 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusy ? 'Submitting...' : 'Submit Response'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Transparent Settlement Mode Disclosure for Settled Orders */}
+                  {isSettledOrder && settlementDisclosure && (
+                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400 font-sans">
+                        {settlementDisclosure.detail}
+                      </span>
+                      <span
+                        className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          settlementDisclosure.tone === 'emerald'
+                            ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
+                            : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
+                        }`}
+                      >
+                        {settlementDisclosure.badge}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
