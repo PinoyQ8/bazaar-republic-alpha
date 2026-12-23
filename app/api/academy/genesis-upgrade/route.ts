@@ -1,6 +1,8 @@
 // Location: app/api/academy/genesis-upgrade/route.ts
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
+import { rejectOnMainnetListingHost } from "@/lib/mainnetListingGuard";
 import { prisma } from "@/lib/prisma";
 import { normalizeTierLevel } from "@/app/lib/governance/tierRbac";
 import {
@@ -13,6 +15,16 @@ import {
 } from "@/lib/governance/academyCurriculum";
 
 export async function POST(req: Request) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
+  const mainnetAcademyBlock = rejectOnMainnetListingHost(
+    req,
+    "MAINNET_ACADEMY_READ_ONLY",
+    "Interactive Academy module upgrades and Testnet swap verifications are disabled on Mainnet. Complete hands-on labs at https://bazaarrepublic3496.pinet.com/academy."
+  );
+  if (mainnetAcademyBlock) return mainnetAcademyBlock;
+
   try {
     const body = await req.json().catch(() => ({}));
     const rawUid = typeof body?.uid === "string" ? body.uid.trim() : "";

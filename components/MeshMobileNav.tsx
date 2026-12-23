@@ -4,7 +4,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield } from 'lucide-react';
+import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield, Coins } from 'lucide-react';
+import { resolveIsMainnetClient } from '@/lib/pi/piClientEnv';
 
 const DRAWER_LINKS = [
   { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
@@ -18,8 +19,16 @@ const DRAWER_LINKS = [
 export default function MeshMobileNav() {
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
+  );
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -66,13 +75,25 @@ export default function MeshMobileNav() {
           className="w-full max-w-lg rounded-t-2xl border-t sm:border border-slate-800 bg-slate-950 px-4 pt-4 pb-[max(3.25rem,calc(1.25rem+env(safe-area-inset-bottom)))] max-h-[85dvh] overflow-y-auto overscroll-contain"
         >
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
-            <h2
-              id="mesh-command-title"
-              className="font-mono text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate"
-            >
-              <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              <span className="truncate">MESH COMMAND</span>
-            </h2>
+            <div className="flex items-center gap-2 min-w-0">
+              <h2
+                id="mesh-command-title"
+                className="font-mono text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate"
+              >
+                <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">MESH COMMAND</span>
+              </h2>
+              <span
+                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                  isMainnet
+                    ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-300'
+                    : 'border-amber-700/80 bg-amber-950/70 text-amber-300'
+                }`}
+              >
+                <Coins className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                <span>{isMainnet ? 'Mainnet · 0.1 Pi' : 'Testnet · 1 Test-Pi'}</span>
+              </span>
+            </div>
             <button
               type="button"
               onClick={closeDrawer}
@@ -83,9 +104,25 @@ export default function MeshMobileNav() {
             </button>
           </div>
 
+          <div
+            className={`mb-3 rounded-xl border px-3 py-2 font-mono text-[11px] leading-snug ${
+              isMainnet
+                ? 'border-emerald-800/60 bg-emerald-950/25 text-emerald-200'
+                : 'border-amber-800/60 bg-amber-950/25 text-amber-200'
+            }`}
+          >
+            {isMainnet
+              ? 'Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking) · Academy Read-Only'
+              : 'Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)'}
+          </div>
+
           <div className="flex flex-col gap-2">
             {DRAWER_LINKS.map((item) => {
               const active = isActive(item.href);
+              const description =
+                item.href === '/academy' && isMainnet
+                  ? 'Read-only curriculum overview & Academy status'
+                  : item.description;
               return (
                 <Link
                   key={item.href}
@@ -103,7 +140,7 @@ export default function MeshMobileNav() {
                       {item.label}
                     </div>
                     <div className="text-xs text-slate-400 truncate">
-                      {item.description}
+                      {description}
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />

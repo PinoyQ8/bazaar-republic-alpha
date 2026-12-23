@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import PioneerAuthGate from "@/app/components/PioneerAuthGate";
 import PiPaymentForge from "@/app/components/PiPaymentForge";
-import { isMainnetHost, isTestnetHost } from "@/lib/pi/piClientEnv";
+import {
+  CANONICAL_TESTNET_PINET_ORIGIN,
+  resolveIsMainnetClient,
+} from "@/lib/pi/piClientEnv";
 import {
   getLaymanRoleLabel,
   getLaymanTierMeta,
@@ -17,6 +20,8 @@ import {
   Loader2,
   ArrowLeft,
   ArrowRight,
+  ExternalLink,
+  ShieldCheck,
   Vote,
   CheckCircle2,
   AlertTriangle,
@@ -79,12 +84,7 @@ export default function Module02Governance() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const host = window.location.hostname;
-    if (isMainnetHost(host)) {
-      setIsMainnet(true);
-    } else if (isTestnetHost(host)) {
-      setIsMainnet(false);
-    }
+    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
   }, []);
 
   const piLabel = isMainnet ? "Pi" : "Test-Pi";
@@ -387,6 +387,55 @@ export default function Module02Governance() {
   const hasEnoughMbzrToRedeem = balances.mbzrBalance >= TEST_MBZR_AMOUNT;
   const roundTripComplete = hasMinted1Pi && hasRedeemed1000Mbzr;
   const tierMeta = getLaymanTierMeta(balances.tier);
+
+  if (isMainnet) {
+    return (
+      <div className="w-full min-w-0 text-slate-100 flex flex-col gap-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <Link
+            href="/academy"
+            className="min-h-11 px-3 rounded-xl border border-slate-800 bg-slate-900 text-xs font-mono text-slate-300 hover:border-slate-700 hover:text-cyan-300 inline-flex items-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>Academy</span>
+          </Link>
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-mono px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-800/70 text-emerald-300 font-semibold">
+            Mainnet · Read-Only
+          </span>
+        </div>
+
+        <section className="rounded-2xl border border-emerald-800/70 bg-slate-900 p-4 space-y-3">
+          <div className="flex items-center gap-2 text-emerald-300 font-mono text-xs font-semibold uppercase tracking-wider">
+            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>Step 2 · Community Rules &amp; Swaps (Overview)</span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            On Production Mainnet (0.1 Pi native microtransactions), interactive 1 Test-Pi ↔ 1,000 mBZR mint/redeem swaps are disabled. Review the 5 equal-weight voting groups below or open Academy Sandbox (Testnet) for hands-on swap labs.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {COMMUNITY_GROUPS.map((group) => (
+              <div
+                key={group.name}
+                className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="text-slate-200 truncate">{group.name}</span>
+                <span className="font-mono font-semibold text-cyan-300 shrink-0">
+                  {group.share}
+                </span>
+              </div>
+            ))}
+          </div>
+          <a
+            href={`${CANONICAL_TESTNET_PINET_ORIGIN}/academy/module-02`}
+            className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/70 bg-amber-950/40 hover:bg-amber-900/40 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors duration-150"
+          >
+            <span className="truncate">Open Module 02 Lab in Academy Sandbox (1 Test-Pi)</span>
+            <ExternalLink className="w-4 h-4 shrink-0 text-amber-300" />
+          </a>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <PioneerAuthGate>
