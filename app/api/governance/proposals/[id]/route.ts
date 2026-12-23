@@ -1,7 +1,9 @@
 // Location: app/api/governance/proposals/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import type { VotingStage } from "@prisma/client";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { prisma } from "@/lib/prisma";
+import { recordGovernanceCycleMilestone } from "@/lib/governance/governanceCycleTask";
 import {
   verifyVoterEligibility,
   type PioneerGovernanceProfile,
@@ -74,6 +76,9 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const { id } = await params;
     const proposalId = id?.trim();
@@ -382,6 +387,13 @@ export async function POST(
           error: `VOTE_ALREADY_CAST: Node has already voted on this proposal in [${currentStage}].`,
         },
         { status: 409 }
+      );
+    }
+
+    if (txResult.globalRatified) {
+      await recordGovernanceCycleMilestone(
+        txResult.proposal.authorUid,
+        "GOV_CYCLE_APPROVE"
       );
     }
 

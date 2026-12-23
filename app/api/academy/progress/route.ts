@@ -7,6 +7,7 @@ import {
   normalizeCompletedModuleList,
   TOTAL_ACADEMY_PHASES,
 } from "@/lib/governance/academyCurriculum";
+import { evaluateGovernanceCycleTaskProgress } from "@/lib/governance/governanceCycleTask";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -150,6 +151,10 @@ export async function GET(req: Request) {
 
     const resolvedTier = node?.tier || null;
     const mbzrBalance = Number(Number(node?.mbzrBalance ?? 0).toFixed(7));
+    const governanceCycleTask = evaluateGovernanceCycleTaskProgress({
+      completedRawKeys,
+      tier: resolvedTier,
+    });
 
     return NextResponse.json({
       success: true,
@@ -177,6 +182,7 @@ export async function GET(req: Request) {
       canonicalPhases,
       completedCount: canonicalPhases.length,
       totalPhases: TOTAL_ACADEMY_PHASES,
+      governanceCycleTask,
     });
   } catch (error: any) {
     console.error("[ACADEMY_PROGRESS_GET_ERROR]:", error);

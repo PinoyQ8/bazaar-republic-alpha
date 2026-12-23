@@ -7,11 +7,15 @@ import type {
   ProposalStatus,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import {
   adjudicateProposalTriState,
   drawRandomElderPanel,
   evaluateProposalCooldown,
+  getGovernanceWindowDurations,
+  normalizeGovernanceNetworkMode,
 } from "@/lib/governance/meshAdjudicator";
+import { recordGovernanceCycleMilestone } from "@/lib/governance/governanceCycleTask";
 
 export const dynamic = "force-dynamic";
 
@@ -171,6 +175,10 @@ export async function POST(req: NextRequest) {
       : null;
 
     const now = new Date();
+    const networkMode = normalizeGovernanceNetworkMode(
+      resolveMeshNetwork({ req })
+    );
+    const windows = getGovernanceWindowDurations(networkMode);
 
     // 2. Fetch Chamber Concurrency & Same-Parameter Lockout in Parallel
     const [activeBallotsInChamber, lastSameParamProposal] = await Promise.all([
@@ -213,7 +221,7 @@ export async function POST(req: NextRequest) {
       consecutiveConstitutionalStrikes: proposer.consecutiveConstitutionalStrikes,
     };
 
-    // 3. Gate 1: Dual-Layer Cooldown Check
+    // 3. Gate 1: Dual-Layer Cooldown Check (network-aware: Mainnet days vs Testnet Academy minutes)
     const cooldown = evaluateProposalCooldown(
       proposerContext,
       {
@@ -221,14 +229,25 @@ export async function POST(req: NextRequest) {
         lastSameParameterClosedAt: lastSameParamProposal?.updatedAt ?? null,
       },
       Boolean(isEmergencyFreezeAction),
-      now
+      now,
+      networkMode
     );
 
     if (!cooldown.allowed) {
+      if (
+        cooldown.code === "PIONEER_COOLDOWN_ACTIVE" ||
+        cooldown.code === "PARAMETER_COOLDOWN_ACTIVE"
+      ) {
+        await recordGovernanceCycleMilestone(
+          resolvedAuthorUid,
+          "GOV_CYCLE_COOLDOWN"
+        );
+      }
       return NextResponse.json(
         {
           success: false,
           code: cooldown.code,
+          networkMode,
           error: cooldown.reason,
           retryAfterSeconds: cooldown.retryAfterSeconds,
           nextEligibleAt: cooldown.nextEligibleAt ?? null,
@@ -271,7 +290,7 @@ export async function POST(req: NextRequest) {
         5
       );
       elderReviewExpiresAt = new Date(
-        now.getTime() + (verdict.elderReviewWindowHours ?? 24) * 60 * 60 * 1000
+        now.getTime() + windows.elderReviewWindowMs
       );
     }
 
@@ -315,7 +334,7 @@ export async function POST(req: NextRequest) {
             verdict.outcome === "APPROVED"
               ? expiresAt
                 ? new Date(expiresAt)
-                : new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+                : new Date(now.getTime() + windows.ballotWindowMs)
               : null,
         },
       }),
@@ -335,6 +354,13 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
+    await Promise.all([
+      recordGovernanceCycleMilestone(resolvedAuthorUid, "GOV_CYCLE_PROPOSE"),
+      ...(verdict.outcome === "HARD_BLOCKED"
+        ? [recordGovernanceCycleMilestone(resolvedAuthorUid, "GOV_CYCLE_REJECT")]
+        : []),
+    ]);
+
     const httpStatus =
       verdict.outcome === "HARD_BLOCKED"
         ? 422
@@ -345,6 +371,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: verdict.outcome !== "HARD_BLOCKED",
+        networkMode,
         adjudication: {
           outcome: verdict.outcome,
           nextStatus: verdict.nextStatus,

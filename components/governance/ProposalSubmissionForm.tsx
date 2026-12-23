@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { FilePlus2, Lock, Send } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Clock, FilePlus2, Lock, Send } from "lucide-react";
 import {
   canPerformGovernanceAction,
   GOVERNANCE_TIER_META,
@@ -30,6 +30,7 @@ interface DomainOption {
   requiredTier: GovernanceTierLevel;
   action: GovernanceAction;
   defaultParameter: string;
+  valuePlaceholder: string;
   requiresFounder?: boolean;
 }
 
@@ -41,6 +42,7 @@ const DOMAIN_OPTIONS: DomainOption[] = [
     requiredTier: 1,
     action: "CREATE_CITIZEN_PROPOSAL",
     defaultParameter: "MUTUAL_AID_ALLOCATION",
+    valuePlaceholder: "50–50000 (e.g., 5000)",
   },
   {
     value: "MERCHANT_COMMERCE",
@@ -48,42 +50,62 @@ const DOMAIN_OPTIONS: DomainOption[] = [
     chamber: "MERCHANT",
     requiredTier: 2,
     action: "CREATE_MERCHANT_PROPOSAL",
-    defaultParameter: "MARKETPLACE_ESCROW_FEE_BPS",
+    defaultParameter: "MERCHANT_TRADE_LEVY_BPS",
+    valuePlaceholder: "50–500 bps (e.g., 200)",
   },
   {
     value: "LIQUIDITY_VAULT",
-    label: "Liquidity & Staking Vault",
+    label: "Escrow & Dispute Bond",
     chamber: "MERCHANT",
     requiredTier: 3,
     action: "CREATE_LIQUIDITY_PROPOSAL",
-    defaultParameter: "STAKER_POL_SPLIT_BPS",
+    defaultParameter: "ESCROW_TIMELOCK_HOURS",
+    valuePlaceholder: "24–168 hrs (e.g., 48)",
   },
   {
     value: "INFRA_DEPIN",
-    label: "DePIN Node & TTL Keepers",
+    label: "DePIN Node & Uptime Shield",
     chamber: "SERVICE_PROVIDER",
     requiredTier: 4,
     action: "CREATE_INFRA_PROPOSAL",
-    defaultParameter: "UPTIME_SHIELD_MIN_PCT",
+    defaultParameter: "UPTIME_SHIELD_TARGET_PCT",
+    valuePlaceholder: "85–99% (e.g., 95)",
   },
   {
     value: "CORE_PROTOCOL",
-    label: "Core Protocol & Genesis 100",
+    label: "Academy Core & Genesis 100",
     chamber: "GENESIS_100",
     requiredTier: 5,
     action: "CREATE_CORE_PROPOSAL",
-    defaultParameter: "EPOCH_SETTLEMENT_RULES",
+    defaultParameter: "ACADEMY_CURRICULUM_POLICY",
+    valuePlaceholder: "Optional (qualitative policy)",
   },
   {
     value: "FOUNDER_OVERSIGHT",
-    label: "Founder Hold & Constitutional Freeze",
+    label: "Founder Protocol & Beacon Upgrade",
     chamber: "FOUNDER",
     requiredTier: 5,
     action: "EMERGENCY_VETO_FREEZE",
-    defaultParameter: "FOUNDER_HOLD_MODIFY_WINDOW_HOURS",
+    defaultParameter: "WASM_BEACON_UPGRADE",
+    valuePlaceholder: "Optional (upgrade proposal)",
     requiresFounder: true,
   },
 ];
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (days > 0) {
+    return `${days}d ${String(hours).padStart(2, "0")}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export interface ProposalSubmissionFormProps {
   governanceTier?: GovernanceTierLevel | number | string;
@@ -115,6 +137,29 @@ export default function ProposalSubmissionForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [cooldownEndsAtMs, setCooldownEndsAtMs] = useState<number | null>(null);
+  const [cooldownRemainingSec, setCooldownRemainingSec] = useState<number>(0);
+  const [cooldownCode, setCooldownCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!cooldownEndsAtMs) {
+      setCooldownRemainingSec(0);
+      return;
+    }
+
+    const updateRemaining = () => {
+      const rem = Math.max(0, Math.ceil((cooldownEndsAtMs - Date.now()) / 1000));
+      setCooldownRemainingSec(rem);
+      if (rem <= 0) {
+        setCooldownEndsAtMs(null);
+        setCooldownCode(null);
+      }
+    };
+
+    updateRemaining();
+    const timer = setInterval(updateRemaining, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownEndsAtMs]);
 
   const selectedDomain = useMemo(
     () => DOMAIN_OPTIONS.find((d) => d.value === domain) ?? DOMAIN_OPTIONS[0],
@@ -177,6 +222,7 @@ export default function ProposalSubmissionForm({
     try {
       const res = await fetch("/api/governance/proposals", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
@@ -190,12 +236,48 @@ export default function ProposalSubmissionForm({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 429) {
+        const headerRetry = Number(res.headers.get("Retry-After") || 0);
+        const bodyRetry = Number(data?.retryAfterSeconds || 0);
+        const retrySec =
+          Number.isFinite(bodyRetry) && bodyRetry > 0
+            ? Math.ceil(bodyRetry)
+            : Number.isFinite(headerRetry) && headerRetry > 0
+            ? Math.ceil(headerRetry)
+            : 0;
+        const parsedNextEligible =
+          typeof data?.nextEligibleAt === "string"
+            ? Date.parse(data.nextEligibleAt)
+            : NaN;
+        const targetEndMs =
+          Number.isFinite(parsedNextEligible) && parsedNextEligible > Date.now()
+            ? parsedNextEligible
+            : retrySec > 0
+            ? Date.now() + retrySec * 1000
+            : null;
+        if (targetEndMs) {
+          setCooldownEndsAtMs(targetEndMs);
+          setCooldownCode(
+            typeof data?.code === "string" ? data.code : "COOLDOWN_ACTIVE"
+          );
+        }
+        throw new Error(
+          data?.message ||
+            data?.error ||
+            `Proposal cooldown active (${formatCountdown(retrySec)} remaining).`
+        );
+      }
+
       if (!res.ok || data?.success === false) {
         throw new Error(
           data?.message || data?.error || `Proposal rejected (${res.status})`
         );
       }
+
+      setCooldownEndsAtMs(null);
+      setCooldownCode(null);
 
       const resolvedStatus =
         data?.proposal?.status ||
@@ -340,12 +422,39 @@ export default function ProposalSubmissionForm({
             type="text"
             value={proposedValue}
             onChange={(e) => setProposedValue(e.target.value)}
-            placeholder="e.g., 5000"
+            placeholder={selectedDomain.valuePlaceholder}
             disabled={!permission.allowed || submitting}
             className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 font-mono text-[11px] tabular-nums text-slate-200 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
           />
         </div>
       </div>
+
+      {cooldownRemainingSec > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-amber-700/70 bg-amber-950/40 px-3 py-2.5 text-xs text-amber-200 flex items-start justify-between gap-2 font-mono"
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <Clock size={14} className="shrink-0 mt-0.5 text-amber-400" />
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-semibold uppercase text-[11px] text-amber-300">
+                {cooldownCode === "PARAMETER_COOLDOWN_ACTIVE"
+                  ? "Parameter Cooldown Active"
+                  : "Proposal Cooldown Active"}
+              </div>
+              {cooldownEndsAtMs && (
+                <div className="text-[10px] text-amber-100/80 break-all">
+                  Next eligible: {new Date(cooldownEndsAtMs).toLocaleTimeString()}
+                </div>
+              )}
+            </div>
+          </div>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-600/70 bg-amber-950 px-2 py-0.5 text-xs font-bold tabular-nums text-amber-300">
+            {formatCountdown(cooldownRemainingSec)}
+          </span>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-xl border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-xs text-rose-200 break-words">
@@ -361,10 +470,12 @@ export default function ProposalSubmissionForm({
 
       <button
         type="submit"
-        disabled={!permission.allowed || submitting}
+        disabled={!permission.allowed || submitting || cooldownRemainingSec > 0}
         className="w-full min-h-11 rounded-xl bg-cyan-500 px-4 py-2.5 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
       >
-        {permission.allowed ? (
+        {cooldownRemainingSec > 0 ? (
+          <Clock size={13} className="shrink-0" />
+        ) : permission.allowed ? (
           <Send size={13} className="shrink-0" />
         ) : (
           <Lock size={13} className="shrink-0" />
@@ -372,9 +483,11 @@ export default function ProposalSubmissionForm({
         <span className="truncate">
           {submitting
             ? "Submitting Proposal..."
-            : permission.allowed
-              ? `Submit [${selectedDomain.chamber}] Proposal`
-              : `Locked (${selectedDomain.chamber})`}
+            : cooldownRemainingSec > 0
+              ? `Cooldown (${formatCountdown(cooldownRemainingSec)})`
+              : permission.allowed
+                ? `Submit [${selectedDomain.chamber}] Proposal`
+                : `Locked (${selectedDomain.chamber})`}
         </span>
       </button>
     </form>
