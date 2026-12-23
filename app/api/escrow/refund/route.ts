@@ -19,6 +19,7 @@ import {
 } from "@/lib/escrow/escrowAuth";
 import { isTimelockActive, isValidSorobanAddress } from "@/lib/protocol30";
 import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
+import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -321,6 +322,17 @@ export async function POST(req: NextRequest) {
         reason,
         refundedAt: new Date().toISOString(),
       },
+    });
+
+    void notifyEscrowLifecycleEvent({
+      event: "ESCROW_REFUNDED",
+      escrowId,
+      amountPi: Number(existing?.amount || 0),
+      recipientCandidates: [existing?.consumerUid, liveVault?.consumer],
+      excludeUid: caller.uid,
+      note: reason,
+      subroute: `/orders/${encodeURIComponent(escrowId)}`,
+      reqHeaders: req.headers,
     });
 
     return NextResponse.json({

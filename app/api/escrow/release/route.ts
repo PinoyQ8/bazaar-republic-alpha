@@ -23,6 +23,7 @@ import {
   type WholesaleCreditResult,
 } from "@/lib/pos/wholesale-restock";
 import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
+import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -324,6 +325,17 @@ export async function POST(req: NextRequest) {
         ...(wholesaleRestock ? { wholesaleRestock } : {}),
         releasedAt: new Date().toISOString(),
       },
+    });
+
+    void notifyEscrowLifecycleEvent({
+      event: "ESCROW_RELEASED",
+      escrowId,
+      amountPi: Number(existing?.amount || 0),
+      recipientCandidates: [existing?.providerId, liveVault?.provider],
+      excludeUid: caller.uid,
+      note: reason,
+      subroute: "/mesh/node",
+      reqHeaders: req.headers,
     });
 
     return NextResponse.json({

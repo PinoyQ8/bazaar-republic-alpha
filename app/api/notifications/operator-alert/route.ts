@@ -1,11 +1,9 @@
 // Location: app/api/notifications/operator-alert/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { getMeshServerEnv } from "@/lib/pi/paymentEnv";
+import { dispatchPiInAppNotifications } from "@/lib/pi/notifications";
 
 export const dynamic = "force-dynamic";
-
-const PI_IN_APP_NOTIFICATIONS_URL =
-  "https://api.minepi.com/v2/in_app_notifications/notify";
-const MAX_BATCH_SIZE = 256;
 
 export type OperatorAlertKind = "SECURITY_UPDATE" | "MAJOR_UPGRADE";
 
@@ -54,13 +52,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const piApiKey = process.env.PI_API_KEY?.trim();
-    if (!piApiKey) {
+    let meshEnv;
+    try {
+      meshEnv = getMeshServerEnv({ req, requireApiKey: true });
+    } catch (envErr: unknown) {
       return NextResponse.json(
         {
           success: false,
           error: "MISSING_PI_API_KEY",
-          message: "PI_API_KEY is not configured in server environment.",
+          message:
+            envErr instanceof Error
+              ? envErr.message
+              : "PI_API_KEY is not configured in server environment.",
         },
         { status: 500 }
       );
@@ -149,48 +152,33 @@ export async function POST(req: NextRequest) {
       subroute: requestedSubroute,
     }));
 
-    const deliveredNotifications: unknown[] = [];
+    const dispatchRes = await dispatchPiInAppNotifications({
+      items: notifications,
+      reqHeaders: req.headers,
+      explicitNetwork: meshEnv.network,
+      timeoutMs: 8000,
+    });
 
-    for (let i = 0; i < notifications.length; i += MAX_BATCH_SIZE) {
-      const batch = notifications.slice(i, i + MAX_BATCH_SIZE);
-
-      const piRes = await fetch(PI_IN_APP_NOTIFICATIONS_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Key ${piApiKey}`,
-          "Content-Type": "application/json",
+    if (!dispatchRes.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          network: meshEnv.network,
+          error: dispatchRes.error || "PI_NOTIFICATION_DISPATCH_FAILED",
+          deliveredSoFar: dispatchRes.deliveredCount,
         },
-        signal: AbortSignal.timeout(8000),
-        body: JSON.stringify({ notifications: batch }),
-      });
-
-      const piData = await piRes.json().catch(() => ({}));
-
-      if (!piRes.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: piData?.error || "PI_NOTIFICATION_DISPATCH_FAILED",
-            details: piData,
-            deliveredSoFar: deliveredNotifications.length,
-          },
-          { status: piRes.status }
-        );
-      }
-
-      if (Array.isArray(piData?.delivered_notifications)) {
-        deliveredNotifications.push(...piData.delivered_notifications);
-      }
+        { status: 502 }
+      );
     }
 
     return NextResponse.json(
       {
         success: true,
+        network: meshEnv.network,
         kind,
         subroute: requestedSubroute,
-        targetedCount: uniqueUids.length,
-        deliveredCount: deliveredNotifications.length,
-        delivered_notifications: deliveredNotifications,
+        targetedCount: dispatchRes.targetedCount,
+        deliveredCount: dispatchRes.deliveredCount,
       },
       { status: 201 }
     );

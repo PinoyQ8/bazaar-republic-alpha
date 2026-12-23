@@ -7,6 +7,7 @@ import { Permission } from "@/lib/rbac/permissions";
 import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 import { normalizeEscrowSymbol, resolveVaultContractId } from "@/lib/soroban-config";
 import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
+import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
@@ -242,6 +243,18 @@ export async function POST(req: Request) {
         serviceDescription: `${serviceDescription || "Mesh Marketplace Escrow Settlement"}${railNote}`,
       },
     });
+
+    if (initialStatus === "LOCKED") {
+      void notifyEscrowLifecycleEvent({
+        event: "ORDER_LOCKED",
+        escrowId: lock.escrowId,
+        amountPi: Number(lock.amount),
+        recipientCandidates: [targetProvider.providerUid, targetProvider.id],
+        excludeUid: consumerUid,
+        subroute: "/mesh/node",
+        reqHeaders: req.headers,
+      });
+    }
 
     return NextResponse.json({
       success: true,
