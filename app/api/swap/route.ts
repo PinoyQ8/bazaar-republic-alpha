@@ -32,6 +32,13 @@ import {
   PioneerBalanceSnapshot,
   toPioneerBalanceSnapshot,
 } from "@/lib/economics/pioneerBalance";
+import {
+  PASSPORT_COOKIE_NAME,
+  verifyPassportToken,
+} from "@/lib/auth/founderPassport";
+import { readMeshSessionCookie } from "@/lib/solohost-auth";
+import { verifyEscrowCaller } from "@/lib/escrow/escrowAuth";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 
 export const dynamic = "force-dynamic";
 
@@ -55,9 +62,70 @@ const ANONYMOUS_SWAP_IDS = new Set([
   "mesh_swap_mainnet",
 ]);
 
+async function resolveSwapSessionCaller(
+  req: NextRequest,
+  body: SwapRequestBody
+): Promise<{
+  uid: string;
+  username: string | null;
+  isSteward: boolean;
+} | null> {
+  const passportRaw = req.cookies.get(PASSPORT_COOKIE_NAME)?.value;
+  const passport = verifyPassportToken(passportRaw);
+  if (passport?.uid) {
+    const tierUpper = String(passport.tier || "").trim().toUpperCase();
+    return {
+      uid: passport.uid,
+      username: passport.username || null,
+      isSteward:
+        Boolean(passport.isFounder) ||
+        tierUpper === "BAZAAR_FOUNDER" ||
+        tierUpper === "GENESIS" ||
+        tierUpper === "GENESIS_ELDER" ||
+        tierUpper === "GENESIS_100",
+    };
+  }
+
+  const meshUid = readMeshSessionCookie(req);
+  if (meshUid) {
+    const callerNode = await prisma.pioneerNode
+      .findUnique({
+        where: { uid: meshUid },
+        select: { uid: true, username: true, tier: true, isFounder: true },
+      })
+      .catch(() => null);
+    const tierUpper = String(callerNode?.tier || "").trim().toUpperCase();
+    return {
+      uid: meshUid,
+      username: callerNode?.username ?? null,
+      isSteward:
+        Boolean(callerNode?.isFounder) ||
+        tierUpper === "BAZAAR_FOUNDER" ||
+        tierUpper === "GENESIS" ||
+        tierUpper === "GENESIS_ELDER" ||
+        tierUpper === "GENESIS_100",
+    };
+  }
+
+  const authHeader = (req.headers.get("authorization") || "").trim();
+  if (authHeader.toLowerCase().startsWith("bearer ") || req.headers.get("x-pioneer-local") === "1") {
+    const verified = await verifyEscrowCaller(req, body as Record<string, unknown>);
+    if (verified.ok) {
+      return {
+        uid: verified.caller.uid,
+        username: verified.caller.username,
+        isSteward: verified.caller.isFounder || verified.caller.isSteward,
+      };
+    }
+  }
+
+  return null;
+}
+
 async function loadPioneerEpochUsageAndGovernance(
   resolvedUid: string,
-  epochOpenedAt?: Date | string
+  epochOpenedAt?: Date | string,
+  pioneerJoinedAt?: Date | string | null
 ): Promise<{
   epochUsedPiStroops: bigint;
   proposalsVoted: number;
@@ -69,6 +137,10 @@ async function loadPioneerEpochUsageAndGovernance(
 
   try {
     const sinceDate = epochOpenedAt ? new Date(epochOpenedAt) : new Date(0);
+    const joinedDate =
+      pioneerJoinedAt && !Number.isNaN(new Date(pioneerJoinedAt).getTime())
+        ? new Date(pioneerJoinedAt)
+        : null;
     const dbClient = prisma as any;
 
     const [epochSwaps, votedCount, eligibleCount] = await Promise.all([
@@ -76,7 +148,9 @@ async function loadPioneerEpochUsageAndGovernance(
         ? dbClient.meshLedger.findMany({
             where: {
               walletId: resolvedUid,
-              txType: { in: ["GENESIS_MINT", "EARLY_REDEEM"] },
+              // Only PI_TO_MBZR mint swaps consume the per-Pioneer mint epoch quota;
+              // MBZR_TO_PI redemptions improve collateralization and are not blocked by mint quota usage.
+              txType: "GENESIS_MINT",
               timestamp: { gte: sinceDate },
             },
             select: { piAmount: true },
@@ -86,6 +160,7 @@ async function loadPioneerEpochUsageAndGovernance(
         ? dbClient.voteRecordModel.count({
             where: {
               OR: [{ voterUid: resolvedUid }, { voterId: resolvedUid }],
+              ...(joinedDate ? { createdAt: { gte: joinedDate } } : {}),
             },
           })
         : Promise.resolve(0),
@@ -95,6 +170,7 @@ async function loadPioneerEpochUsageAndGovernance(
               status: {
                 in: ["ACTIVE", "GLOBAL_ACTIVE", "PASSED", "EXECUTED", "REJECTED"],
               },
+              ...(joinedDate ? { createdAt: { gte: joinedDate } } : {}),
             },
           })
         : Promise.resolve(0),
@@ -163,25 +239,59 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const exactPeg = body.exactPeg === true;
-    const feeFree = body.feeFree === true;
     const previewOnly = body.previewOnly === true;
+    const isTestnetRealm = resolveMeshNetwork({ req }) === "testnet";
 
+    // Defense-in-depth Academy (Testnet) realm lock: never execute live swap mutations on Mainnet
+    if (!previewOnly && !isTestnetRealm) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "ACADEMY_TESTNET_ONLY: PI/mBZR swap mutations are enabled exclusively in Academy (Testnet) Sandbox.",
+          reasonCode: "ACADEMY_TESTNET_ONLY",
+        },
+        { status: 403 }
+      );
+    }
+
+    const sessionCaller = await resolveSwapSessionCaller(req, body);
+
+    const nowMs = Date.now();
+    const rawIdentifier = String(body.pioneerUid || body.uid || "").trim();
+    const isAuthenticatedSwap =
+      rawIdentifier.length > 0 && !ANONYMOUS_SWAP_IDS.has(rawIdentifier.toLowerCase());
+
+    // Prevent cross-account spoofing & unauthenticated balance mutations
+    if (!previewOnly && isAuthenticatedSwap && !sessionCaller) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNAUTHORIZED: Sign in with Pi first to execute balance-mutating swaps.",
+          reasonCode: "UNAUTHORIZED",
+        },
+        { status: 401 }
+      );
+    }
+
+    // Only allow zero-fee exactPeg / feeFree on Testnet/Sandbox, dry-run previews, or Steward callers
+    const canUseFeeWaiver =
+      previewOnly || isTestnetRealm || Boolean(sessionCaller?.isSteward);
+    const exactPeg = canUseFeeWaiver && body.exactPeg === true;
+    const feeFree = canUseFeeWaiver && body.feeFree === true;
+
+    // Never allow arbitrary client-supplied rebateBps to bypass the 0.30% real-yield swap fee
     let requestedRebateBps: bigint | undefined;
     if (
       !exactPeg &&
       !feeFree &&
+      (previewOnly || sessionCaller?.isSteward) &&
       body.rebateBps !== undefined &&
       body.rebateBps !== null &&
       `${body.rebateBps}`.trim() !== ""
     ) {
       requestedRebateBps = BigInt(`${body.rebateBps}`.trim());
     }
-
-    const nowMs = Date.now();
-    const rawIdentifier = String(body.pioneerUid || body.uid || "").trim();
-    const isAuthenticatedSwap =
-      rawIdentifier.length > 0 && !ANONYMOUS_SWAP_IDS.has(rawIdentifier.toLowerCase());
 
     const swapTxHash =
       body.txHash?.trim() ||
@@ -234,8 +344,29 @@ export async function POST(req: NextRequest) {
       }
 
       resolvedUid = String(node.uid);
+
+      if (
+        !previewOnly &&
+        sessionCaller &&
+        !sessionCaller.isSteward &&
+        sessionCaller.uid !== resolvedUid
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "UID_MISMATCH: Cannot execute swaps on behalf of another Pioneer account.",
+            reasonCode: "UID_MISMATCH",
+          },
+          { status: 403 }
+        );
+      }
+
       const { epochUsedPiStroops, proposalsVoted, eligibleProposals } =
-        await loadPioneerEpochUsageAndGovernance(resolvedUid, activeEpoch?.openedAt);
+        await loadPioneerEpochUsageAndGovernance(
+          resolvedUid,
+          activeEpoch?.openedAt,
+          node.createdAt
+        );
 
       pioneerProfile = {
         uid: resolvedUid,
@@ -402,6 +533,32 @@ export async function POST(req: NextRequest) {
             throw new Error("CAP_EXCEEDED");
           }
 
+          // Re-verify per-Pioneer epoch mint quota inside the transaction to prevent concurrent TOCTOU overdraw
+          const epochSinceDate = activeEpoch?.openedAt
+            ? new Date(activeEpoch.openedAt)
+            : new Date(0);
+          const freshEpochSwaps = await tx.meshLedger.findMany({
+            where: {
+              walletId: resolvedUid,
+              txType: "GENESIS_MINT",
+              timestamp: { gte: epochSinceDate },
+            },
+            select: { piAmount: true },
+          });
+          let freshEpochUsedStroops = 0n;
+          for (const row of freshEpochSwaps) {
+            const piVal = Number(row?.piAmount ?? 0);
+            if (Number.isFinite(piVal) && piVal > 0) {
+              freshEpochUsedStroops += parseDecimalTo7Decimals(piVal.toFixed(7));
+            }
+          }
+          if (
+            freshEpochUsedStroops + grossInputUnits >
+            quotaEval.quota.pioneerEffectiveEpochQuotaPiStroops
+          ) {
+            throw new Error("EPOCH_QUOTA_EXCEEDED");
+          }
+
           const normalized = normalizeMbzrBalanceFields(
             Number(fresh?.mbzrBalance ?? 0) + netOutputFloat
           );
@@ -502,6 +659,16 @@ export async function POST(req: NextRequest) {
           success: false,
           error: "Exceeds 1,000 Pi lifetime conversion cap.",
           reasonCode: "LIFETIME_MINT_CAP_PI",
+        },
+        { status: 422 }
+      );
+    }
+    if (err instanceof Error && err.message === "EPOCH_QUOTA_EXCEEDED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "EPOCH_QUOTA_EXCEEDED: Concurrent swap exceeded remaining epoch swap quota.",
+          reasonCode: "EPOCH_QUOTA_EXCEEDED",
         },
         { status: 422 }
       );

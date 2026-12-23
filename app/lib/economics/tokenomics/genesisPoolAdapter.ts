@@ -737,11 +737,12 @@ function computePioneerQuotaFactors(
 
   const rawTrust =
     typeof pioneer?.trustScore === "number" && Number.isFinite(pioneer.trustScore)
-      ? Math.max(0, Math.min(125, pioneer.trustScore))
+      ? Math.max(0, Math.min(100, pioneer.trustScore))
       : 100;
-  // Trust factor: 0.25x floor up to 1.25x cap (trustScore 100 => 10,000 bps = 1.00x)
+  // Trust factor scaled across the live [0, 100] TrustScore domain:
+  // TS <= 20 => 0.25x floor (2,500 bps), TS = 80 => 1.00x baseline (10,000 bps), TS = 100 => 1.25x max (12,500 bps)
   const trustFactorBps = clampBigInt(
-    BigInt(Math.round(rawTrust * 100)),
+    BigInt(Math.round(rawTrust * 125)),
     2_500n,
     12_500n
   );
@@ -1060,12 +1061,20 @@ export function evaluateGenesisSwapQuota(
       httpStatus = 422;
       error = `Exceeds 1,000 Pi lifetime conversion cap. Remaining quota: ${format7Decimals(remainingLifetimeMintCapBeforePiStroops)} Pi.`;
     } else if (
+      params.direction === "PI_TO_MBZR" &&
       epochUsedPiStroops + requestedPiStroops >
-      pioneerEffectiveEpochQuotaPiStroops
+        pioneerEffectiveEpochQuotaPiStroops
     ) {
       reasonCode = "EPOCH_QUOTA_EXCEEDED";
       httpStatus = 422;
       error = `EPOCH_QUOTA_EXCEEDED: Requested ${format7Decimals(requestedPiStroops)} Pi exceeds remaining epoch swap quota (${format7Decimals(remainingEpochQuotaBeforePiStroops)} Pi of ${format7Decimals(pioneerEffectiveEpochQuotaPiStroops)} Pi in ${evaluation.parameters.epochSwapQuotaPiStroops.resolvedMode} mode).`;
+    } else if (
+      params.direction === "MBZR_TO_PI" &&
+      requestedPiStroops > poolEffectiveEpochQuotaPiStroops
+    ) {
+      reasonCode = "EPOCH_QUOTA_EXCEEDED";
+      httpStatus = 422;
+      error = `EPOCH_QUOTA_EXCEEDED: Requested redemption (${format7Decimals(requestedPiStroops)} Pi) exceeds pool epoch swap quota (${format7Decimals(poolEffectiveEpochQuotaPiStroops)} Pi).`;
     }
   } else if (!reasonCode && !params.pioneer) {
     // Even for unauthenticated/anonymous pool-level swap quotes, enforce the pool epoch swap quota
@@ -1077,11 +1086,12 @@ export function evaluateGenesisSwapQuota(
   }
 
   const allowed = reasonCode === null;
-  const remainingEpochQuotaAfterPiStroops = allowed
-    ? remainingEpochQuotaBeforePiStroops > requestedPiStroops
-      ? remainingEpochQuotaBeforePiStroops - requestedPiStroops
-      : 0n
-    : remainingEpochQuotaBeforePiStroops;
+  const remainingEpochQuotaAfterPiStroops =
+    allowed && params.direction === "PI_TO_MBZR"
+      ? remainingEpochQuotaBeforePiStroops > requestedPiStroops
+        ? remainingEpochQuotaBeforePiStroops - requestedPiStroops
+        : 0n
+      : remainingEpochQuotaBeforePiStroops;
 
   const remainingLifetimeMintCapAfterPiStroops =
     allowed && params.direction === "PI_TO_MBZR"
