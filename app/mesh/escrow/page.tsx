@@ -61,6 +61,8 @@ export interface EscrowVaultItem {
   sellerDelivery?: SellerDeliveryInfo | null;
   sellerDisputeResponse?: SellerDisputeResponseInfo | null;
   settlementMode?: SettlementModeValue | null;
+  a2uPaymentId?: string | null;
+  a2uTxid?: string | null;
 }
 
 export interface VaultLookupCacheEntry {
@@ -692,6 +694,7 @@ export default function MeshEscrowPage() {
                     sellerDelivery={vault.sellerDelivery}
                     sellerDisputeResponse={vault.sellerDisputeResponse}
                     settlementMode={vault.settlementMode}
+                    a2uTxid={vault.a2uTxid}
                     ledgerDispute={
                       hasDisputeData
                         ? {

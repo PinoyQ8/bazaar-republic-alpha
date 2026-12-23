@@ -22,6 +22,7 @@ import {
   creditWholesaleRestockDeliveryTx,
   type WholesaleCreditResult,
 } from "@/lib/pos/wholesale-restock";
+import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
 
 export const dynamic = "force-dynamic";
 
@@ -167,7 +168,7 @@ export async function POST(req: NextRequest) {
     }
 
     let onChainTxHash: string | null = null;
-    let settlementMode: "ON_CHAIN" | "LEDGER_ONLY" = "ON_CHAIN";
+    let settlementMode: "ON_CHAIN" | "A2U" | "LEDGER_ONLY" = "ON_CHAIN";
     const releaseRef = `REL_${escrowId}_${Date.now().toString(36).toUpperCase()}`;
 
     if (liveVault) {
@@ -238,11 +239,39 @@ export async function POST(req: NextRequest) {
       settlementMode = "LEDGER_ONLY";
     }
 
+    const amountPiForA2U = Number(
+      existing?.amount ??
+        (liveVault?.amount ? Number(liveVault.amount) / 10_000_000 : 0)
+    );
+    const sellerRecipientCandidate = String(
+      existing?.providerId || liveVault?.provider || ""
+    ).trim();
+
+    const a2uPayout =
+      amountPiForA2U > 0 && sellerRecipientCandidate
+        ? await executeEscrowA2USettlement({
+            escrowId,
+            recipientCandidate: sellerRecipientCandidate,
+            amountPi: amountPiForA2U,
+            direction: "RELEASE_TO_SELLER",
+            memo: `Bazaar Escrow Release ${escrowId}`,
+            reqHeaders: req.headers,
+          })
+        : {
+            attempted: false,
+            ok: false,
+            skippedReason: "MISSING_SELLER_OR_AMOUNT",
+          };
+
+    if (a2uPayout.attempted && a2uPayout.ok && a2uPayout.txid) {
+      settlementMode = "A2U";
+    }
+
     const existingPiTxid =
       typeof existing?.txid === "string" && existing.txid.trim()
         ? existing.txid.trim()
         : null;
-    const responseTxHash = onChainTxHash || existingPiTxid;
+    const responseTxHash = a2uPayout.txid || onChainTxHash || existingPiTxid;
 
     let dbSynced = false;
     if (db?.escrowLock) {
@@ -287,6 +316,8 @@ export async function POST(req: NextRequest) {
         initiatedByUid: caller.uid,
         txHash: onChainTxHash,
         piTxid: existingPiTxid,
+        a2uPaymentId: a2uPayout.paymentId || null,
+        a2uTxid: a2uPayout.txid || null,
         releaseRef,
         settlementMode,
         reason,
@@ -302,6 +333,17 @@ export async function POST(req: NextRequest) {
       txHash: responseTxHash,
       piTxid: existingPiTxid,
       sorobanTxHash: onChainTxHash || existing?.sorobanTxHash || null,
+      a2uPaymentId: a2uPayout.paymentId || null,
+      a2uTxid: a2uPayout.txid || null,
+      a2uPayout: a2uPayout.attempted
+        ? {
+            ok: a2uPayout.ok,
+            alreadyCompleted: Boolean(a2uPayout.alreadyCompleted),
+            paymentId: a2uPayout.paymentId || null,
+            txid: a2uPayout.txid || null,
+            error: a2uPayout.error || null,
+          }
+        : undefined,
       releaseRef,
       status: "RELEASED",
       settlementMode,

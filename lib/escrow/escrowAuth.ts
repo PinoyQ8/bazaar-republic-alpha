@@ -407,7 +407,9 @@ export async function recordEscrowAuditLog(params: {
     | "ESCROW_RELEASED"
     | "ESCROW_SELLER_DELIVERED"
     | "ESCROW_SELLER_DISPUTE_RESPONSE"
-    | "ESCROW_DISPUTE_RESOLVED";
+    | "ESCROW_DISPUTE_RESOLVED"
+    | "A2U_ESCROW_PAYOUT_COMPLETED"
+    | "A2U_ESCROW_PAYOUT_FAILED";
   nodeId: string;
   payload: Record<string, unknown>;
 }): Promise<void> {

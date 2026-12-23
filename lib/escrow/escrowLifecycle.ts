@@ -30,6 +30,8 @@ export interface EscrowLifecycleMeta {
   settlementMode: EscrowSettlementMode | null;
   settlementRef: string | null;
   settledAt: string | null;
+  a2uPaymentId: string | null;
+  a2uTxid: string | null;
 }
 
 const LIFECYCLE_AUDIT_ACTIONS = [
@@ -38,6 +40,7 @@ const LIFECYCLE_AUDIT_ACTIONS = [
   "ESCROW_RELEASED",
   "ESCROW_REFUNDED",
   "ESCROW_DISPUTE_RESOLVED",
+  "A2U_ESCROW_PAYOUT_COMPLETED",
 ] as const;
 
 export function normalizeSettlementMode(
@@ -99,6 +102,8 @@ export async function loadEscrowLifecycleMetaMap(
         settlementMode: null,
         settlementRef: null,
         settledAt: null,
+        a2uPaymentId: null,
+        a2uTxid: null,
       });
     }
   }
@@ -195,6 +200,19 @@ export async function loadEscrowLifecycleMetaMap(
               : null,
         };
       }
+    } else if (row.action === "A2U_ESCROW_PAYOUT_COMPLETED") {
+      entry.settlementMode = "A2U";
+      if (typeof payload.a2uPaymentId === "string" && payload.a2uPaymentId.trim()) {
+        entry.a2uPaymentId = payload.a2uPaymentId.trim();
+      }
+      if (typeof payload.a2uTxid === "string" && payload.a2uTxid.trim()) {
+        entry.a2uTxid = payload.a2uTxid.trim();
+      }
+      if (!entry.settledAt) {
+        entry.settledAt =
+          (typeof payload.completedAt === "string" && payload.completedAt) ||
+          fallbackIso;
+      }
     } else if (
       (row.action === "ESCROW_RELEASED" ||
         row.action === "ESCROW_REFUNDED" ||
@@ -204,6 +222,12 @@ export async function loadEscrowLifecycleMetaMap(
       const parsedMode = normalizeSettlementMode(payload.settlementMode);
       if (parsedMode) {
         entry.settlementMode = parsedMode;
+      }
+      if (!entry.a2uPaymentId && typeof payload.a2uPaymentId === "string" && payload.a2uPaymentId.trim()) {
+        entry.a2uPaymentId = payload.a2uPaymentId.trim();
+      }
+      if (!entry.a2uTxid && typeof payload.a2uTxid === "string" && payload.a2uTxid.trim()) {
+        entry.a2uTxid = payload.a2uTxid.trim();
       }
       const refCandidate =
         (typeof payload.releaseRef === "string" && payload.releaseRef) ||
@@ -251,6 +275,8 @@ export function getEscrowLifecycleFromMap(
       settlementMode: null,
       settlementRef: null,
       settledAt: null,
+      a2uPaymentId: null,
+      a2uTxid: null,
     }
   );
 }

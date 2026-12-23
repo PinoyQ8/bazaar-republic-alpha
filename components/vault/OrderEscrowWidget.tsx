@@ -49,6 +49,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   const [actionTxHash, setActionTxHash] = useState<string | null>(null);
   const [actionSettlementMode, setActionSettlementMode] =
     useState<SettlementModeValue | null>(null);
+  const [actionA2uTxid, setActionA2uTxid] = useState<string | null>(null);
   const [isQuerying, setIsQuerying] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [autoSyncing, setAutoSyncing] = useState<boolean>(false);
@@ -216,6 +217,9 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
       if (returnedMode) {
         setActionSettlementMode(returnedMode);
       }
+      if (typeof data?.a2uTxid === 'string' && data.a2uTxid.trim()) {
+        setActionA2uTxid(data.a2uTxid.trim());
+      }
       const modeLabel =
         returnedMode === 'ON_CHAIN' || returnedMode === 'ON_CHAIN_VERIFIED'
           ? ' (On-Chain Settled)'
@@ -303,6 +307,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   const isRefunded = escrow.status === 'Refunded';
   const isResolved = isReleased || isRefunded;
   const displayPiTxid = escrow.pi_txid || actionTxHash;
+  const displayA2uTxid = actionA2uTxid || escrow.a2u_txid || null;
   const dispute = escrow.dispute;
   const sellerDelivery = escrow.seller_delivery ?? null;
   const sellerDisputeResponse = escrow.seller_dispute_response ?? null;
@@ -622,6 +627,11 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
           {settlementDisclosure && (
             <p className="text-[11px] text-slate-300 leading-relaxed">
               {settlementDisclosure.detail}
+            </p>
+          )}
+          {displayA2uTxid && (
+            <p className="text-[11px] font-mono text-emerald-300 break-all">
+              A2U Payout TXID: {displayA2uTxid}
             </p>
           )}
           {escrow.soroban_tx_hash && (
