@@ -2,19 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
+import { useIsMainnet } from "@/context/RealmContext";
 
 export default function WelcomeBanner() {
   const router = useRouter();
   const [showWelcome, setShowWelcome] = useState<boolean>(false);
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
-  );
+  const isMainnet = useIsMainnet();
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-    }
     // Check if the Pioneer has visited before
     const hasVisited = localStorage.getItem("mesh_welcomed");
     if (!hasVisited) {

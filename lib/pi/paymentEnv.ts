@@ -37,19 +37,28 @@ type HeaderReadableRequest = {
   };
 };
 
-function extractHostOrOriginFromReq(req?: HeaderReadableRequest | null): string | null {
-  if (!req?.headers) return null;
-  return (
-    req.headers.get("origin") ||
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    null
-  );
+function extractHostCandidatesFromReq(req?: HeaderReadableRequest | null): string[] {
+  if (!req?.headers) return [];
+  const rawValues = [
+    req.headers.get("origin"),
+    req.headers.get("x-forwarded-host"),
+    req.headers.get("host"),
+  ];
+  const candidates: string[] = [];
+  for (const val of rawValues) {
+    if (!val) continue;
+    for (const part of val.split(",")) {
+      const normalized = normalizeHost(part);
+      if (normalized) candidates.push(normalized);
+    }
+  }
+  return candidates;
 }
 
 function normalizeHost(rawHost?: string | null): string {
   if (!rawHost) return "";
-  return rawHost
+  const firstCandidate = rawHost.split(",")[0] ?? "";
+  return firstCandidate
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
@@ -68,11 +77,19 @@ export function resolveMeshNetwork(options?: {
     return "testnet";
   }
 
-  const host = normalizeHost(
-    options?.hostOrOrigin ?? extractHostOrOriginFromReq(options?.req)
-  );
-  if (isMainnetHostname(host)) return "mainnet";
-  if (TESTNET_HOSTS.has(host)) return "testnet";
+  const candidates = options?.hostOrOrigin
+    ? options.hostOrOrigin
+        .split(",")
+        .map((part) => normalizeHost(part))
+        .filter(Boolean)
+    : extractHostCandidatesFromReq(options?.req);
+
+  for (const host of candidates) {
+    if (isMainnetHostname(host)) return "mainnet";
+  }
+  for (const host of candidates) {
+    if (TESTNET_HOSTS.has(host)) return "testnet";
+  }
 
   return process.env.NEXT_PUBLIC_PI_SANDBOX === "false" ? "mainnet" : "testnet";
 }
@@ -180,13 +197,15 @@ export interface RuntimeRealmDiagnostics {
   piSandbox: boolean;
   sandboxEnvMismatch: boolean;
   databaseName: string | null;
+  mongoUriDatabaseName: string | null;
+  dbUriNameMismatch: boolean;
   sharedTestnetDbSuspected: boolean;
   warnings: string[];
 }
 
 /**
  * Non-destructive runtime diagnostics for /api/health, /api/mesh/health, and /api/runtime-config.
- * Never exposes credentials or raw connection strings—only the sanitized DB name and isolation flags.
+ * Never exposes credentials or raw connection strings—only sanitized DB names and isolation flags.
  */
 export function buildRuntimeRealmDiagnostics(
   meshEnv: Pick<ResolvedMeshEnv, "network" | "realm" | "sandbox">
@@ -195,16 +214,30 @@ export function buildRuntimeRealmDiagnostics(
   const piSandbox = isMainnet ? false : Boolean(meshEnv.sandbox);
   const sandboxEnvMismatch =
     isMainnet && process.env.NEXT_PUBLIC_PI_SANDBOX !== "false";
-  const databaseName = extractSafeDatabaseName(
-    process.env.DATABASE_URL || process.env.MONGODB_URI || null
+  const primaryDbName = extractSafeDatabaseName(process.env.DATABASE_URL || null);
+  const mongoUriDatabaseName = extractSafeDatabaseName(process.env.MONGODB_URI || null);
+  const databaseName = primaryDbName || mongoUriDatabaseName;
+  const dbUriNameMismatch = Boolean(
+    primaryDbName && mongoUriDatabaseName && primaryDbName !== mongoUriDatabaseName
   );
   const sharedTestnetDbSuspected =
     isMainnet &&
-    Boolean(databaseName && /(alpha|testnet|sandbox|academy|dev)/i.test(databaseName));
+    Boolean(
+      (primaryDbName && /(alpha|testnet|sandbox|academy|dev)/i.test(primaryDbName)) ||
+        (mongoUriDatabaseName &&
+          /(alpha|testnet|sandbox|academy|dev)/i.test(mongoUriDatabaseName))
+    );
 
   const warnings: string[] = [];
   if (sandboxEnvMismatch) {
-    warnings.push("MAINNET_SANDBOX_ENV_MISMATCH: NEXT_PUBLIC_PI_SANDBOX is not 'false' on Mainnet host.");
+    warnings.push(
+      "MAINNET_SANDBOX_ENV_MISMATCH: NEXT_PUBLIC_PI_SANDBOX is not 'false' on Mainnet host."
+    );
+  }
+  if (dbUriNameMismatch) {
+    warnings.push(
+      `DB_URI_NAME_MISMATCH: DATABASE_URL targets '${primaryDbName}' while MONGODB_URI targets '${mongoUriDatabaseName}'.`
+    );
   }
   if (sharedTestnetDbSuspected && databaseName) {
     warnings.push(
@@ -218,6 +251,8 @@ export function buildRuntimeRealmDiagnostics(
     piSandbox,
     sandboxEnvMismatch,
     databaseName,
+    mongoUriDatabaseName,
+    dbUriNameMismatch,
     sharedTestnetDbSuspected,
     warnings,
   };

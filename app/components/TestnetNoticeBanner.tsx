@@ -1,19 +1,18 @@
 // app/components/TestnetNoticeBanner.tsx
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { ShieldAlert, ShieldCheck, Info, GraduationCap, Coins } from 'lucide-react';
-import { resolveIsMainnetClient } from '@/lib/pi/piClientEnv';
+import { useIsMainnet } from '@/context/RealmContext';
 
-export function TestnetNoticeBanner() {
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
-  );
+interface TestnetNoticeBannerProps {
+  initialIsMainnet?: boolean;
+}
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-  }, []);
+export function TestnetNoticeBanner({
+  initialIsMainnet,
+}: TestnetNoticeBannerProps = {}) {
+  const isMainnet = useIsMainnet(initialIsMainnet);
 
   if (isMainnet) {
     return (

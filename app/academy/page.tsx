@@ -25,10 +25,8 @@ import {
   type AcademyModuleKey,
   type PiCurriculumTopicId,
 } from '@/lib/governance/academyCurriculum';
-import {
-  CANONICAL_TESTNET_PINET_ORIGIN,
-  resolveIsMainnetClient,
-} from '@/lib/pi/piClientEnv';
+import { CANONICAL_TESTNET_PINET_ORIGIN } from '@/lib/pi/piClientEnv';
+import { useIsMainnet } from '@/context/RealmContext';
 import {
   Loader2,
   AlertTriangle,
@@ -98,14 +96,7 @@ export default function AcademyPage() {
   const [sortingRemote, setSortingRemote] =
     useState<SortingEvaluationWithStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isMainnet, setIsMainnet] = useState<boolean>(
-    () => process.env.NEXT_PUBLIC_PI_SANDBOX === 'false'
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    setIsMainnet(resolveIsMainnetClient(window.location.hostname));
-  }, []);
+  const isMainnet = useIsMainnet();
 
   const academySandboxUrl = `${CANONICAL_TESTNET_PINET_ORIGIN}/academy`;
 
