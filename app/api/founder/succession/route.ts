@@ -3,6 +3,11 @@ import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { validateToken } from "@/lib/auth/token-validation";
 import { prisma } from "@/lib/prisma";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  resolveHeirSuccessionContractId,
+  resolvePasskeyAccountContractId,
+} from "@/lib/soroban-config";
 
 export const dynamic = "force-dynamic";
 
@@ -124,11 +129,17 @@ export async function GET(req: NextRequest) {
       latestEvent?.timestamp ||
       new Date();
     const lastCheckInIso = new Date(lastCheckInDate).toISOString();
+    const resolvedNetwork = resolveMeshNetwork({ req });
+    const heirContractId =
+      resolvedNetwork === "testnet" ? resolveHeirSuccessionContractId() : "";
+    const passkeyContractId =
+      resolvedNetwork === "testnet" ? resolvePasskeyAccountContractId() : "";
 
     return NextResponse.json(
       {
         success: true,
         uid: requestedUid,
+        network: resolvedNetwork,
         state,
         descendantsStatus:
           state === "DESCENDANTS_ACTIVE"
@@ -144,6 +155,19 @@ export async function GET(req: NextRequest) {
           state === "SUCCESSION_GRACE" && latestPayload?.graceEndsAt
             ? String(latestPayload.graceEndsAt)
             : null,
+        onChainSuccession: {
+          network: resolvedNetwork,
+          wasmCrate: "contracts/heir_succession",
+          passkeyCrate: "contracts/passkey_account",
+          heirContractId: heirContractId || null,
+          passkeyContractId: passkeyContractId || null,
+          mode:
+            resolvedNetwork === "testnet" && heirContractId
+              ? "TESTNET_SOROBAN_DEPLOYED"
+              : resolvedNetwork === "testnet"
+              ? "TESTNET_WASM_READY"
+              : "LEDGER_ONLY_AWAITING_MAINNET_SOROBAN",
+        },
       },
       { status: 200 }
     );
