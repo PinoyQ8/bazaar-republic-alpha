@@ -16,7 +16,10 @@ import {
   User,
   ExternalLink,
   Award,
+  MessageSquare,
 } from 'lucide-react';
+import { useIsMainnet } from '@/context/RealmContext';
+import type { SellerDisputeResponseInfo } from '@/lib/escrow/settlementDisplay';
 
 export interface ElderDisputeModalProps {
   isOpen: boolean;
@@ -34,6 +37,7 @@ export interface ElderDisputeModalProps {
     bondAmount?: number;
     serviceDescription?: string;
     consumerClaim?: string;
+    sellerDisputeResponse?: SellerDisputeResponseInfo | null;
     zkProofHash?: string;
     votesForConsumer?: number;
     votesForMerchant?: number;
@@ -51,6 +55,7 @@ export default function ElderDisputeModal({
   disputeData,
   onVoteSuccess,
 }: ElderDisputeModalProps) {
+  const isMainnet = useIsMainnet();
   const [selectedDecision, setSelectedDecision] = useState<'CONSUMER' | 'MERCHANT' | null>(null);
   const [isSigning, setIsSigning] = useState<boolean>(false);
   const [voteSubmitted, setVoteSubmitted] = useState<boolean>(false);
@@ -195,8 +200,17 @@ export default function ElderDisputeModal({
       if (typeof payload?.settlementLedger?.rewardPerElderMbzr === 'number') {
         setSettledPerElder(payload.settlementLedger.rewardPerElderMbzr);
       }
+      const modeLabel =
+        payload?.settlementMode === 'ON_CHAIN_VERIFIED' ||
+        payload?.settlementMode === 'ON_CHAIN'
+          ? 'On-Chain Settled'
+          : payload?.settlementMode === 'A2U'
+          ? 'Pi A2U Payout'
+          : payload?.settlementMode === 'LEDGER_ONLY'
+          ? 'Ledger-Recorded (LEDGER_ONLY)'
+          : '';
       setStatusMessage(
-        `Settled (${payload?.winningOutcome || ruling}) · Escrow: ${payload?.escrowStatus || 'FINALIZED'}`
+        `Settled (${payload?.winningOutcome || ruling}) · Escrow: ${payload?.escrowStatus || 'FINALIZED'}${modeLabel ? ` · ${modeLabel}` : ''}`
       );
       setVoteSubmitted(true);
       if (onVoteSuccess) onVoteSuccess();
@@ -256,27 +270,42 @@ export default function ElderDisputeModal({
           </button>
         </div>
 
-        <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs tabular-nums">
+        <div
+          className={`bg-slate-950 border border-slate-800 p-3 rounded-xl grid gap-2.5 font-mono text-xs tabular-nums ${
+            isMainnet ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
+          }`}
+        >
           <div className="min-w-0">
             <span className="text-slate-400 text-xs block truncate">Vault Value</span>
             <span className="text-sm font-semibold text-amber-300 block truncate mt-0.5">
-              {safeEscrowAmount.toFixed(1)} PI
+              {safeEscrowAmount.toFixed(2)} PI
             </span>
           </div>
-          <div className="min-w-0">
-            <span className="text-slate-400 text-xs block truncate">Challenger Bond</span>
-            <span className="text-sm font-semibold text-cyan-300 block truncate mt-0.5">
-              {safeBondAmount.toLocaleString()} mBZR
-            </span>
-          </div>
-          <div className="min-w-0 col-span-2 sm:col-span-1">
-            <span className="text-slate-400 text-xs block truncate">
-              {settledPerElder !== null ? 'Settled Elder Yield' : 'Est. Elder Yield'}
-            </span>
-            <span className="text-sm font-semibold text-emerald-300 block truncate mt-0.5">
-              +{(settledPerElder ?? estYieldPerElder).toFixed(2)} mBZR
-            </span>
-          </div>
+          {isMainnet ? (
+            <div className="min-w-0">
+              <span className="text-slate-400 text-xs block truncate">Settlement Asset</span>
+              <span className="text-sm font-semibold text-emerald-300 block truncate mt-0.5">
+                Native Pi (PI) Only
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <span className="text-slate-400 text-xs block truncate">Challenger Bond</span>
+                <span className="text-sm font-semibold text-cyan-300 block truncate mt-0.5">
+                  {safeBondAmount.toLocaleString()} mBZR
+                </span>
+              </div>
+              <div className="min-w-0 col-span-2 sm:col-span-1">
+                <span className="text-slate-400 text-xs block truncate">
+                  {settledPerElder !== null ? 'Settled Elder Yield' : 'Est. Elder Yield'}
+                </span>
+                <span className="text-sm font-semibold text-emerald-300 block truncate mt-0.5">
+                  +{(settledPerElder ?? estYieldPerElder).toFixed(2)} mBZR
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="space-y-2.5 text-xs">
@@ -309,6 +338,31 @@ export default function ElderDisputeModal({
               &ldquo;{safeClaim}&rdquo;
             </p>
           </div>
+
+          {disputeData?.sellerDisputeResponse && (
+            <div className="bg-cyan-950/25 border border-cyan-800/60 p-3 rounded-xl space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-mono text-xs text-cyan-300 font-semibold flex items-center gap-1.5 uppercase">
+                  <MessageSquare size={13} className="shrink-0 text-cyan-400" />
+                  <span>Seller Dispute Response</span>
+                </span>
+                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  {new Date(disputeData.sellerDisputeResponse.respondedAt).toLocaleString([], {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              </div>
+              <p className="text-slate-200 text-sm leading-relaxed wrap-break-word">
+                {disputeData.sellerDisputeResponse.response}
+              </p>
+              {disputeData.sellerDisputeResponse.evidenceRef && (
+                <p className="font-mono text-xs text-cyan-300 break-all">
+                  Evidence Ref: {disputeData.sellerDisputeResponse.evidenceRef}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="bg-cyan-950/25 border border-cyan-800/60 p-3 rounded-xl space-y-2">
             <div className="flex flex-wrap justify-between items-center gap-1.5">

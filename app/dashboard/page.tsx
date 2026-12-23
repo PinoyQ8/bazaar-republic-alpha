@@ -13,6 +13,9 @@ import {
   Lock,
   Crown,
   Sliders,
+  Smartphone,
+  ShoppingBag,
+  Store,
 } from "lucide-react";
 import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
@@ -199,6 +202,64 @@ export default function DashboardPage({
           </button>
         </div>
       </header>
+
+      {/* Buyer (Pi Browser) vs. SoloHost (Seller) Role Switcher */}
+      <section
+        aria-label="Buyer and Seller Commerce Roles"
+        className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Commerce Roles · Native Pi (PI)
+          </span>
+          <Link
+            href="/mesh"
+            className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
+          >
+            <span>Role Overview</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <Link
+            href="/dashboard/marketplace"
+            className="min-h-14 rounded-xl border border-emerald-800/70 bg-emerald-950/25 hover:border-emerald-600/80 p-3 flex items-start justify-between gap-2.5 transition-colors duration-150"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Smartphone className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" strokeWidth={1.75} />
+              <div className="min-w-0">
+                <div className="font-mono text-[11px] font-semibold uppercase text-emerald-300 flex items-center gap-1">
+                  <ShoppingBag className="w-3 h-3 shrink-0" strokeWidth={2} />
+                  <span className="truncate">Pi Browser · Buyer</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-snug mt-0.5">
+                  Browse Marketplace, pay in native Pi (48h escrow), and confirm delivery.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" strokeWidth={1.75} />
+          </Link>
+
+          <Link
+            href="/mesh/node"
+            className="min-h-14 rounded-xl border border-cyan-800/70 bg-cyan-950/20 hover:border-cyan-600/80 p-3 flex items-start justify-between gap-2.5 transition-colors duration-150"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Store className="w-4 h-4 shrink-0 text-cyan-400 mt-0.5" strokeWidth={1.75} />
+              <div className="min-w-0">
+                <div className="font-mono text-[11px] font-semibold uppercase text-cyan-300 truncate">
+                  SoloHost · Seller Fulfillment
+                </div>
+                <p className="text-xs text-slate-300 leading-snug mt-0.5">
+                  Manage Online Pi Escrow Fulfillment, mark deliveries, and respond to disputes.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 shrink-0 text-cyan-400 mt-0.5" strokeWidth={1.75} />
+          </Link>
+        </div>
+      </section>
 
       {/* Dev / Founder 5-Tier RBAC Preview Switcher */}
       {canShowPreviewBar && (

@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Scale,
+  PackageCheck,
+  MessageSquare,
 } from 'lucide-react';
 import {
   SoloHostQrModal,
@@ -28,6 +30,13 @@ import {
   buildBearerAuthHeaders,
   sanitizeClientBearerToken,
 } from '@/lib/auth/client-token';
+import {
+  normalizeClientSettlementMode,
+  resolveSettlementDisclosure,
+  type SellerDeliveryInfo,
+  type SellerDisputeResponseInfo,
+  type SettlementModeValue,
+} from '@/lib/escrow/settlementDisplay';
 
 export interface VaultLookupCacheEntry {
   found: boolean;
@@ -59,6 +68,9 @@ export interface EscrowCardProps {
   piTxid?: string | null;
   paymentId?: string | null;
   sorobanTxHash?: string | null;
+  sellerDelivery?: SellerDeliveryInfo | null;
+  sellerDisputeResponse?: SellerDisputeResponseInfo | null;
+  settlementMode?: SettlementModeValue | null;
   approvalMode?: EscrowApprovalMode;
   /** Optional legacy override: true forces QR handoff, false forces direct execution. */
   requireQrApproval?: boolean;
@@ -125,6 +137,17 @@ function extractCachedEscrowDetails(
       typeof v.soroban_tx_hash === 'string' ? v.soroban_tx_hash : null,
     service_description:
       typeof v.service_description === 'string' ? v.service_description : null,
+    seller_delivery:
+      v.seller_delivery && typeof v.seller_delivery === 'object'
+        ? (v.seller_delivery as SellerDeliveryInfo)
+        : null,
+    seller_dispute_response:
+      v.seller_dispute_response && typeof v.seller_dispute_response === 'object'
+        ? (v.seller_dispute_response as SellerDisputeResponseInfo)
+        : null,
+    settlement_mode: normalizeClientSettlementMode(v.settlement_mode),
+    settlement_ref:
+      typeof v.settlement_ref === 'string' ? v.settlement_ref : null,
     dispute,
   };
 }
@@ -139,6 +162,9 @@ export function EscrowCard({
   piTxid,
   paymentId,
   sorobanTxHash,
+  sellerDelivery,
+  sellerDisputeResponse,
+  settlementMode,
   approvalMode = 'auto',
   requireQrApproval,
   nodeId,
@@ -151,6 +177,8 @@ export function EscrowCard({
     text: string;
   } | null>(null);
   const [actionTxHash, setActionTxHash] = useState<string | null>(null);
+  const [actionSettlementMode, setActionSettlementMode] =
+    useState<SettlementModeValue | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingDirectAction>(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [qrChallenge, setQrChallenge] = useState<EscrowChallengeInput | null>(
@@ -206,6 +234,18 @@ export function EscrowCard({
     escrow?.soroban_tx_hash ||
     sorobanTxHash ||
     (hookTxHash && hookTxHash !== displayPiTxid ? hookTxHash : null);
+  const activeSellerDelivery = escrow?.seller_delivery ?? sellerDelivery ?? null;
+  const activeSellerDisputeResponse =
+    escrow?.seller_dispute_response ?? sellerDisputeResponse ?? null;
+  const activeSettlementDisclosure =
+    escrow && (escrow.status === 'Released' || escrow.status === 'Refunded')
+      ? resolveSettlementDisclosure({
+          settlementMode:
+            actionSettlementMode || escrow.settlement_mode || settlementMode,
+          sorobanTxHash: displaySorobanTxHash,
+          isRefund: escrow.status === 'Refunded',
+        })
+      : null;
 
   const activeDispute = useMemo(() => {
     if (escrow?.dispute) return escrow.dispute;
@@ -450,13 +490,26 @@ export function EscrowCard({
       if (returnedSorobanHash) {
         setActionTxHash(returnedSorobanHash);
       }
+      const returnedMode = normalizeClientSettlementMode(data?.settlementMode);
+      if (returnedMode) {
+        setActionSettlementMode(returnedMode);
+      }
+
+      const modeTag =
+        returnedMode === 'ON_CHAIN' || returnedMode === 'ON_CHAIN_VERIFIED'
+          ? ' (On-Chain Settled)'
+          : returnedMode === 'A2U'
+          ? ' (Pi A2U Payout)'
+          : returnedMode === 'LEDGER_ONLY'
+          ? ' (Ledger-Recorded · LEDGER_ONLY)'
+          : '';
 
       const successText =
         action === 'DISPUTE'
           ? `Dispute opened (${Array.isArray(data?.selectedElders) ? data.selectedElders.length : 5}-Elder panel assigned).`
           : action === 'REFUND'
-          ? '48h timelock refund executed and synced to ledger.'
-          : 'Buyer delivery confirmed. Locked Pi released to Seller.';
+          ? `48h timelock refund executed${modeTag}.`
+          : `Buyer delivery confirmed. Locked Pi released to Seller${modeTag}.`;
 
       setActionFeedback({ type: 'ok', text: successText });
       setPendingAction(null);
@@ -698,6 +751,28 @@ export function EscrowCard({
 
           {escrow.status === 'Locked' && (
             <div className="space-y-2 pt-2.5 border-t border-slate-800">
+              {activeSellerDelivery?.delivered && (
+                <div className="rounded-xl border border-cyan-800/70 bg-cyan-950/30 p-2.5 space-y-1 text-left">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-cyan-200 font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <PackageCheck size={13} className="shrink-0 text-cyan-300" />
+                      <span>SELLER MARKED DELIVERED</span>
+                    </span>
+                    <span className="text-[11px] font-normal text-cyan-300/90 tabular-nums">
+                      {new Date(activeSellerDelivery.deliveredAt).toLocaleString([], {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </span>
+                  </div>
+                  {activeSellerDelivery.note && (
+                    <p className="font-sans text-xs text-slate-200 break-words">
+                      Note: &ldquo;{activeSellerDelivery.note}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
+
               {!isExpired && (
                 <button
                   type="button"
@@ -853,7 +928,31 @@ export function EscrowCard({
                   </div>
                   {activeDispute.reason && (
                     <p className="font-sans text-slate-300 break-words">
-                      Claim: &ldquo;{activeDispute.reason}&rdquo;
+                      Buyer Claim: &ldquo;{activeDispute.reason}&rdquo;
+                    </p>
+                  )}
+                </div>
+              )}
+              {activeSellerDisputeResponse && (
+                <div className="rounded-lg border border-cyan-800/60 bg-slate-950/90 p-2 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-cyan-300 font-semibold">
+                    <span className="inline-flex items-center gap-1">
+                      <MessageSquare size={12} className="shrink-0" />
+                      <span>SELLER RESPONSE</span>
+                    </span>
+                    <span className="font-normal text-slate-400 tabular-nums">
+                      {new Date(activeSellerDisputeResponse.respondedAt).toLocaleString([], {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </span>
+                  </div>
+                  <p className="font-sans text-xs text-slate-200 break-words">
+                    {activeSellerDisputeResponse.response}
+                  </p>
+                  {activeSellerDisputeResponse.evidenceRef && (
+                    <p className="text-[11px] text-cyan-300 break-all">
+                      Evidence: {activeSellerDisputeResponse.evidenceRef}
                     </p>
                   )}
                 </div>
@@ -877,44 +976,66 @@ export function EscrowCard({
           )}
 
           {escrow.status === 'Released' && (
-            <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-300">
+            <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/60 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-emerald-300">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={13} className="shrink-0" />
                   <span>RELEASED TO SELLER (MERCHANT)</span>
                 </span>
-                {activeDispute && (
-                  <span className="text-emerald-200 font-normal">
-                    Elder Ruling ({activeDispute.votesForMerchant}/5)
+                {activeSettlementDisclosure && (
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                      activeSettlementDisclosure.tone === 'emerald'
+                        ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
+                        : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
+                    }`}
+                  >
+                    {activeSettlementDisclosure.badge}
                   </span>
                 )}
               </div>
               <p className="text-xs font-sans text-slate-300">
                 {activeDispute
-                  ? '5-Elder arbitration resolved this dispute in favor of the Seller.'
+                  ? `5-Elder arbitration resolved this dispute in favor of the Seller (${activeDispute.votesForMerchant}/5).`
                   : 'Buyer confirmed delivery and released the locked Pi to the Seller.'}
               </p>
+              {activeSettlementDisclosure && (
+                <p className="text-[11px] font-sans text-slate-400 leading-snug">
+                  {activeSettlementDisclosure.detail}
+                </p>
+              )}
             </div>
           )}
 
           {escrow.status === 'Refunded' && (
-            <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-800/60 space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-cyan-300">
+            <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-800/60 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-cyan-300">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={13} className="shrink-0" />
                   <span>REFUNDED TO BUYER (CONSUMER)</span>
                 </span>
-                {activeDispute && (
-                  <span className="text-cyan-200 font-normal">
-                    Elder Ruling ({activeDispute.votesForConsumer}/5)
+                {activeSettlementDisclosure && (
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                      activeSettlementDisclosure.tone === 'emerald'
+                        ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
+                        : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
+                    }`}
+                  >
+                    {activeSettlementDisclosure.badge}
                   </span>
                 )}
               </div>
               <p className="text-xs font-sans text-slate-300">
                 {activeDispute
-                  ? '5-Elder arbitration resolved this dispute in favor of the Buyer.'
+                  ? `5-Elder arbitration resolved this dispute in favor of the Buyer (${activeDispute.votesForConsumer}/5).`
                   : 'Escrow was refunded back to the Buyer under the 48h timelock.'}
               </p>
+              {activeSettlementDisclosure && (
+                <p className="text-[11px] font-sans text-slate-400 leading-snug">
+                  {activeSettlementDisclosure.detail}
+                </p>
+              )}
             </div>
           )}
         </div>

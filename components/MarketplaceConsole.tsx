@@ -317,10 +317,10 @@ export default function MarketplaceConsole({
             <Server className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
             <div className="min-w-0">
               <div className="font-mono text-[11px] font-semibold text-cyan-300 uppercase">
-                SoloHost Node · Seller Fulfillment
+                SoloHost · Online Pi Escrow Fulfillment
               </div>
               <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                Fulfill locked orders, run Counter POS, and track settlements on your SoloHost node.
+                Mark LOCKED Pi orders delivered, respond to disputes, and track settlements on SoloHost.
               </p>
             </div>
           </Link>
@@ -614,13 +614,13 @@ export default function MarketplaceConsole({
             <p className="text-slate-300 leading-relaxed">
               Publish Pi-priced listings below, then fulfill locked Buyer orders and monitor settlements from your SoloHost Node or Counter POS.
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Link
                 href="/mesh/node"
                 className="min-h-10 px-3 py-2 rounded-xl border border-cyan-700/70 bg-slate-950 hover:border-cyan-500 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <Server className="h-3.5 w-3.5 shrink-0" />
-                <span>SoloHost Fulfillment</span>
+                <span>Online Pi Escrow Fulfillment</span>
               </Link>
               <Link
                 href="/pos/orders"

@@ -4,13 +4,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Home, GraduationCap, Activity, ArrowRight, Shield, Coins } from 'lucide-react';
+import { Menu, X, Home, ShoppingBag, Store, Activity, ArrowRight, Shield, Coins } from 'lucide-react';
 import { useIsMainnet } from '@/context/RealmContext';
 
 const DRAWER_LINKS = [
-  { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
-  { href: '/dashboard/marketplace', label: 'Community Marketplace', description: 'Browse listings & protected trades', accent: 'text-cyan-300' },
+  { href: '/mesh', label: 'Buyer vs. Seller Hub', description: 'Pi Browser Buyer & SoloHost Seller role split', accent: 'text-emerald-300' },
+  { href: '/dashboard/marketplace', label: 'Community Marketplace', description: 'Pi Browser Buyer catalog & Seller listings', accent: 'text-emerald-300' },
+  { href: '/mesh/node', label: 'SoloHost Seller Fulfillment', description: 'Online Pi Escrow Fulfillment & node queue', accent: 'text-cyan-300' },
   { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & 5-Elder disputes', accent: 'text-cyan-300' },
+  { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
   { href: '/academy', label: 'Pioneer Academy', description: '4-step guide & level upgrades', accent: 'text-emerald-300' },
   { href: '/governance', label: 'Community Votes', description: 'Web3 DAO Hub · Proposals, 5-chamber votes & rulings', accent: 'text-cyan-300' },
   { href: '/menu', label: 'Menu & Services', description: 'Services, account status & settings', accent: 'text-slate-200' },
@@ -154,33 +156,33 @@ export default function MeshMobileNav({
         aria-label="Mobile Navigation"
         className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950 pb-[max(2.75rem,env(safe-area-inset-bottom))]"
       >
-        <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto px-2 pt-1.5 pb-1">
+        <div className="grid grid-cols-5 gap-1 max-w-lg mx-auto px-2 pt-1.5 pb-1">
           <Link
-            href="/dashboard"
+            href="/dashboard/marketplace"
             onClick={closeDrawer}
-            aria-current={isActive('/dashboard') && !isDrawerOpen ? 'page' : undefined}
+            aria-current={isActive('/dashboard/marketplace') && !isDrawerOpen ? 'page' : undefined}
             className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
-              isActive('/dashboard') && !isDrawerOpen
-                ? 'bg-slate-900 text-amber-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Home className="w-5 h-5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Vault</span>
-          </Link>
-
-          <Link
-            href="/academy"
-            onClick={closeDrawer}
-            aria-current={isActive('/academy') && !isDrawerOpen ? 'page' : undefined}
-            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
-              isActive('/academy') && !isDrawerOpen
+              isActive('/dashboard/marketplace') && !isDrawerOpen
                 ? 'bg-slate-900 text-emerald-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <GraduationCap className="w-5 h-5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Academy</span>
+            <ShoppingBag className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Market</span>
+          </Link>
+
+          <Link
+            href="/mesh/node"
+            onClick={closeDrawer}
+            aria-current={isActive('/mesh/node') && !isDrawerOpen ? 'page' : undefined}
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+              isActive('/mesh/node') && !isDrawerOpen
+                ? 'bg-slate-900 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Store className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Seller</span>
           </Link>
 
           <Link
@@ -193,8 +195,22 @@ export default function MeshMobileNav({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Activity className="w-5 h-5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Escrow</span>
+            <Activity className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Escrow</span>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            onClick={closeDrawer}
+            aria-current={isActive('/dashboard') && !isDrawerOpen ? 'page' : undefined}
+            className={`min-h-11 min-w-0 rounded-lg px-1 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+              isActive('/dashboard') && !isDrawerOpen
+                ? 'bg-slate-900 text-amber-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Home className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Vault</span>
           </Link>
 
           <button
@@ -208,8 +224,8 @@ export default function MeshMobileNav({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Menu className="w-5 h-5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-xs uppercase tracking-tight max-w-full truncate whitespace-nowrap">Menu</span>
+            <Menu className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Menu</span>
           </button>
         </div>
       </nav>
