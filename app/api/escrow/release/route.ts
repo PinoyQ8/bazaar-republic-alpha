@@ -24,6 +24,11 @@ import {
 } from "@/lib/pos/wholesale-restock";
 import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
 import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  applyEscrowTrustScoreDelta,
+  ESCROW_TRUST_DELTAS,
+} from "@/lib/mesh/trustScoreUpdater";
 
 export const dynamic = "force-dynamic";
 
@@ -337,6 +342,29 @@ export async function POST(req: NextRequest) {
       subroute: "/mesh/node",
       reqHeaders: req.headers,
     });
+
+    // Academy (Testnet) only: update live TrustScore for seller and buyer on clean escrow completion (fail-safe)
+    const releaseNetwork = resolveMeshNetwork({ req });
+    if (releaseNetwork === "testnet") {
+      const releaseTrustTargets = Array.from(
+        new Set(
+          [existing?.providerId, existing?.consumerUid]
+            .map((id) => String(id || "").trim())
+            .filter((id) => id.length > 0)
+        )
+      );
+      await Promise.all(
+        releaseTrustTargets.map((identifier) =>
+          applyEscrowTrustScoreDelta({
+            identifier,
+            baseDelta: ESCROW_TRUST_DELTAS.RELEASE_REWARD,
+            event: "ESCROW_RELEASED",
+            refId: escrowId,
+            network: "testnet",
+          })
+        )
+      );
+    }
 
     return NextResponse.json({
       success: true,

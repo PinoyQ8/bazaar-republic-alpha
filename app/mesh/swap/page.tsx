@@ -278,13 +278,13 @@ export default function MeshSwapPage() {
     try {
       const response = await fetch('/api/swap', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           direction: swapDirection,
           amountUnits: grossInputUnits.toString(),
           pioneerUid: activeUid,
           exactPeg: exactPegMode,
-          ...(exactPegMode ? { rebateBps: BPS_DENOMINATOR.toString() } : {}),
         }),
       });
 

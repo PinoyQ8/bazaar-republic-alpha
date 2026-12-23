@@ -434,6 +434,70 @@ async function main() {
     assert.equal(snapshotAfter, snapshotBefore);
   });
 
+  await runTest("7. TrustScore [0..100] -> [0.25x..1.25x] scaling & non-trapped MBZR_TO_PI redemption", () => {
+    const pool = buildActiveGenesisPool();
+    const epoch = buildActiveEpoch();
+
+    // TS = 100 reaches 1.25x (12,500 bps); TS = 80 is baseline 1.00x (10,000 bps); TS <= 20 floors at 0.25x (2,500 bps)
+    const highTrust = evaluateGenesisSwapQuota({
+      direction: "PI_TO_MBZR",
+      grossInputUnits: piWholeToStroops(1n),
+      pool,
+      activeEpoch: epoch,
+      pioneer: buildPioneer({ trustScore: 100 }),
+    });
+    const baseTrust = evaluateGenesisSwapQuota({
+      direction: "PI_TO_MBZR",
+      grossInputUnits: piWholeToStroops(1n),
+      pool,
+      activeEpoch: epoch,
+      pioneer: buildPioneer({ trustScore: 80 }),
+    });
+    const lowTrust = evaluateGenesisSwapQuota({
+      direction: "PI_TO_MBZR",
+      grossInputUnits: piWholeToStroops(1n),
+      pool,
+      activeEpoch: epoch,
+      pioneer: buildPioneer({ trustScore: 15 }),
+    });
+    assert.equal(highTrust.quota.factors.trustFactorBps, 12_500n);
+    assert.equal(baseTrust.quota.factors.trustFactorBps, 10_000n);
+    assert.equal(lowTrust.quota.factors.trustFactorBps, 2_500n);
+    assert.ok(
+      highTrust.quota.pioneerEffectiveEpochQuotaPiStroops >
+        baseTrust.quota.pioneerEffectiveEpochQuotaPiStroops
+    );
+
+    // Exhausting per-Pioneer mint epoch quota blocks further PI_TO_MBZR minting,
+    // but does NOT trap MBZR_TO_PI redemptions (which strengthen collateral ratio).
+    const exhaustedEpochUsed = highTrust.quota.pioneerEffectiveEpochQuotaPiStroops;
+    const blockedMint = evaluateGenesisSwapQuota({
+      direction: "PI_TO_MBZR",
+      grossInputUnits: piWholeToStroops(1n),
+      pool,
+      activeEpoch: epoch,
+      pioneer: buildPioneer({ epochUsedPiStroops: exhaustedEpochUsed }),
+    });
+    assert.equal(blockedMint.allowed, false);
+    assert.equal(blockedMint.reasonCode, "EPOCH_QUOTA_EXCEEDED");
+
+    const allowedRedeem = evaluateGenesisSwapQuota({
+      direction: "MBZR_TO_PI",
+      grossInputUnits: mbzrWholeToSubunits(5_000n), // 5 Pi redemption
+      pool,
+      activeEpoch: epoch,
+      pioneer: buildPioneer({
+        epochUsedPiStroops: exhaustedEpochUsed,
+        mbzrBalance: 10_000,
+      }),
+    });
+    assert.equal(allowedRedeem.allowed, true);
+    assert.equal(
+      allowedRedeem.quota.remainingEpochQuotaAfterPiStroops,
+      allowedRedeem.quota.remainingEpochQuotaBeforePiStroops
+    );
+  });
+
   console.log(`\nALL ${passed} GENESIS_LP_1000_PI ADAPTER & SWAP QUOTA TESTS PASSED.`);
 }
 

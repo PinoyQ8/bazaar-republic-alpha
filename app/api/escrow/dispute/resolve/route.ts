@@ -15,6 +15,10 @@ import {
 } from "@/lib/escrow/escrowAuth";
 import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
+import {
+  applyEscrowTrustScoreDelta,
+  ESCROW_TRUST_DELTAS,
+} from "@/lib/mesh/trustScoreUpdater";
 
 export const dynamic = "force-dynamic";
 
@@ -1011,8 +1015,29 @@ export async function POST(req: NextRequest) {
     });
 
     // Mainnet uses native Pi (PI) accounting only; legacy mBZR bond slashing/crediting
-    // remains active exclusively in Testnet/Academy Sandbox mode.
+    // and live TrustScore dispute adjustments remain active exclusively in Testnet/Academy Sandbox mode.
     if (!isMainnet) {
+      await Promise.all([
+        loserUid
+          ? applyEscrowTrustScoreDelta({
+              identifier: loserUid,
+              baseDelta: ESCROW_TRUST_DELTAS.DISPUTE_LOSER_PENALTY,
+              event: "DISPUTE_LOST",
+              refId: resolvedEscrowId,
+              network: "testnet",
+            })
+          : Promise.resolve(),
+        winnerUid && winnerUid !== loserUid
+          ? applyEscrowTrustScoreDelta({
+              identifier: winnerUid,
+              baseDelta: ESCROW_TRUST_DELTAS.DISPUTE_WINNER_RECOVERY,
+              event: "DISPUTE_WON",
+              refId: resolvedEscrowId,
+              network: "testnet",
+            })
+          : Promise.resolve(),
+      ]);
+
       await debitLoserBondWithLedger(
         db,
         loserUid,
