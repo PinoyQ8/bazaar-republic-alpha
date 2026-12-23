@@ -14,6 +14,7 @@ import {
   recordEscrowAuditLog,
 } from "@/lib/escrow/escrowAuth";
 import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
 
 export const dynamic = "force-dynamic";
 
@@ -962,6 +963,31 @@ export async function POST(req: NextRequest) {
     const resolvedNetwork = resolveMeshNetwork({ req });
     const isMainnet = resolvedNetwork === "mainnet";
 
+    const a2uPayout =
+      principalEscrowPi > 0 && winnerUid
+        ? await executeEscrowA2USettlement({
+            escrowId: resolvedEscrowId,
+            recipientCandidate: winnerUid,
+            amountPi: principalEscrowPi,
+            direction: "DISPUTE_PAYOUT",
+            memo: `Bazaar Dispute ${resolvedEscrowId} (${finalRuling})`,
+            reqHeaders: req.headers,
+            explicitNetwork: resolvedNetwork,
+          })
+        : {
+            attempted: false,
+            ok: false,
+            skippedReason: "MISSING_WINNER_OR_AMOUNT",
+          };
+
+    const effectiveSettlementMode:
+      | "ON_CHAIN_VERIFIED"
+      | "A2U"
+      | "LEDGER_ONLY" =
+      a2uPayout.attempted && a2uPayout.ok && a2uPayout.txid
+        ? "A2U"
+        : chainSettlement;
+
     await recordEscrowAuditLog({
       action: "ESCROW_DISPUTE_RESOLVED",
       nodeId: cleanElderUid || winnerUid || "5_elder_panel",
@@ -973,10 +999,12 @@ export async function POST(req: NextRequest) {
         escrowStatus: finalEscrowStatus,
         asset: "PI",
         principalEscrowPi,
-        settlementMode: chainSettlement,
+        settlementMode: effectiveSettlementMode,
         resolutionRef,
         txHash: onChainTxHash,
         piTxid: existingPiTxid,
+        a2uPaymentId: a2uPayout.paymentId || null,
+        a2uTxid: a2uPayout.txid || null,
         network: resolvedNetwork,
         resolvedAt: nowIso,
       },
@@ -1020,11 +1048,22 @@ export async function POST(req: NextRequest) {
         success: true,
         asset: "PI",
         network: resolvedNetwork,
-        txHash: onChainTxHash || existingPiTxid,
+        txHash: a2uPayout.txid || onChainTxHash || existingPiTxid,
         piTxid: existingPiTxid,
         sorobanTxHash: onChainTxHash || rawEscrow?.sorobanTxHash || null,
+        a2uPaymentId: a2uPayout.paymentId || null,
+        a2uTxid: a2uPayout.txid || null,
+        a2uPayout: a2uPayout.attempted
+          ? {
+              ok: a2uPayout.ok,
+              alreadyCompleted: Boolean(a2uPayout.alreadyCompleted),
+              paymentId: a2uPayout.paymentId || null,
+              txid: a2uPayout.txid || null,
+              error: a2uPayout.error || null,
+            }
+          : undefined,
         resolutionRef,
-        settlementMode: chainSettlement,
+        settlementMode: effectiveSettlementMode,
         escrowId: resolvedEscrowId,
         disputeId: disputeObjectId,
         ruling: finalRuling,
@@ -1040,7 +1079,9 @@ export async function POST(req: NextRequest) {
               settlement: {
                 asset: "PI",
                 principalEscrowPi,
-                settlementMode: chainSettlement,
+                settlementMode: effectiveSettlementMode,
+                a2uPaymentId: a2uPayout.paymentId || null,
+                a2uTxid: a2uPayout.txid || null,
                 participatingMajorityElders,
               },
             }

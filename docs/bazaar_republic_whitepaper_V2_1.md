@@ -7,7 +7,7 @@ status: Alpha-to-Beta Transition (Genesis 100 Gated Onboarding)
 network_baseline: Pi Network / Soroban Protocol 28 (Adapter)
 experimental_extensions: Soroban Protocol 30 (Bell) — gated / non-default
 assets: Settlement L1 = Pi (stroops, 10^7 precision); Utility L2 = mBZR (1 Pi = 1,000 mBZR; hard cap 1,000,000,000); retired tickers = BZR, TESTMBZR
-db_schema: MongoDB rs0 (bzr-db) + Prisma v2.7.2
+db_schema: MongoDB rs0 (bzr-db) + Prisma v6.19.3
 license: Pi Open Source (PiOS)
 repository: https://github.com/PinoyQ8/bazaar-republic-alpha
 Table of Contents
@@ -41,8 +41,8 @@ This document establishes the official v2.1 specification for Bazaar Republic, r
 Permanent Asset Retirements: The standalone utility token ticker BZR, the legacy EVM contract BazaarToken.sol, all historical references to a 1:1 Pi:BZR parity peg, and ephemeral sandbox assets (TESTMBZR) are deprecated and removed. All references are redirected to native Pi (Settlement L1) and mBZR (Utility L2).
 Protocol Targeting: Protocol 28 operates as the default, production-grade baseline for the Soroban adapter. Protocol 30 ("Bell") introduces state-archival and multi-auth features but remains strictly gated and isolated under experimental feature flags (EXPERIMENTAL_PROTOCOL_30=false).
 Decoupled Versioning: Three distinct version planes govern the deployment stack:
-Application Runtime: Semantic Versioning (SemVer v2.1.0-alpha).
-Persistence Layer: Prisma CLI & Client pinned strictly to v2.7.2.
+Application Runtime: Semantic Versioning (Spec v2.1-reconciled / Alpha package v0.2.1).
+Persistence Layer: Prisma CLI & Client pinned to v6.19.3 (MongoDB rs0).
 Consensus/Ledger Adapter: Stellar/Soroban Protocol 28 baseline.
 1.2 Working Group Transparency & License
 Primary Architecture & Repository Operator: PinoyQ8 (bazaar-republic-alpha).
@@ -135,8 +135,8 @@ Reward Split: 75% of slashed bonds are distributed pro-rata to majority jurors; 
 Escrow Principal Protection: The underlying transaction principal in dispute remains isolated and is never slashed to subsidize juror payouts.
 Gasless Adjudication Rights: Voting weight scales linearly with bonded mBZR holding duration without requiring separate, speculative governance tokens.
 5. Database, Persistence & Repository Architecture
-5.1 MongoDB Replica Set (bzr-db / rs0) & Prisma v2.7.2 Schema
-Data persistence utilizes a three-member replica set (rs0) backed by Prisma ORM v2.7.2, divided into four functional domains:
+5.1 MongoDB Replica Set (bzr-db / rs0) & Prisma v6.19.3 Schema
+Data persistence utilizes a three-member replica set (rs0) backed by Prisma ORM v6.19.3, divided into four functional domains:
 
 Identity, Registry & Node Telemetry: Stores user profiles, cryptographic public keys, Pi Network UIDs, SoloHost node hardware identifiers, and continuous health heartbeats.
 Escrows, Vaults & Financial Ledgers: Manages state machines for transactional holds, timelocks, vault balances, Stroop deposit confirmations, and transfer journals.

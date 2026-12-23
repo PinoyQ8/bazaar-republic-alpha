@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   Banknote,
   ExternalLink,
+  QrCode,
   RefreshCw,
   Search,
   XCircle,
@@ -13,6 +14,11 @@ import {
 import { usePos } from "@/components/pos/PosContext";
 import { useMarketplaceMode } from "@/hooks/useMarketplaceMode";
 import { formatFiatMinor, formatStroopsToPi } from "@/lib/pos/format";
+import {
+  DirectU2UQrModal,
+  type DirectU2UOrderTarget,
+  type DirectU2UVerifiedResult,
+} from "@/components/pos/DirectU2UQrModal";
 
 interface PosOrderRow {
   id: string;
@@ -54,6 +60,9 @@ export default function PosOrdersPage() {
   // Void dialog state
   const [voidTarget, setVoidTarget] = useState<PosOrderRow | null>(null);
   const [voidReason, setVoidReason] = useState<string>("Customer cancelled");
+
+  // Direct U2U Horizon watcher modal state
+  const [u2uTarget, setU2uTarget] = useState<DirectU2UOrderTarget | null>(null);
 
   const canVoid = Boolean(
     staff?.canVoid ||
@@ -126,6 +135,18 @@ export default function PosOrdersPage() {
       setBusyId(null);
     }
   };
+
+  const handleDirectU2UVerified = useCallback(
+    async (result: DirectU2UVerifiedResult) => {
+      setU2uTarget(null);
+      setNotice({
+        tone: "ok",
+        text: `Order ${result.orderNumber} verified via Direct U2U on Pi ${result.network.toUpperCase()} Horizon (TX ${result.txHash.slice(0, 10)}...).`,
+      });
+      await Promise.all([fetchOrders(), refreshShift()]);
+    },
+    [fetchOrders, refreshShift]
+  );
 
   const handleConfirmVoid = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,15 +338,35 @@ export default function PosOrdersPage() {
 
                         {(order.paymentStatus === "DRAFT" ||
                           order.paymentStatus === "AWAITING_PAYMENT") && (
-                          <button
-                            type="button"
-                            disabled={busyId === order.id}
-                            onClick={() => void handleSettleCash(order)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                          >
-                            <Banknote className="h-3 w-3" />
-                            <span>Pay Cash</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === order.id}
+                              onClick={() =>
+                                setU2uTarget({
+                                  orderId: order.id,
+                                  orderNumber: order.orderNumber,
+                                  receiptToken: order.receiptToken,
+                                  totalPiStroops: order.totalPiStroops,
+                                  totalFiatMinor: order.totalFiatMinor,
+                                })
+                              }
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                            >
+                              <QrCode className="h-3 w-3" />
+                              <span>Direct U2U</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busyId === order.id}
+                              onClick={() => void handleSettleCash(order)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                            >
+                              <Banknote className="h-3 w-3" />
+                              <span>Pay Cash</span>
+                            </button>
+                          </>
                         )}
 
                         {canVoid &&
@@ -353,6 +394,13 @@ export default function PosOrdersPage() {
           </table>
         </div>
       </div>
+
+      <DirectU2UQrModal
+        open={Boolean(u2uTarget)}
+        order={u2uTarget}
+        onClose={() => setU2uTarget(null)}
+        onVerified={handleDirectU2UVerified}
+      />
 
       {/* Void Confirmation Modal */}
       {voidTarget && (

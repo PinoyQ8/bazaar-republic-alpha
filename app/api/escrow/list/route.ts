@@ -222,6 +222,8 @@ export async function GET(req: NextRequest) {
         sellerDisputeResponse: lifecycle.sellerDisputeResponse,
         settlementMode: lifecycle.settlementMode,
         settlementRef: lifecycle.settlementRef,
+        a2uPaymentId: lifecycle.a2uPaymentId,
+        a2uTxid: lifecycle.a2uTxid,
         ...(dispute
           ? {
               disputeId: extractBsonString(dispute._id, ""),

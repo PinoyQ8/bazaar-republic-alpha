@@ -237,6 +237,54 @@ export function resolveStakeContractId(env: EnvRecord = process.env): string {
 }
 
 /**
+ * Resolves the Heir Succession Soroban WASM contract ID (`contracts/heir_succession`).
+ * Strictly isolated by network: Mainnet requires an explicit Mainnet contract ID and
+ * never falls back to Testnet contract IDs.
+ */
+export function resolveHeirSuccessionContractId(
+  env: EnvRecord = process.env
+): string {
+  if (isPiMainnetEnv(env)) {
+    const candidate =
+      cleanEnvValue(env.HEIR_SUCCESSION_MAINNET_CONTRACT_ID) ||
+      cleanEnvValue(env.NEXT_PUBLIC_HEIR_SUCCESSION_MAINNET_CONTRACT_ID) ||
+      "";
+    return candidate && !KNOWN_TESTNET_CONTRACTS.has(candidate)
+      ? candidate
+      : "";
+  }
+
+  return (
+    cleanEnvValue(env.HEIR_SUCCESSION_CONTRACT_ID) ||
+    cleanEnvValue(env.NEXT_PUBLIC_HEIR_SUCCESSION_CONTRACT_ID) ||
+    ""
+  );
+}
+
+/**
+ * Resolves the WebAuthn/Knox Passkey Smart Account Soroban contract ID (`contracts/passkey_account`).
+ */
+export function resolvePasskeyAccountContractId(
+  env: EnvRecord = process.env
+): string {
+  if (isPiMainnetEnv(env)) {
+    const candidate =
+      cleanEnvValue(env.PASSKEY_ACCOUNT_MAINNET_CONTRACT_ID) ||
+      cleanEnvValue(env.NEXT_PUBLIC_PASSKEY_ACCOUNT_MAINNET_CONTRACT_ID) ||
+      "";
+    return candidate && !KNOWN_TESTNET_CONTRACTS.has(candidate)
+      ? candidate
+      : "";
+  }
+
+  return (
+    cleanEnvValue(env.PASSKEY_ACCOUNT_CONTRACT_ID) ||
+    cleanEnvValue(env.NEXT_PUBLIC_PASSKEY_ACCOUNT_CONTRACT_ID) ||
+    ""
+  );
+}
+
+/**
  * Normalizes (`-` -> `_`) and strictly validates a Soroban Symbol identifier.
  * Enforces Soroban's Symbol ABI constraints: 1..32 ASCII characters in `[a-zA-Z0-9_]+`.
  */

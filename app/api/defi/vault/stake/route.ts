@@ -1,16 +1,22 @@
-import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 
-export async function POST(req: Request) {
-  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
-  if (demoBlock) return demoBlock;
+export const dynamic = "force-dynamic";
 
-  // 🛡️ THE MESH OVERRIDE: Legacy Staking Logic Bypassed
-  // Pending migration to Neon Postgres tables: 'vault_stakes'
-  console.log("[MESH-SYNC] Legacy NoSQL Staking logic neutralized.");
-  
-  return NextResponse.json({ 
-    status: "bypassed", 
-    message: "Staking engine awaiting Drizzle migration" 
-  });
+function retired() {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "ENDPOINT_RETIRED",
+      message: "Legacy staking endpoint retired. Use /api/staking/deposit.",
+    },
+    { status: 410 }
+  );
+}
+
+export async function GET() {
+  return retired();
+}
+
+export async function POST() {
+  return retired();
 }

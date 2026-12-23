@@ -56,6 +56,8 @@ interface SellerEscrowOrder {
   sellerDelivery?: SellerDeliveryInfo | null;
   sellerDisputeResponse?: SellerDisputeResponseInfo | null;
   settlementMode?: SettlementModeValue | null;
+  a2uPaymentId?: string | null;
+  a2uTxid?: string | null;
 }
 
 interface HealthNodeIdentity {
@@ -1503,19 +1505,26 @@ export default function MeshNodePage() {
 
                   {/* Transparent Settlement Mode Disclosure for Settled Orders */}
                   {isSettledOrder && settlementDisclosure && (
-                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-400 font-sans">
-                        {settlementDisclosure.detail}
-                      </span>
-                      <span
-                        className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                          settlementDisclosure.tone === 'emerald'
-                            ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
-                            : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
-                        }`}
-                      >
-                        {settlementDisclosure.badge}
-                      </span>
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-slate-400 font-sans">
+                          {settlementDisclosure.detail}
+                        </span>
+                        <span
+                          className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                            settlementDisclosure.tone === 'emerald'
+                              ? 'border-emerald-700/80 bg-emerald-950/70 text-emerald-200'
+                              : 'border-amber-700/80 bg-amber-950/70 text-amber-200'
+                          }`}
+                        >
+                          {settlementDisclosure.badge}
+                        </span>
+                      </div>
+                      {order.a2uTxid && (
+                        <div className="font-mono text-[11px] text-emerald-300 break-all">
+                          A2U TXID: {order.a2uTxid}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

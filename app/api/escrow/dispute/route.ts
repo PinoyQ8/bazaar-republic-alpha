@@ -18,6 +18,8 @@ import {
   isPartyOrSteward,
   recordEscrowAuditLog,
 } from "@/lib/escrow/escrowAuth";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +44,13 @@ function isHexObjectId(value: unknown): value is string {
 async function selectVrfElders(
   db: any,
   seed: string,
-  excludedUids: Set<string>
-): Promise<string[]> {
+  excludedUids: Set<string>,
+  allowSyntheticFallback: boolean
+): Promise<{
+  selected: string[];
+  realElderCount: number;
+  usedSyntheticFallback: boolean;
+}> {
   let candidateUids: string[] = [];
 
   if (db?.pioneerNode?.findMany) {
@@ -120,15 +127,20 @@ async function selectVrfElders(
     .map((entry) => entry.uid);
 
   const selected: string[] = ranked.slice(0, ELDER_QUORUM_SIZE);
+  const realElderCount = selected.length;
+  let usedSyntheticFallback = false;
 
-  for (const fallbackUid of FALLBACK_GENESIS_ELDERS) {
-    if (selected.length >= ELDER_QUORUM_SIZE) break;
-    if (!excludedUids.has(fallbackUid) && !selected.includes(fallbackUid)) {
-      selected.push(fallbackUid);
+  if (allowSyntheticFallback) {
+    for (const fallbackUid of FALLBACK_GENESIS_ELDERS) {
+      if (selected.length >= ELDER_QUORUM_SIZE) break;
+      if (!excludedUids.has(fallbackUid) && !selected.includes(fallbackUid)) {
+        selected.push(fallbackUid);
+        usedSyntheticFallback = true;
+      }
     }
   }
 
-  return selected;
+  return { selected, realElderCount, usedSyntheticFallback };
 }
 
 export async function POST(req: NextRequest) {
@@ -344,13 +356,31 @@ export async function POST(req: NextRequest) {
       : baseReason;
 
     // 2. Select 5 VRF Elders (excluding parties to the escrow)
+    // On Mainnet, synthetic fallback elders (genesis_elder_01..05) are disabled by default
+    // unless explicitly opted in via ALLOW_SYNTHETIC_ELDER_FALLBACK=true.
+    const resolvedNetwork = resolveMeshNetwork({ req });
+    const allowSyntheticFallback =
+      resolvedNetwork === "mainnet"
+        ? String(process.env.ALLOW_SYNTHETIC_ELDER_FALLBACK || "")
+            .trim()
+            .toLowerCase() === "true"
+        : String(process.env.ALLOW_SYNTHETIC_ELDER_FALLBACK || "true")
+            .trim()
+            .toLowerCase() !== "false";
+
     const excludedUids = new Set<string>(
       [initiatorUid, escrow.consumerUid, escrow.providerId]
         .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
         .map((v) => v.trim())
     );
     const vrfSeed = `${escrow.escrowId}:${escrow.id}:${initiatorUid}:${Date.now()}`;
-    const selectedElders = await selectVrfElders(db, vrfSeed, excludedUids);
+    const elderSelection = await selectVrfElders(
+      db,
+      vrfSeed,
+      excludedUids,
+      allowSyntheticFallback
+    );
+    const selectedElders = elderSelection.selected;
 
     // 3. Upsert DisputeRecord with schema-aligned fields only
     const dispute = await db.disputeRecord.upsert({
@@ -400,9 +430,25 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    void notifyEscrowLifecycleEvent({
+      event: "DISPUTE_OPENED",
+      escrowId: escrow.escrowId,
+      amountPi: Number(escrow.amount || 0),
+      recipientCandidates: [
+        escrow.providerId,
+        escrow.consumerUid,
+        ...selectedElders,
+      ],
+      excludeUid: caller.uid,
+      note: dispute.reason,
+      subroute: "/mesh/escrow",
+      reqHeaders: req.headers,
+    });
+
     return NextResponse.json(
       {
         success: true,
+        network: resolvedNetwork,
         escrowId: escrow.escrowId,
         disputeId: dispute.id,
         txHash: chainDisputeHash,
@@ -410,7 +456,15 @@ export async function POST(req: NextRequest) {
         disputeStatus: dispute.status,
         initiatorUid: dispute.initiatorUid,
         selectedElders: dispute.selectedElders,
-        bondAmount: dispute.bondAmount,
+        realElderCount: elderSelection.realElderCount,
+        usedSyntheticFallback: elderSelection.usedSyntheticFallback,
+        ...(elderSelection.realElderCount < ELDER_QUORUM_SIZE
+          ? {
+              elderPoolWarning:
+                "FEWER_THAN_5_REAL_ELDERS: Onboard additional verified Genesis Elders to reach full 5-Elder VRF quorum.",
+            }
+          : {}),
+        ...(resolvedNetwork === "mainnet" ? {} : { bondAmount: dispute.bondAmount }),
         reason: dispute.reason,
       },
       { status: 200 }

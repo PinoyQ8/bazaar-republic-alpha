@@ -1,12 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 
-export async function POST(req: Request) {
-  // 🛡️ THE MESH OVERRIDE: Legacy E-Network Registration Bypassed
-  // Pending migration to Neon Postgres table: 'pioneer_nodes'
-  console.log("[MESH-SYNC] Legacy E-Network registration neutralized.");
-  
-  return NextResponse.json({ 
-    status: "bypassed", 
-    message: "Registration engine awaiting Drizzle migration" 
-  });
+export const dynamic = "force-dynamic";
+
+function retired() {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "ENDPOINT_RETIRED",
+      message: "Legacy E-Network register stub retired. Use /api/mesh/register.",
+    },
+    { status: 410 }
+  );
+}
+
+export async function GET() {
+  return retired();
+}
+
+export async function POST() {
+  return retired();
 }

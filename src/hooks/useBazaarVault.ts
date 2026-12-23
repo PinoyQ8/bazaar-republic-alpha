@@ -36,6 +36,8 @@ export interface EscrowDetails {
   seller_dispute_response?: SellerDisputeResponseInfo | null;
   settlement_mode?: SettlementModeValue | null;
   settlement_ref?: string | null;
+  a2u_payment_id?: string | null;
+  a2u_txid?: string | null;
   dispute?: EscrowDisputeDetails | null;
 }
 

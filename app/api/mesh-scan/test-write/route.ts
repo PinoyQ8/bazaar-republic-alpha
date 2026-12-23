@@ -1,23 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 
-// 🛡️ THE MESH OVERRIDE: Legacy NoSQL imports completely purged.
-// ❌ PURGED: import { connectToDatabase } from '@/lib/db';
-// ❌ PURGED: import TestRecord from '@/models/TestRecord'; // (or similar legacy models)
+export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
-    console.log("🚀 [MESH-SYNC] Legacy Test-Write route offline for Drizzle migration.");
+function retired() {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "ENDPOINT_RETIRED",
+      message: "Legacy test-write stub retired.",
+    },
+    { status: 410 }
+  );
+}
 
-    try {
-        // 🛡️ THE MESH OVERRIDE: Legacy NoSQL logic neutralized.
-        // All Mongoose DB mutation commands have been disconnected.
+export async function GET() {
+  return retired();
+}
 
-        return NextResponse.json({ 
-            status: "MIGRATING", 
-            message: "Test-Write oracle engine transitioning to Neon Postgres." 
-        }, { status: 200 });
-
-    } catch (error: any) {
-        console.error("❌ MESH CRITICAL ERROR:", error.message);
-        return NextResponse.json({ error: "Routing failed during migration." }, { status: 500 });
-    }
+export async function POST() {
+  return retired();
 }

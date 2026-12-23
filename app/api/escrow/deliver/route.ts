@@ -12,6 +12,7 @@ import {
   isSellerOrSteward,
   recordEscrowAuditLog,
 } from "@/lib/escrow/escrowAuth";
+import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -147,6 +148,17 @@ export async function POST(req: NextRequest) {
         note: deliveryNote,
         deliveredAt,
       },
+    });
+
+    void notifyEscrowLifecycleEvent({
+      event: "SELLER_DELIVERED",
+      escrowId: escrow.escrowId,
+      amountPi: Number(escrow.amount || 0),
+      recipientCandidates: [escrow.consumerUid],
+      excludeUid: caller.uid,
+      note: deliveryNote,
+      subroute: `/orders/${encodeURIComponent(escrow.escrowId)}`,
+      reqHeaders: req.headers,
     });
 
     return NextResponse.json(

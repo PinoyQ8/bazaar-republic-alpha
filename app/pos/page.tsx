@@ -27,6 +27,11 @@ import {
   type ExistingQrChallengeInput,
 } from "@/components/auth/SoloHostQrModal";
 import {
+  DirectU2UQrModal,
+  type DirectU2UOrderTarget,
+  type DirectU2UVerifiedResult,
+} from "@/components/pos/DirectU2UQrModal";
+import {
   formatFiatMinor,
   formatStroopsToPi,
   majorToFiatMinor,
@@ -115,6 +120,10 @@ export default function PosRegisterPage() {
     memo: string;
     challenge: ExistingQrChallengeInput;
   } | null>(null);
+
+  // Active Direct U2U Horizon Watcher modal state
+  const [activeU2UOrder, setActiveU2UOrder] =
+    useState<DirectU2UOrderTarget | null>(null);
 
   const scanInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -479,6 +488,88 @@ export default function PosRegisterPage() {
       setSubmitting(false);
     }
   };
+
+  const handleDirectU2UCheckout = async () => {
+    if (cart.length === 0 || submitting) return;
+    if (!shift) {
+      setFeedback({ tone: "error", text: "Open a shift before ringing sales." });
+      return;
+    }
+    if (totals.totalPi <= 0n) {
+      setFeedback({
+        tone: "error",
+        text: "Order Pi total must be greater than 0 for Direct U2U Pi transfer.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+    setLastReceipt(null);
+
+    try {
+      const res = await fetch("/api/pos/orders", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idempotencyKey: createIdempotencyKey(),
+          shiftId: shift.id,
+          terminalId,
+          tenderType: "PI_SDK",
+          discountBps: totals.discountBps,
+          items: cart.map((l) => ({ productId: l.product.id, qty: l.qty })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.order) {
+        setFeedback({
+          tone: "error",
+          text:
+            data?.message ||
+            data?.error ||
+            "Failed to create Direct U2U POS order.",
+        });
+        return;
+      }
+
+      const ord = data.order;
+      setActiveU2UOrder({
+        orderId: ord.id,
+        orderNumber: ord.orderNumber,
+        receiptToken: ord.receiptToken,
+        totalPiStroops: ord.totalPiStroops,
+        totalFiatMinor: ord.totalFiatMinor,
+      });
+      await loadProducts();
+    } catch {
+      setFeedback({ tone: "error", text: "POS server unreachable." });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDirectU2UVerified = useCallback(
+    async (result: DirectU2UVerifiedResult) => {
+      setActiveU2UOrder(null);
+      setCart([]);
+      setDiscountPctInput("0");
+      setLastReceipt({
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        receiptToken: result.receiptToken,
+        tenderType: "PI_U2U",
+        totalPiStroops: result.totalPiStroops,
+        totalFiatMinor: result.totalFiatMinor,
+      });
+      setFeedback({
+        tone: "success",
+        text: `Direct U2U transfer verified on Pi ${result.network.toUpperCase()} Horizon for ${result.orderNumber}!`,
+      });
+      await Promise.all([loadProducts(), refreshShift()]);
+    },
+    [loadProducts, refreshShift]
+  );
 
   const handleQrPaymentApproved = useCallback(
     async (_result: ApprovedChallengeResult) => {
@@ -971,6 +1062,16 @@ export default function PosRegisterPage() {
               <span>{submitting ? "Processing..." : "Complete Cash Sale"}</span>
             </button>
 
+            <button
+              type="button"
+              disabled={cart.length === 0 || submitting || !shift}
+              onClick={() => void handleDirectU2UCheckout()}
+              className="w-full min-h-[48px] rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-mono text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <QrCode className="h-4 w-4 shrink-0" />
+              <span>Direct U2U Pi QR (Instant · Horizon)</span>
+            </button>
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1005,6 +1106,13 @@ export default function PosRegisterPage() {
           </div>
         </aside>
       </div>
+
+      <DirectU2UQrModal
+        open={Boolean(activeU2UOrder)}
+        order={activeU2UOrder}
+        onClose={() => setActiveU2UOrder(null)}
+        onVerified={handleDirectU2UVerified}
+      />
 
       <SoloHostQrModal
         open={Boolean(activeQrOrder)}

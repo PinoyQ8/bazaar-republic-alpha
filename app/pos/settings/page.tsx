@@ -36,6 +36,7 @@ export default function PosSettingsPage() {
   const [receiptFooter, setReceiptFooter] = useState(
     "Thank you for supporting local SoloHost commerce!"
   );
+  const [u2uWalletAddress, setU2uWalletAddress] = useState("");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{
     tone: "ok" | "err";
@@ -75,6 +76,7 @@ export default function PosSettingsPage() {
         setAllowOfflineTab(Boolean(c.allowOfflineTab));
         setReceiptHeader(c.receiptHeader || "");
         setReceiptFooter(c.receiptFooter || "");
+        setU2uWalletAddress(c.u2uWalletAddress || "");
       })
       .catch(() => {});
   }, []);
@@ -106,6 +108,7 @@ export default function PosSettingsPage() {
           allowOfflineTab,
           receiptHeader,
           receiptFooter,
+          u2uWalletAddress: u2uWalletAddress.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -173,6 +176,22 @@ export default function PosSettingsPage() {
               onChange={(e) => setStoreName(e.target.value)}
               className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
             />
+          </label>
+
+          <label className="space-y-1 sm:col-span-2">
+            <span className="font-mono text-[10px] uppercase text-emerald-300">
+              Direct U2U Receiving Pi Wallet Address (Public Key G...)
+            </span>
+            <input
+              type="text"
+              value={u2uWalletAddress}
+              onChange={(e) => setU2uWalletAddress(e.target.value)}
+              placeholder="G... (56-char Pi Wallet public key for instant in-store U2U QR)"
+              className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+            <span className="block text-[11px] text-slate-400">
+              Public address only — never enter a passphrase or secret seed. Used by Counter POS Horizon watcher on Mainnet &amp; Testnet.
+            </span>
           </label>
 
           <label className="space-y-1">

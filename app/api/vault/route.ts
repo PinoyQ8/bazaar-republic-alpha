@@ -468,6 +468,8 @@ export async function GET(req: NextRequest) {
                 ? "ON_CHAIN"
                 : null),
             settlement_ref: lifecycle.settlementRef,
+            a2u_payment_id: lifecycle.a2uPaymentId,
+            a2u_txid: lifecycle.a2uTxid,
             dispute: disputePayload,
           },
         },
@@ -522,6 +524,8 @@ export async function GET(req: NextRequest) {
             seller_dispute_response: lifecycle.sellerDisputeResponse,
             settlement_mode: lifecycle.settlementMode,
             settlement_ref: lifecycle.settlementRef,
+            a2u_payment_id: lifecycle.a2uPaymentId,
+            a2u_txid: lifecycle.a2uTxid,
             dispute: disputePayload,
           },
         },

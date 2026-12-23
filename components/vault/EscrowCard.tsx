@@ -71,6 +71,7 @@ export interface EscrowCardProps {
   sellerDelivery?: SellerDeliveryInfo | null;
   sellerDisputeResponse?: SellerDisputeResponseInfo | null;
   settlementMode?: SettlementModeValue | null;
+  a2uTxid?: string | null;
   approvalMode?: EscrowApprovalMode;
   /** Optional legacy override: true forces QR handoff, false forces direct execution. */
   requireQrApproval?: boolean;
@@ -148,6 +149,9 @@ function extractCachedEscrowDetails(
     settlement_mode: normalizeClientSettlementMode(v.settlement_mode),
     settlement_ref:
       typeof v.settlement_ref === 'string' ? v.settlement_ref : null,
+    a2u_payment_id:
+      typeof v.a2u_payment_id === 'string' ? v.a2u_payment_id : null,
+    a2u_txid: typeof v.a2u_txid === 'string' ? v.a2u_txid : null,
     dispute,
   };
 }
@@ -165,6 +169,7 @@ export function EscrowCard({
   sellerDelivery,
   sellerDisputeResponse,
   settlementMode,
+  a2uTxid,
   approvalMode = 'auto',
   requireQrApproval,
   nodeId,
@@ -179,6 +184,7 @@ export function EscrowCard({
   const [actionTxHash, setActionTxHash] = useState<string | null>(null);
   const [actionSettlementMode, setActionSettlementMode] =
     useState<SettlementModeValue | null>(null);
+  const [actionA2uTxid, setActionA2uTxid] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingDirectAction>(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [qrChallenge, setQrChallenge] = useState<EscrowChallengeInput | null>(
@@ -234,6 +240,7 @@ export function EscrowCard({
     escrow?.soroban_tx_hash ||
     sorobanTxHash ||
     (hookTxHash && hookTxHash !== displayPiTxid ? hookTxHash : null);
+  const displayA2uTxid = actionA2uTxid || escrow?.a2u_txid || a2uTxid || null;
   const activeSellerDelivery = escrow?.seller_delivery ?? sellerDelivery ?? null;
   const activeSellerDisputeResponse =
     escrow?.seller_dispute_response ?? sellerDisputeResponse ?? null;
@@ -493,6 +500,9 @@ export function EscrowCard({
       const returnedMode = normalizeClientSettlementMode(data?.settlementMode);
       if (returnedMode) {
         setActionSettlementMode(returnedMode);
+      }
+      if (typeof data?.a2uTxid === 'string' && data.a2uTxid.trim()) {
+        setActionA2uTxid(data.a2uTxid.trim());
       }
 
       const modeTag =
@@ -1004,6 +1014,11 @@ export function EscrowCard({
                   {activeSettlementDisclosure.detail}
                 </p>
               )}
+              {displayA2uTxid && (
+                <p className="text-[11px] font-mono text-emerald-300 break-all">
+                  A2U TXID: {displayA2uTxid}
+                </p>
+              )}
             </div>
           )}
 
@@ -1034,6 +1049,11 @@ export function EscrowCard({
               {activeSettlementDisclosure && (
                 <p className="text-[11px] font-sans text-slate-400 leading-snug">
                   {activeSettlementDisclosure.detail}
+                </p>
+              )}
+              {displayA2uTxid && (
+                <p className="text-[11px] font-mono text-cyan-300 break-all">
+                  A2U Refund TXID: {displayA2uTxid}
                 </p>
               )}
             </div>
