@@ -1,11 +1,17 @@
 // Location: app/api/governance/proposals/[id]/founder-hold/route.ts
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { prisma } from "@/lib/prisma";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  getGovernanceWindowDurations,
+  normalizeGovernanceNetworkMode,
+} from "@/lib/governance/meshAdjudicator";
+import { recordGovernanceCycleMilestone } from "@/lib/governance/governanceCycleTask";
 
 export const dynamic = "force-dynamic";
-
-const REBALLOT_48H_MS = 48 * 60 * 60 * 1000;
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -18,7 +24,14 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
+    const networkMode = normalizeGovernanceNetworkMode(
+      resolveMeshNetwork({ req })
+    );
+    const windows = getGovernanceWindowDurations(networkMode);
     const { id: rawId } = await context.params;
     const id = String(rawId || "").trim();
     if (!id) {
@@ -277,8 +290,9 @@ export async function POST(
           holdExpiresAt: null,
         },
       });
+      await recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_APPROVE");
       return NextResponse.json(
-        { success: true, status: "EXECUTED", sealHash, proposal: updated },
+        { success: true, status: "EXECUTED", networkMode, sealHash, proposal: updated },
         { status: 200 }
       );
     }
@@ -305,14 +319,18 @@ export async function POST(
           votesFor: 0,
           votesAgainst: 0,
           holdReason: `COLLABORATIVE_MODIFICATION: ${rationale}`,
-          expiresAt: new Date(now.getTime() + REBALLOT_48H_MS),
+          expiresAt: new Date(now.getTime() + windows.reballotWindowMs),
           holdExpiresAt: null,
         },
       });
       return NextResponse.json(
         {
           success: true,
-          status: "ACTIVE_REBALLOT_48H",
+          status:
+            networkMode === "TESTNET"
+              ? "ACTIVE_REBALLOT_TESTNET"
+              : "ACTIVE_REBALLOT_48H",
+          networkMode,
           sealHash,
           proposal: updated,
         },
@@ -320,20 +338,58 @@ export async function POST(
       );
     }
 
-    const vetoed = await prisma.internalProposal.update({
-      where: { id },
-      data: {
-        status: "REJECTED",
-        holdReason: `FOUNDER_SOFT_VETO: ${rationale}`,
-        executionSealHash: sealHash,
-        holdExpiresAt: null,
-      },
-    });
+    const softVetoOps: Prisma.PrismaPromise<unknown>[] = [
+      prisma.internalProposal.update({
+        where: { id },
+        data: {
+          status: "REJECTED",
+          holdReason: `FOUNDER_SOFT_VETO: ${rationale}`,
+          executionSealHash: sealHash,
+          holdExpiresAt: null,
+        },
+      }),
+      prisma.auditLog.create({
+        data: {
+          action: "FOUNDER_SOFT_VETO",
+          nodeId: verifiedSignerUids[0] || "FOUNDER",
+          payload: JSON.stringify({
+            proposalId: id,
+            authorUid: proposal.authorUid ?? null,
+            chamber1Mode,
+            networkMode,
+            signers: verifiedSignerUids,
+            rationale,
+            sealHash,
+          }),
+        },
+      }),
+    ];
+
+    if (proposal.authorUid) {
+      softVetoOps.push(
+        prisma.pioneerNode.update({
+          where: { uid: proposal.authorUid },
+          data: {
+            lastProposalOutcome: "SOFT_VETOED",
+          },
+        })
+      );
+    }
+
+    const [vetoed] = await prisma.$transaction(softVetoOps);
+
+    await Promise.all([
+      recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_SOFT_VETO"),
+      ...verifiedSignerUids.map((signerUid) =>
+        recordGovernanceCycleMilestone(signerUid, "GOV_CYCLE_SOFT_VETO")
+      ),
+    ]);
 
     return NextResponse.json(
       {
         success: true,
         status: "REJECTED_SOFT_VETO",
+        networkMode,
         sealHash,
         proposal: vetoed,
       },

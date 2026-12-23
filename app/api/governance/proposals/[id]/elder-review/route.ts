@@ -2,7 +2,14 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma, ProposalScope } from "@prisma/client";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { prisma } from "@/lib/prisma";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  getGovernanceWindowDurations,
+  normalizeGovernanceNetworkMode,
+} from "@/lib/governance/meshAdjudicator";
+import { recordGovernanceCycleMilestone } from "@/lib/governance/governanceCycleTask";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +26,14 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
+    const networkMode = normalizeGovernanceNetworkMode(
+      resolveMeshNetwork({ req })
+    );
+    const windows = getGovernanceWindowDurations(networkMode);
     const { id } = await context.params;
     const proposalId = String(id || "").trim();
     const body = await req.json().catch(() => ({}));
@@ -230,7 +244,7 @@ export async function POST(
                 scope: nextScope,
                 adjudicatorSealHash: sealHash,
                 holdReason: null,
-                expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+                expiresAt: new Date(now.getTime() + windows.ballotWindowMs),
               }
             : violated
             ? {
@@ -258,9 +272,14 @@ export async function POST(
     const txResult = await prisma.$transaction(ops);
     const updatedProposal = txResult[1];
 
+    if (violated) {
+      await recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_REJECT");
+    }
+
     return NextResponse.json(
       {
         success: true,
+        networkMode,
         quorumMajority,
         quorumReached: cleared || violated,
         proposal: updatedProposal,

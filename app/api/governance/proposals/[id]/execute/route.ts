@@ -2,7 +2,14 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type { GovernanceChamber, PioneerNode, Prisma } from "@prisma/client";
+import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { prisma } from "@/lib/prisma";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
+import {
+  getGovernanceWindowDurations,
+  normalizeGovernanceNetworkMode,
+} from "@/lib/governance/meshAdjudicator";
+import { recordGovernanceCycleMilestone } from "@/lib/governance/governanceCycleTask";
 import { computeEquitableVoteWeight } from "@/lib/governance/voterEligibility";
 import {
   evaluateChamberQuorumAndApproval,
@@ -10,8 +17,6 @@ import {
 } from "@/lib/governance/quorumConfig";
 
 export const dynamic = "force-dynamic";
-
-const HOLD_WINDOW_MS = 72 * 60 * 60 * 1000; // 72-hour Founder Hold & Modify window
 
 const AUTONOMOUS_HANDLERS: Record<
   string,
@@ -128,6 +133,9 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const demoBlock = await rejectIfMainnetDemoReadOnly(req);
+  if (demoBlock) return demoBlock;
+
   try {
     const { id: rawId } = await context.params;
     const id = String(rawId || "").trim();
@@ -138,9 +146,15 @@ export async function POST(
       );
     }
 
+    const networkMode = normalizeGovernanceNetworkMode(
+      resolveMeshNetwork({ req })
+    );
+    const windows = getGovernanceWindowDurations(networkMode);
+
     const body = await req.json().catch(() => ({}));
     const forceCloseForTest =
-      process.env.NODE_ENV !== "production" && Boolean(body?.forceCloseForTest);
+      (networkMode === "TESTNET" || process.env.NODE_ENV !== "production") &&
+      Boolean(body?.forceCloseForTest);
 
     const proposal = await prisma.internalProposal.findUnique({
       where: { id },
@@ -316,9 +330,10 @@ export async function POST(
           where: { uid: proposal.authorUid },
           data: { lastProposalOutcome: "DEFEATED" },
         });
+        await recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_REJECT");
       }
       return NextResponse.json(
-        { success: false, finalStatus: "REJECTED", proposal: rejected },
+        { success: false, finalStatus: "REJECTED", networkMode, proposal: rejected },
         { status: 200 }
       );
     }
@@ -332,7 +347,7 @@ export async function POST(
       typeof proposal.proposedValue !== "number" ||
       !Number.isFinite(proposal.proposedValue)
     ) {
-      const holdExpiresAt = new Date(now.getTime() + HOLD_WINDOW_MS);
+      const holdExpiresAt = new Date(now.getTime() + windows.founderHoldWindowMs);
       const held = await prisma.internalProposal.update({
         where: { id },
         data: {
@@ -347,6 +362,7 @@ export async function POST(
         {
           success: true,
           finalStatus: "HOLD_AND_MODIFY",
+          networkMode,
           visionAlignmentPct: vision.score,
           holdExpiresAt,
           holdReasons: vision.holdReasons,
@@ -410,10 +426,13 @@ export async function POST(
 
     const [configRecord, executedProposal] = await prisma.$transaction(ops);
 
+    await recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_APPROVE");
+
     return NextResponse.json(
       {
         success: true,
         finalStatus: "EXECUTED",
+        networkMode,
         visionAlignmentPct: 100,
         executionSealHash,
         protocolConfig: configRecord,

@@ -2,12 +2,24 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { isMainnetHost, isTestnetHost } from "@/lib/pi/piClientEnv";
 
 export default function WelcomeBanner() {
   const router = useRouter();
   const [showWelcome, setShowWelcome] = useState<boolean>(false);
+  const [isMainnet, setIsMainnet] = useState<boolean>(
+    () => process.env.NEXT_PUBLIC_PI_SANDBOX === "false"
+  );
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (isMainnetHost(host)) {
+        setIsMainnet(true);
+      } else if (isTestnetHost(host)) {
+        setIsMainnet(false);
+      }
+    }
     // Check if the Pioneer has visited before
     const hasVisited = localStorage.getItem("mesh_welcomed");
     if (!hasVisited) {
@@ -46,8 +58,22 @@ export default function WelcomeBanner() {
         {/* System Matrix Card */}
         <div className="bg-black/80 border border-slate-900 p-3 sm:p-4 rounded-lg text-xs text-slate-400 space-y-1.5">
           <p>🔒 Node Security: <span className="text-emerald-400 font-bold">Active</span></p>
-          <p>🌐 Network Layer: <span className="text-emerald-400 font-bold">Stellar Testnet (Soroban)</span></p>
-          <p>⚡ Action Required: <span className="text-yellow-500 font-medium">Complete MESH Academy Orientation</span></p>
+          <p>
+            🌐 Network Layer:{" "}
+            <span className="text-emerald-400 font-bold">
+              {isMainnet
+                ? "Pi Mainnet (0.1 Pi Escrow & Staking Testing)"
+                : "Pi Testnet · Academy Sandbox (1 Test-Pi)"}
+            </span>
+          </p>
+          <p>
+            ⚡ Action Required:{" "}
+            <span className="text-yellow-500 font-medium">
+              {isMainnet
+                ? "Verify Passport & Test 0.1 Pi Microtransactions"
+                : "Complete MESH Academy Orientation & Governance Cycle"}
+            </span>
+          </p>
         </div>
 
         {/* Action Button */}

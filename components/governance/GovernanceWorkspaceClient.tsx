@@ -38,6 +38,8 @@ const STATUS_FILTERS: Array<"ALL" | GovernanceProposalStatus> = [
   "ELDER_REVIEW",
   "HOLD_AND_MODIFY",
   "EXECUTED",
+  "REJECTED",
+  "EXPIRED",
 ];
 
 function normalizeChamber(raw?: string | null): ChamberFilterKey {

@@ -52,12 +52,24 @@ export interface ProposalDraftInput {
   isEmergencyFreezeAction?: boolean;
 }
 
+export type GovernanceNetworkMode = "MAINNET" | "TESTNET";
+
 export interface CooldownCheckResult {
   allowed: boolean;
   code?: string;
   reason?: string;
   retryAfterSeconds: number;
   nextEligibleAt?: Date;
+  networkMode?: GovernanceNetworkMode;
+}
+
+export interface GovernanceWindowDurations {
+  networkMode: GovernanceNetworkMode;
+  ballotWindowMs: number;
+  elderReviewWindowMs: number;
+  founderHoldWindowMs: number;
+  reballotWindowMs: number;
+  chamberCapacityRetrySeconds: number;
 }
 
 export interface TriStateVerdict {
@@ -73,31 +85,101 @@ export interface TriStateVerdict {
   elderReviewWindowHours?: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
 
-const BASE_COOLDOWN_DAYS: Record<Tier, number> = {
-  OBSERVER: 9999,
-  STANDARD: 14,
-  CITIZEN: 14,
-  PIONEER: 12,
-  NOVICE: 10,
-  ACADEMY_CORE: 7,
-  MESH_GUARDIAN: 5,
-  GENESIS: 3,
-  BAZAAR_FOUNDER: 1,
+export function normalizeGovernanceNetworkMode(
+  raw?: string | null
+): GovernanceNetworkMode {
+  const v = String(raw || "").trim().toLowerCase();
+  if (v === "testnet" || v === "test" || v === "sandbox" || v === "academy") {
+    return "TESTNET";
+  }
+  return "MAINNET";
+}
+
+export const MAINNET_COOLDOWN_MS: Record<Tier, number> = {
+  OBSERVER: Number.MAX_SAFE_INTEGER,
+  STANDARD: 28 * DAY_MS,      // Tier 1: 28 days
+  CITIZEN: 28 * DAY_MS,       // Tier 1: 28 days
+  PIONEER: 28 * DAY_MS,       // Tier 1: 28 days
+  NOVICE: 21 * DAY_MS,        // Tier 2: 21 days
+  ACADEMY_CORE: 14 * DAY_MS,  // Tier 3: 14 days
+  MESH_GUARDIAN: 7 * DAY_MS,  // Tier 4: 7 days
+  GENESIS: 3 * DAY_MS,        // Tier 5: 3 days
+  BAZAAR_FOUNDER: 0,          // Founder: no cooldown
 };
 
-const SAME_PARAM_LOCKOUT_DAYS: Record<Tier, number> = {
-  OBSERVER: 9999,
-  STANDARD: 30,
-  CITIZEN: 30,
-  PIONEER: 25,
-  NOVICE: 21,
-  ACADEMY_CORE: 14,
-  MESH_GUARDIAN: 14,
-  GENESIS: 14,
-  BAZAAR_FOUNDER: 7,
+export const TESTNET_ACADEMY_COOLDOWN_MS: Record<Tier, number> = {
+  OBSERVER: Number.MAX_SAFE_INTEGER,
+  STANDARD: 5 * MINUTE_MS,      // Tier 1: 5 mins
+  CITIZEN: 5 * MINUTE_MS,       // Tier 1: 5 mins
+  PIONEER: 5 * MINUTE_MS,       // Tier 1: 5 mins
+  NOVICE: 4 * MINUTE_MS,        // Tier 2: 4 mins
+  ACADEMY_CORE: 3 * MINUTE_MS,  // Tier 3: 3 mins
+  MESH_GUARDIAN: 2 * MINUTE_MS, // Tier 4: 2 mins
+  GENESIS: 1 * MINUTE_MS,       // Tier 5: 1 min
+  BAZAAR_FOUNDER: 0,            // Founder: no cooldown
 };
+
+export const MAINNET_SAME_PARAM_LOCKOUT_MS: Record<Tier, number> = {
+  OBSERVER: Number.MAX_SAFE_INTEGER,
+  STANDARD: 28 * DAY_MS,
+  CITIZEN: 28 * DAY_MS,
+  PIONEER: 28 * DAY_MS,
+  NOVICE: 21 * DAY_MS,
+  ACADEMY_CORE: 14 * DAY_MS,
+  MESH_GUARDIAN: 7 * DAY_MS,
+  GENESIS: 3 * DAY_MS,
+  BAZAAR_FOUNDER: 0,
+};
+
+export const TESTNET_SAME_PARAM_LOCKOUT_MS: Record<Tier, number> = {
+  OBSERVER: Number.MAX_SAFE_INTEGER,
+  STANDARD: 5 * MINUTE_MS,
+  CITIZEN: 5 * MINUTE_MS,
+  PIONEER: 5 * MINUTE_MS,
+  NOVICE: 4 * MINUTE_MS,
+  ACADEMY_CORE: 3 * MINUTE_MS,
+  MESH_GUARDIAN: 2 * MINUTE_MS,
+  GENESIS: 1 * MINUTE_MS,
+  BAZAAR_FOUNDER: 0,
+};
+
+export function getGovernanceWindowDurations(
+  networkMode: GovernanceNetworkMode = "MAINNET"
+): GovernanceWindowDurations {
+  if (networkMode === "TESTNET") {
+    return {
+      networkMode: "TESTNET",
+      ballotWindowMs: 10 * MINUTE_MS,
+      elderReviewWindowMs: 5 * MINUTE_MS,
+      founderHoldWindowMs: 10 * MINUTE_MS,
+      reballotWindowMs: 5 * MINUTE_MS,
+      chamberCapacityRetrySeconds: 60,
+    };
+  }
+  return {
+    networkMode: "MAINNET",
+    ballotWindowMs: 7 * DAY_MS,
+    elderReviewWindowMs: 24 * HOUR_MS,
+    founderHoldWindowMs: 72 * HOUR_MS,
+    reballotWindowMs: 48 * HOUR_MS,
+    chamberCapacityRetrySeconds: 3600,
+  };
+}
+
+export function getTierBaseCooldownMs(
+  tier: Tier,
+  networkMode: GovernanceNetworkMode = "MAINNET"
+): number {
+  const table =
+    networkMode === "TESTNET"
+      ? TESTNET_ACADEMY_COOLDOWN_MS
+      : MAINNET_COOLDOWN_MS;
+  return table[tier] ?? (networkMode === "TESTNET" ? 5 * MINUTE_MS : 28 * DAY_MS);
+}
 
 const CHAMBER_MAX_CONCURRENT: Record<GovernanceChamber, number> = {
   CITIZEN: 3,
@@ -112,6 +194,7 @@ const OUTCOME_MULTIPLIERS: Record<string, number> = {
   RATIFIED: 1.0,
   ELDER_CLEARED: 1.0,
   DEFEATED: 1.5,
+  SOFT_VETOED: 1.5,
   ELDER_REJECTED: 2.0,
   HARD_BLOCKED: 3.0,
 };
@@ -210,7 +293,8 @@ export function evaluateProposalCooldown(
     lastSameParameterClosedAt: Date | null;
   },
   isEmergencyFreezeAction = false,
-  now: Date = new Date()
+  now: Date = new Date(),
+  networkMode: GovernanceNetworkMode = "MAINNET"
 ): CooldownCheckResult {
   if (proposer.tier === "OBSERVER") {
     return {
@@ -218,64 +302,88 @@ export function evaluateProposalCooldown(
       code: "OBSERVER_BLOCKED",
       reason: "Unverified OBSERVER accounts cannot author proposals.",
       retryAfterSeconds: Number.MAX_SAFE_INTEGER,
+      networkMode,
     };
   }
 
-  if (proposer.tier === "BAZAAR_FOUNDER" && isEmergencyFreezeAction) {
-    return { allowed: true, retryAfterSeconds: 0 };
+  const isFounder = proposer.tier === "BAZAAR_FOUNDER";
+
+  if (isFounder && isEmergencyFreezeAction) {
+    return { allowed: true, retryAfterSeconds: 0, networkMode };
   }
 
+  const windows = getGovernanceWindowDurations(networkMode);
   const maxConcurrent = CHAMBER_MAX_CONCURRENT[proposer.assignedChamber] ?? 3;
-  if (chamberState.activeBallotsInChamber >= maxConcurrent) {
+  if (!isFounder && chamberState.activeBallotsInChamber >= maxConcurrent) {
     return {
       allowed: false,
       code: "CHAMBER_CAPACITY_FULL",
       reason: `Chamber '${proposer.assignedChamber}' already has ${chamberState.activeBallotsInChamber}/${maxConcurrent} active ballots.`,
-      retryAfterSeconds: 3600,
+      retryAfterSeconds: windows.chamberCapacityRetrySeconds,
+      networkMode,
     };
   }
 
+  // BAZAAR_FOUNDER is exempt (0 ms) from personal and same-parameter lockouts
+  if (isFounder) {
+    return { allowed: true, retryAfterSeconds: 0, networkMode };
+  }
+
   if (chamberState.lastSameParameterClosedAt) {
-    const lockoutDays = SAME_PARAM_LOCKOUT_DAYS[proposer.tier] ?? 14;
-    const unlockAt = new Date(
-      chamberState.lastSameParameterClosedAt.getTime() + lockoutDays * DAY_MS
-    );
-    if (now < unlockAt) {
-      return {
-        allowed: false,
-        code: "PARAMETER_COOLDOWN_ACTIVE",
-        reason: `This targetParameter is locked until ${unlockAt.toISOString()}.`,
-        retryAfterSeconds: Math.ceil((unlockAt.getTime() - now.getTime()) / 1000),
-        nextEligibleAt: unlockAt,
-      };
+    const lockoutTable =
+      networkMode === "TESTNET"
+        ? TESTNET_SAME_PARAM_LOCKOUT_MS
+        : MAINNET_SAME_PARAM_LOCKOUT_MS;
+    const lockoutMs =
+      lockoutTable[proposer.tier] ??
+      (networkMode === "TESTNET" ? 5 * MINUTE_MS : 28 * DAY_MS);
+    if (lockoutMs > 0) {
+      const unlockAt = new Date(
+        chamberState.lastSameParameterClosedAt.getTime() + lockoutMs
+      );
+      if (now < unlockAt) {
+        return {
+          allowed: false,
+          code: "PARAMETER_COOLDOWN_ACTIVE",
+          reason: `This targetParameter is locked (${networkMode}) until ${unlockAt.toISOString()}.`,
+          retryAfterSeconds: Math.ceil((unlockAt.getTime() - now.getTime()) / 1000),
+          nextEligibleAt: unlockAt,
+          networkMode,
+        };
+      }
     }
   }
 
   if (proposer.lastProposalSubmittedAt) {
-    const baseDays = BASE_COOLDOWN_DAYS[proposer.tier] ?? 14;
+    const baseMs = getTierBaseCooldownMs(proposer.tier, networkMode);
     const mult = OUTCOME_MULTIPLIERS[proposer.lastProposalOutcome] ?? 1.0;
-    const strikePenaltyDays =
+    const strikePenaltyMs =
       proposer.lastProposalOutcome === "HARD_BLOCKED"
-        ? Math.min(30, proposer.consecutiveConstitutionalStrikes * 7)
+        ? networkMode === "TESTNET"
+          ? Math.min(5, proposer.consecutiveConstitutionalStrikes) * MINUTE_MS
+          : Math.min(30, proposer.consecutiveConstitutionalStrikes * 7) * DAY_MS
         : 0;
 
-    const eligibleAt = new Date(
-      proposer.lastProposalSubmittedAt.getTime() +
-        (baseDays * mult + strikePenaltyDays) * DAY_MS
-    );
+    const totalCooldownMs = Math.round(baseMs * mult + strikePenaltyMs);
+    if (totalCooldownMs > 0) {
+      const eligibleAt = new Date(
+        proposer.lastProposalSubmittedAt.getTime() + totalCooldownMs
+      );
 
-    if (now < eligibleAt) {
-      return {
-        allowed: false,
-        code: "PIONEER_COOLDOWN_ACTIVE",
-        reason: `Tier '${proposer.tier}' cooldown (${mult}x) active until ${eligibleAt.toISOString()}.`,
-        retryAfterSeconds: Math.ceil((eligibleAt.getTime() - now.getTime()) / 1000),
-        nextEligibleAt: eligibleAt,
-      };
+      if (now < eligibleAt) {
+        return {
+          allowed: false,
+          code: "PIONEER_COOLDOWN_ACTIVE",
+          reason: `Tier '${proposer.tier}' ${networkMode} cooldown (${mult}x) active until ${eligibleAt.toISOString()}.`,
+          retryAfterSeconds: Math.ceil((eligibleAt.getTime() - now.getTime()) / 1000),
+          nextEligibleAt: eligibleAt,
+          networkMode,
+        };
+      }
     }
   }
 
-  return { allowed: true, retryAfterSeconds: 0 };
+  return { allowed: true, retryAfterSeconds: 0, networkMode };
 }
 
 // =============================================================

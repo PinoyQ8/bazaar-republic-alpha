@@ -1,6 +1,23 @@
 // Location: /app/utils/mesh-adjudicator.ts
+// @deprecated Legacy adjudicator helper. Use `@/lib/governance/meshAdjudicator`
+// as the canonical source of truth for dual-mode cooldowns and adjudication.
 import { createHash } from 'crypto';
 import { requireEnvSecret } from '@/lib/auth/env-secrets';
+import {
+  MAINNET_COOLDOWN_MS,
+  TESTNET_ACADEMY_COOLDOWN_MS,
+  evaluateProposalCooldown,
+  adjudicateProposalTriState,
+  getGovernanceWindowDurations,
+} from '@/lib/governance/meshAdjudicator';
+
+export {
+  MAINNET_COOLDOWN_MS,
+  TESTNET_ACADEMY_COOLDOWN_MS,
+  evaluateProposalCooldown,
+  adjudicateProposalTriState,
+  getGovernanceWindowDurations,
+};
 
 const ADJUDICATOR_SALT_ENV_KEYS = [
   'ADJUDICATOR_SALT',
@@ -11,17 +28,23 @@ const ADJUDICATOR_SALT_ENV_KEYS = [
   'PI_API_KEY',
 ] as const;
 
-// --- MESH CONSTANTS ---
-const TIER_COOLDOWNS = {
-  Founder: 0, // Anytime
-  Genesis: 7 * 24 * 60 * 60 * 1000, // 1 Week in ms
-  Merchant: 14 * 24 * 60 * 60 * 1000, // 2 Weeks in ms
-  Citizen: 30 * 24 * 60 * 60 * 1000, // 30 Days in ms
+/**
+ * @deprecated Derived from `MAINNET_COOLDOWN_MS` in `@/lib/governance/meshAdjudicator`.
+ */
+export const TIER_COOLDOWNS = {
+  Founder: MAINNET_COOLDOWN_MS.BAZAAR_FOUNDER,   // 0 (no cooldown)
+  Genesis: MAINNET_COOLDOWN_MS.GENESIS,          // Tier 5: 3 days
+  Guardian: MAINNET_COOLDOWN_MS.MESH_GUARDIAN,   // Tier 4: 7 days
+  Core: MAINNET_COOLDOWN_MS.ACADEMY_CORE,        // Tier 3: 14 days
+  Merchant: MAINNET_COOLDOWN_MS.NOVICE,          // Tier 2: 21 days
+  Citizen: MAINNET_COOLDOWN_MS.CITIZEN,          // Tier 1: 28 days
 };
 
 const TS_THRESHOLDS = {
-  Founder: 0, 
+  Founder: 0,
   Genesis: 90,
+  Guardian: 80,
+  Core: 75,
   Merchant: 75,
   Citizen: 50,
 };
