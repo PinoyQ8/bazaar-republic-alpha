@@ -13,6 +13,7 @@ import {
   resolveTokenContractId,
   resolveVaultContractId,
 } from "@/lib/soroban-config";
+import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import { isValidSorobanAddress } from "@/lib/protocol30";
 
 export const dynamic = "force-dynamic";
@@ -484,7 +485,21 @@ export async function POST(req: NextRequest) {
       ? BigInt(60)
       : BigInt(Math.max(1, Math.round(timelockHours * 3600)));
 
+    // Host-aware Mainnet safeguard: prevent Mainnet hosts from invoking the Testnet Soroban relayer lock path
+    const resolvedNetwork = resolveMeshNetwork({ req });
     const activeVaultContractId = resolveVaultContractId();
+    if (resolvedNetwork === "mainnet" && !process.env.MAINNET_VAULT_CONTRACT_ID && !process.env.VAULT_MAINNET_CONTRACT_ID) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "MAINNET_NATIVE_PI_CHECKOUT_REQUIRED",
+          error:
+            "On Pi Mainnet, create escrows via Native Pi Checkout in /dashboard/marketplace (direct Soroban relayer locks are Testnet/Academy only until Mainnet Soroban launches).",
+        },
+        { status: 409 }
+      );
+    }
+
     if (!activeVaultContractId) {
       return NextResponse.json(
         {

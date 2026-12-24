@@ -119,6 +119,7 @@ export default function MeshEscrowPage() {
   const [description, setDescription] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isMainnetRealm, setIsMainnetRealm] = useState(false);
   const [webAuthnEnv, setWebAuthnEnv] = useState<WebAuthnEnvironmentStatus | null>(null);
 
   useEffect(() => {
@@ -128,6 +129,7 @@ export default function MeshEscrowPage() {
       const mainnet =
         isMainnetHost(host) ||
         (!isTestnetHost(host) && process.env.NEXT_PUBLIC_PI_SANDBOX === 'false');
+      setIsMainnetRealm(mainnet);
       if (mainnet) {
         setAmount((prev) => (prev === '1.0' ? '0.1' : prev));
       }
@@ -302,6 +304,7 @@ export default function MeshEscrowPage() {
     try {
       const res = await fetch('/api/escrow/lock', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           consumerUid: pioneer?.uid || 'pioneer_session',
@@ -313,7 +316,15 @@ export default function MeshEscrowPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to lock escrow vault.');
+      if (!res.ok) {
+        const rawErr = String(data.error || 'Failed to lock escrow vault.');
+        if (rawErr.includes('CONFIGURATION_ERROR')) {
+          throw new Error(
+            'Soroban Testnet relayer key (STELLAR_DEPLOYER_SECRET) is not configured in this environment. Use Marketplace Pi Checkout (/dashboard/marketplace) to create a live Pi escrow instead.'
+          );
+        }
+        throw new Error(rawErr);
+      }
 
       setProviderAddress('');
       setDescription('');
@@ -724,8 +735,45 @@ export default function MeshEscrowPage() {
           </div>
         )}
 
-        {/* Tab 2: Lock New Escrow Form */}
-        {activeTab === 'create' && (
+        {/* Tab 2: Lock New Escrow Form (Safeguarded on Mainnet -> Native Pi Marketplace Checkout) */}
+        {activeTab === 'create' && isMainnetRealm && (
+          <section className="bg-slate-900 border border-emerald-800/70 rounded-2xl p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-mono font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
+                <span>Mainnet Native Pi Escrow Checkout</span>
+              </h2>
+              <span className="shrink-0 whitespace-nowrap text-xs font-mono text-emerald-200 bg-emerald-950/60 border border-emerald-800/70 px-2 py-0.5 rounded-md">
+                0.1 Pi Live
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              On Pi Mainnet, escrow locks are created through verified{' '}
+              <strong className="text-emerald-300">Native Pi SDK Buyer Checkout</strong>{' '}
+              in the Marketplace (48-hour escrow protection backed by a live Pi Mainnet TXID — no Soroban relayer secret required).
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <Link
+                href="/dashboard/marketplace"
+                className="min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold px-3.5 py-2.5 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Plus size={14} className="shrink-0" />
+                <span>Open Marketplace (0.1 Pi)</span>
+              </Link>
+              <Link
+                href="/mesh/node"
+                className="min-h-11 rounded-xl border border-cyan-700/70 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-200 font-mono text-xs font-semibold px-3.5 py-2.5 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Lock size={14} className="shrink-0" />
+                <span>SoloHost Seller Orders</span>
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'create' && !isMainnetRealm && (
           <form
             onSubmit={handleCreateVault}
             className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3.5"
