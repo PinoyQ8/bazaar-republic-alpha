@@ -33,3 +33,6 @@ jobs:
 
       - name: Run payment, escrow/staking, and TypeScript checks
         run: npm run audit:security
+
+      - name: Run deterministic Web3 invariant verification suites
+        run: npm run test:invariants

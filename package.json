@@ -15,8 +15,9 @@
     "tunnel": "tsx lib/tunnel-agent.ts",
     "postinstall": "prisma generate",
     "audit:security": "node scripts/audit-payments.mjs && node scripts/audit-escrow-staking.mjs && npx tsc --noEmit",
+    "test:invariants": "node scripts/run-invariants.mjs",
     "test:guards": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/run-api-guard-suite.ps1",
-    "test:prepush": "npm run audit:security && npm run test:guards"
+    "test:prepush": "npm run audit:security && npm run test:invariants && npm run test:guards"
   },
   "dependencies": {
     "@ai-sdk/openai": "^0.0.72",

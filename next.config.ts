@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
 
   // Exclude Prisma binary engines from static Next.js server bundling
   serverExternalPackages: ["@prisma/client"],
@@ -49,12 +50,33 @@ const nextConfig: NextConfig = {
           //    and required Pi / Soroban endpoints.
           //    Note: CSP3 rejects IP wildcard syntax like http://192.168.*, so scheme `http:` + explicit localhost/.local
           //    sources are used to permit local store LAN origins without browser CSP parse warnings.
+          //    Note: X-Frame-Options is intentionally omitted in favor of CSP `frame-ancestors` so Pi Browser / PiNet embedding works cleanly.
           {
             key: "Content-Security-Policy",
             value: [
               "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com;",
+              "base-uri 'self';",
+              "object-src 'none';",
+              "form-action 'self' https://accounts.pinet.com https://*.minepi.com https://*.pinet.com;",
               "connect-src 'self' http: http://localhost:* http://127.0.0.1:* http://*.local:* https://*.local:* https://socialchain.app https://*.minepi.com https://*.pinet.com https://rpc.testnet.minepi.com https://api.testnet.minepi.com https://api.mainnet.minepi.com https://soroban-testnet.stellar.org ws: wss:;",
             ].join(" "),
+          },
+          // 3. Defense-in-depth transport & MIME/referrer headers (safe on HTTPS Vercel/PiNet and ignored harmlessly on HTTP LAN)
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=31536000; includeSubDomains",
+          },
+          {
+            key: "X-DNS-Prefetch-Control",
+            value: "off",
           },
         ],
       },
