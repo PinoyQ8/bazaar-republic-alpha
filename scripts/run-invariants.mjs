@@ -1,0 +1,75 @@
+// Location: scripts/run-invariants.mjs
+// Cross-platform runner for Bazaar Republic's offline, deterministic Web3 invariant suites.
+// Runs without external network calls, DB connections, or secrets so it is safe in GitHub Actions CI.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = process.cwd();
+const TSX_CLI = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
+
+if (!fs.existsSync(TSX_CLI)) {
+  console.error(`[INVARIANTS] Missing tsx CLI at ${TSX_CLI}. Run npm ci first.`);
+  process.exit(1);
+}
+
+const SUITES = [
+  {
+    name: "Dynamic Tokenomics Engine",
+    script: "scripts/verify-dynamic-tokenomics.ts",
+  },
+  {
+    name: "Genesis LP Pool & Swap Quota",
+    script: "scripts/verify-genesis-pool-tokenomics.ts",
+  },
+  {
+    name: "Pi Horizon Block Explorer Metrics",
+    script: "scripts/verify-pi-horizon-stats.ts",
+  },
+  {
+    name: "Mainnet Test-Lab MESH Adjudicator Presets",
+    script: "scripts/verify-mainnet-test-lab.ts",
+  },
+  {
+    name: "Global 6 Multi-Lingual & RTL Parity",
+    script: "scripts/verify-i18n-global6.ts",
+  },
+];
+
+let passed = 0;
+
+console.log("=== BAZAAR REPUBLIC DETERMINISTIC WEB3 INVARIANT SUITE ===\n");
+
+for (const suite of SUITES) {
+  const fullPath = path.join(ROOT, suite.script);
+  if (!fs.existsSync(fullPath)) {
+    console.error(`[FAIL] Missing suite file: ${suite.script}`);
+    process.exit(1);
+  }
+
+  console.log(`--- Running: ${suite.name} (${suite.script}) ---`);
+  const result = spawnSync(process.execPath, [TSX_CLI, fullPath], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+    },
+  });
+
+  if (result.error) {
+    console.error(`[FAIL] ${suite.name} spawn error:`, result.error);
+    process.exit(1);
+  }
+
+  if (result.status !== 0) {
+    console.error(`[FAIL] ${suite.name} exited with code ${result.status}`);
+    process.exit(result.status ?? 1);
+  }
+
+  passed += 1;
+  console.log("");
+}
+
+console.log(`=== ALL ${passed}/${SUITES.length} DETERMINISTIC INVARIANT SUITES PASSED ===`);
