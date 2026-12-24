@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowRight, Globe, Layers, Zap } from "lucide-react";
 import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
+import { useLanguage } from "@/context/LanguageContext";
 import type {
   PiExplorerNetwork,
   PiHorizonNetworkStats,
@@ -12,6 +13,7 @@ import type {
 const INT_FMT = new Intl.NumberFormat("en-US");
 
 export default function PiNetworkStatsStrip() {
+  const { t } = useLanguage();
   const [network, setNetwork] = useState<PiExplorerNetwork>("mainnet");
   const [stats, setStats] = useState<PiHorizonNetworkStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +81,7 @@ export default function PiNetworkStatsStrip() {
           href={`/explorer?network=${network}`}
           className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors shrink-0 whitespace-nowrap"
         >
-          <span>Block Explorer</span>
+          <span>{t("dashboard.blockExplorer")}</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
         </Link>
       </div>

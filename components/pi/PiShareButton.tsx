@@ -7,6 +7,7 @@ import {
   ensurePiSdkInitialized,
   resolveIsMainnetClient,
 } from "@/lib/pi/piClientEnv";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface PiShareButtonProps {
   /** Optional relative path appended to the canonical .pinet.com URL (e.g. "/dashboard/marketplace") */
@@ -62,6 +63,7 @@ export default function PiShareButton({
   variant = "compact",
   label,
 }: PiShareButtonProps) {
+  const { t } = useLanguage();
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const flashFeedback = useCallback((text: string) => {
@@ -126,10 +128,10 @@ export default function PiShareButton({
       >
         <div className="min-w-0 flex-1">
           <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
-            Invite a Pioneer · Pi Share
+            {t("share.cardTitle")}
           </div>
           <p className="text-xs text-slate-400 leading-snug mt-0.5">
-            Share Bazaar Republic via Pi Browser so friends can sign in with Pi and explore native Pi escrow.
+            {t("share.cardDesc")}
           </p>
         </div>
         <button
@@ -145,7 +147,7 @@ export default function PiShareButton({
           ) : (
             <>
               <Share2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-              <span>{label || "Share App"}</span>
+              <span>{label || t("share.buttonApp")}</span>
             </>
           )}
         </button>
@@ -168,7 +170,7 @@ export default function PiShareButton({
       ) : (
         <>
           <Share2 className="w-3.5 h-3.5 shrink-0 text-emerald-300" strokeWidth={2} />
-          <span>{label || "Share"}</span>
+          <span>{label || t("share.buttonCompact")}</span>
         </>
       )}
     </button>

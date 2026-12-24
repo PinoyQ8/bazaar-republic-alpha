@@ -6,17 +6,27 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X, Home, ShoppingBag, Store, Activity, ArrowRight, Shield, Coins } from 'lucide-react';
 import { useIsMainnet } from '@/context/RealmContext';
+import { useLanguage } from '@/context/LanguageContext';
+import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
+import type { TranslationKey } from '@/lib/i18n/translations';
 
-const DRAWER_LINKS = [
-  { href: '/mesh', label: 'Buyer vs. Seller Hub', description: 'Pi Browser Buyer & SoloHost Seller role split', accent: 'text-emerald-300' },
-  { href: '/dashboard/marketplace', label: 'Community Marketplace', description: 'Pi Browser Buyer catalog & Seller listings', accent: 'text-emerald-300' },
-  { href: '/mesh/node', label: 'SoloHost Seller Fulfillment', description: 'Online Pi Escrow Fulfillment & node queue', accent: 'text-cyan-300' },
-  { href: '/mesh/escrow', label: 'Escrow Vault', description: 'Protected Pi trades & 5-Elder disputes', accent: 'text-cyan-300' },
-  { href: '/dashboard', label: 'Dashboard & Vault', description: 'Your level, staking & node status', accent: 'text-amber-300' },
-  { href: '/academy', label: 'Pioneer Academy', description: '4-step guide & level upgrades', accent: 'text-emerald-300' },
-  { href: '/governance', label: 'Community Votes', description: 'Web3 DAO Hub · Proposals, 5-chamber votes & rulings', accent: 'text-cyan-300' },
-  { href: '/menu', label: 'Menu & Services', description: 'Services, account status & settings', accent: 'text-slate-200' },
-] as const;
+const DRAWER_LINKS: ReadonlyArray<{
+  href: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+  accent: string;
+}> = [
+  { href: '/mesh', labelKey: 'nav.link.mesh', descKey: 'nav.link.meshDesc', accent: 'text-emerald-300' },
+  { href: '/dashboard/marketplace', labelKey: 'nav.link.marketplace', descKey: 'nav.link.marketplaceDesc', accent: 'text-emerald-300' },
+  { href: '/mesh/node', labelKey: 'nav.link.seller', descKey: 'nav.link.sellerDesc', accent: 'text-cyan-300' },
+  { href: '/mesh/escrow', labelKey: 'nav.link.escrow', descKey: 'nav.link.escrowDesc', accent: 'text-cyan-300' },
+  { href: '/dashboard', labelKey: 'nav.link.dashboard', descKey: 'nav.link.dashboardDesc', accent: 'text-amber-300' },
+  { href: '/explorer', labelKey: 'nav.link.explorer', descKey: 'nav.link.explorerDesc', accent: 'text-amber-300' },
+  { href: '/demo/test-lab', labelKey: 'nav.link.testLab', descKey: 'nav.link.testLabDesc', accent: 'text-amber-300' },
+  { href: '/academy', labelKey: 'nav.link.academy', descKey: 'nav.link.academyDesc', accent: 'text-emerald-300' },
+  { href: '/governance', labelKey: 'nav.link.governance', descKey: 'nav.link.governanceDesc', accent: 'text-cyan-300' },
+  { href: '/menu', labelKey: 'nav.link.menu', descKey: 'nav.link.menuDesc', accent: 'text-slate-200' },
+];
 
 interface MeshMobileNavProps {
   initialIsMainnet?: boolean;
@@ -28,6 +38,7 @@ export default function MeshMobileNav({
   const pathname = usePathname();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const isMainnet = useIsMainnet(initialIsMainnet);
+  const { t } = useLanguage();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
@@ -82,7 +93,7 @@ export default function MeshMobileNav({
                 className="font-mono text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate"
               >
                 <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">MESH COMMAND</span>
+                <span className="truncate">{t('nav.drawerTitle')}</span>
               </h2>
               <span
                 className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
@@ -105,6 +116,8 @@ export default function MeshMobileNav({
             </button>
           </div>
 
+          <LanguageSwitcher variant="grid" className="mb-3" />
+
           <div
             className={`mb-3 rounded-xl border px-3 py-2 font-mono text-[11px] leading-snug ${
               isMainnet
@@ -112,9 +125,7 @@ export default function MeshMobileNav({
                 : 'border-amber-800/60 bg-amber-950/25 text-amber-200'
             }`}
           >
-            {isMainnet
-              ? 'Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking) · Academy Read-Only'
-              : 'Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)'}
+            {isMainnet ? t('banner.mainnet.title') : t('banner.testnet.title')}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -122,8 +133,8 @@ export default function MeshMobileNav({
               const active = isActive(item.href);
               const description =
                 item.href === '/academy' && isMainnet
-                  ? 'Read-only curriculum overview & Academy status'
-                  : item.description;
+                  ? t('nav.link.academyReadOnly')
+                  : t(item.descKey);
               return (
                 <Link
                   key={item.href}
@@ -138,7 +149,7 @@ export default function MeshMobileNav({
                 >
                   <div className="min-w-0">
                     <div className={`text-sm font-medium truncate ${active ? item.accent : 'text-slate-100'}`}>
-                      {item.label}
+                      {t(item.labelKey)}
                     </div>
                     <div className="text-xs text-slate-400 truncate">
                       {description}
@@ -168,7 +179,7 @@ export default function MeshMobileNav({
             }`}
           >
             <ShoppingBag className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Market</span>
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">{t('nav.market')}</span>
           </Link>
 
           <Link
@@ -182,7 +193,7 @@ export default function MeshMobileNav({
             }`}
           >
             <Store className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Seller</span>
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">{t('nav.seller')}</span>
           </Link>
 
           <Link
@@ -196,7 +207,7 @@ export default function MeshMobileNav({
             }`}
           >
             <Activity className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Escrow</span>
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">{t('nav.escrow')}</span>
           </Link>
 
           <Link
@@ -210,7 +221,7 @@ export default function MeshMobileNav({
             }`}
           >
             <Home className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Vault</span>
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">{t('nav.vault')}</span>
           </Link>
 
           <button
@@ -225,7 +236,7 @@ export default function MeshMobileNav({
             }`}
           >
             <Menu className="w-4.5 h-4.5 shrink-0" strokeWidth={1.75} />
-            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">Menu</span>
+            <span className="font-mono text-[11px] uppercase tracking-tight max-w-full truncate whitespace-nowrap">{t('nav.menu')}</span>
           </button>
         </div>
       </nav>

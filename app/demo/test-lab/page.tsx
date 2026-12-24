@@ -31,6 +31,7 @@ import {
   type DemoGovernancePreset,
   type DemoMarketListing,
 } from "@/lib/demo/testLabPresets";
+import { useLanguage } from "@/context/LanguageContext";
 
 type LabTab = "market" | "staking" | "node" | "gov" | "guardrails";
 
@@ -130,6 +131,7 @@ function formatDurationMs(ms: number): string {
 }
 
 export default function MainnetTestLabPage() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<LabTab>("market");
 
   // ------------------------------------------------------------------
@@ -750,15 +752,13 @@ export default function MainnetTestLabPage() {
         <div className="rounded-2xl border border-amber-700/70 bg-amber-950/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
           <div className="flex items-center gap-2 text-amber-200 min-w-0">
             <FlaskConical className="w-4 h-4 shrink-0 text-amber-400" />
-            <span className="font-semibold">
-              MAINNET TEST-LAB · SIMULATED SANDBOX (0 REAL PI · 0 DB WRITES)
-            </span>
+            <span className="font-semibold">{t("testlab.banner")}</span>
           </div>
           <Link
             href="/dashboard/marketplace"
             className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
           >
-            <span>Live 0.1 Pi Checkout</span>
+            <span>{t("testlab.liveCheckout")}</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
@@ -775,11 +775,9 @@ export default function MainnetTestLabPage() {
             </Link>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-bold font-mono uppercase tracking-wider text-slate-100 truncate">
-                Bazaar Republic Test-Lab
+                {t("testlab.title")}
               </h1>
-              <p className="text-xs text-slate-400">
-                Hands-on Mainnet simulation: Market Escrow, Staking, Node Reg, Tier Governance &amp; MESH Guardrails
-              </p>
+              <p className="text-xs text-slate-400">{t("testlab.subtitle")}</p>
             </div>
           </div>
         </header>
@@ -791,11 +789,11 @@ export default function MainnetTestLabPage() {
         >
           {(
             [
-              { id: "market", label: "Market", icon: ShoppingBag },
-              { id: "staking", label: "Staking", icon: Coins },
-              { id: "node", label: "Node Reg", icon: Server },
-              { id: "gov", label: "Gov Tiers", icon: Scale },
-              { id: "guardrails", label: "Guardrails", icon: ShieldAlert },
+              { id: "market", label: t("testlab.tab.market"), icon: ShoppingBag },
+              { id: "staking", label: t("testlab.tab.staking"), icon: Coins },
+              { id: "node", label: t("testlab.tab.node"), icon: Server },
+              { id: "gov", label: t("testlab.tab.gov"), icon: Scale },
+              { id: "guardrails", label: t("testlab.tab.guardrails"), icon: ShieldAlert },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;

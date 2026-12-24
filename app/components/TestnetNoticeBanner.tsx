@@ -4,6 +4,8 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck, Info, GraduationCap, Coins } from 'lucide-react';
 import { useIsMainnet } from '@/context/RealmContext';
+import { useLanguage } from '@/context/LanguageContext';
+import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 
 interface TestnetNoticeBannerProps {
   initialIsMainnet?: boolean;
@@ -13,6 +15,7 @@ export function TestnetNoticeBanner({
   initialIsMainnet,
 }: TestnetNoticeBannerProps = {}) {
   const isMainnet = useIsMainnet(initialIsMainnet);
+  const { t } = useLanguage();
 
   if (isMainnet) {
     return (
@@ -25,35 +28,31 @@ export function TestnetNoticeBanner({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 text-emerald-300 font-mono font-semibold text-[11px] uppercase tracking-wider">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="truncate">
-                Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow &amp; Staking)
-              </span>
+              <span className="truncate">{t('banner.mainnet.title')}</span>
             </div>
             <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-md bg-emerald-950/70 text-emerald-300 border border-emerald-800/70">
               <Coins className="w-3 h-3 shrink-0" />
-              <span>0.1 Pi Live</span>
+              <span>{t('banner.mainnet.badge')}</span>
             </span>
           </div>
 
           {/* Row 2: Primary Transparency Explainer */}
           <p className="text-[11px] leading-snug text-slate-300">
-            Bazaar Republic Mainnet is currently testing{' '}
-            <span className="font-mono font-semibold text-emerald-300">0.1 Pi</span>{' '}
-            microtransactions for escrow &amp; staking. Academy Testnet remains at{' '}
-            <span className="font-mono font-semibold text-amber-300">1 Test-Pi</span>.
+            {t('banner.mainnet.body')}
           </p>
 
-          {/* Row 3: Secondary Scope / Governance Note */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
+          {/* Row 3: Secondary Scope / Governance Note + Language Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <Info className="w-3 h-3 text-emerald-400 shrink-0" />
-              <span className="min-w-0">
-                Production Mainnet · Standard governance cooldowns active (T1–T5: 28d–3d; Founder: 0)
-              </span>
+              <span className="min-w-0 truncate">{t('banner.mainnet.footer')}</span>
             </div>
-            <span className="shrink-0 whitespace-nowrap font-mono text-emerald-300 font-semibold tracking-tight">
-              NATIVE PI ONLY
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="whitespace-nowrap font-mono text-emerald-300 font-semibold tracking-tight">
+                {t('banner.mainnet.tag')}
+              </span>
+              <LanguageSwitcher variant="select" />
+            </div>
           </div>
         </div>
       </aside>
@@ -70,37 +69,26 @@ export function TestnetNoticeBanner({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0 text-amber-300 font-mono font-semibold text-[11px] uppercase tracking-wider">
             <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">
-              Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)
-            </span>
+            <span className="truncate">{t('banner.testnet.title')}</span>
           </div>
           <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-md bg-amber-950/70 text-amber-300 border border-amber-800/70">
             <GraduationCap className="w-3 h-3 shrink-0" />
-            <span>Sandbox Mode</span>
+            <span>{t('banner.testnet.badge')}</span>
           </span>
         </div>
 
         {/* Row 2: Primary Transparency Explainer */}
         <p className="text-[11px] leading-snug text-slate-300">
-          Academy Testnet operates at{' '}
-          <span className="font-mono font-semibold text-amber-300">1 Test-Pi</span>{' '}
-          (0 economic value) with enhanced governance cooldowns (T1–T5: 5m–1m; Founder: none).
-          Mainnet is live-testing{' '}
-          <span className="font-mono font-semibold text-emerald-300">0.1 Pi</span>{' '}
-          microtransactions for escrow &amp; staking.
+          {t('banner.testnet.body')}
         </p>
 
-        {/* Row 3: Secondary Scope / Ledger Assurance */}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
+        {/* Row 3: Secondary Scope / Ledger Assurance + Language Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10px] text-slate-400 border-t border-slate-800 pt-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <Info className="w-3 h-3 text-amber-400 shrink-0" />
-            <span className="min-w-0">
-              All Testnet wallet balances, swaps, and governance drills use Test-Pi
-            </span>
+            <span className="min-w-0 truncate">{t('banner.testnet.footer')}</span>
           </div>
-          <span className="shrink-0 whitespace-nowrap font-mono text-amber-300 font-semibold tracking-tight">
-            ZERO LIVE ASSETS
-          </span>
+          <LanguageSwitcher variant="select" />
         </div>
       </div>
     </aside>

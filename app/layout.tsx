@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { AuthProvider } from '@/context/AuthContext';
 import { RealmProvider } from '@/context/RealmContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 import { PiSdkScript } from '@/app/components/PiSdkScript';
 import ClientHydrationGuard from '@/components/ClientHydrationGuard';
 import RootAppShell from '@/components/RootAppShell';
@@ -55,18 +56,20 @@ export default async function RootLayout({
     <html lang="en" className="dark" data-scroll-behavior="smooth">
       <body className="bg-slate-950 text-slate-100 font-sans antialiased min-h-dvh w-full overflow-x-hidden flex flex-col items-center justify-start">
         <RealmProvider initialIsMainnet={initialIsMainnet}>
-          <AuthProvider>
-            <PiSdkScript />
-            <ClientHydrationGuard>
-              <RootAppShell
-                releaseVersion={APP_RELEASE_VERSION}
-                protocolHorizon={PROTOCOL_HORIZON}
-                initialIsMainnet={initialIsMainnet}
-              >
-                {children}
-              </RootAppShell>
-            </ClientHydrationGuard>
-          </AuthProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <PiSdkScript />
+              <ClientHydrationGuard>
+                <RootAppShell
+                  releaseVersion={APP_RELEASE_VERSION}
+                  protocolHorizon={PROTOCOL_HORIZON}
+                  initialIsMainnet={initialIsMainnet}
+                >
+                  {children}
+                </RootAppShell>
+              </ClientHydrationGuard>
+            </AuthProvider>
+          </LanguageProvider>
         </RealmProvider>
       </body>
     </html>

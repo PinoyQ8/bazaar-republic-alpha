@@ -21,6 +21,7 @@ import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
 import PiNetworkStatsStrip from "@/components/explorer/PiNetworkStatsStrip";
 import PiShareButton from "@/components/pi/PiShareButton";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   canAccessDashboardSection,
   canPerformGovernanceAction,
@@ -59,6 +60,7 @@ export default function DashboardPage({
   governanceTier,
 }: DashboardPageProps) {
   const { pioneer, isHydrated, isFounder, executeStakePayment } = useAuth();
+  const { t } = useLanguage();
 
   const resolvedBaseTier = normalizeTierLevel(
     governanceTier ?? (pioneer?.isAuthenticated ? pioneer?.tier : 1) ?? 1
@@ -212,13 +214,13 @@ export default function DashboardPage({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
-            Commerce Roles · Native Pi (PI)
+            {t("dashboard.commerceRoles")}
           </span>
           <Link
             href="/mesh"
             className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
           >
-            <span>Role Overview</span>
+            <span>{t("dashboard.roleOverview")}</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
           </Link>
         </div>
@@ -233,10 +235,10 @@ export default function DashboardPage({
               <div className="min-w-0">
                 <div className="font-mono text-[11px] font-semibold uppercase text-emerald-300 flex items-center gap-1">
                   <ShoppingBag className="w-3 h-3 shrink-0" strokeWidth={2} />
-                  <span className="truncate">Pi Browser · Buyer</span>
+                  <span className="truncate">{t("dashboard.buyerTitle")}</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                  Browse Marketplace, pay in native Pi (48h escrow), and confirm delivery.
+                  {t("dashboard.buyerDesc")}
                 </p>
               </div>
             </div>
@@ -251,10 +253,10 @@ export default function DashboardPage({
               <Store className="w-4 h-4 shrink-0 text-cyan-400 mt-0.5" strokeWidth={1.75} />
               <div className="min-w-0">
                 <div className="font-mono text-[11px] font-semibold uppercase text-cyan-300 truncate">
-                  SoloHost · Seller Fulfillment
+                  {t("dashboard.sellerTitle")}
                 </div>
                 <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                  Manage Online Pi Escrow Fulfillment, mark deliveries, and respond to disputes.
+                  {t("dashboard.sellerDesc")}
                 </p>
               </div>
             </div>
@@ -526,7 +528,7 @@ export default function DashboardPage({
         >
           <span className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm text-cyan-300 font-semibold">
             <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">Governance</span>
+            <span className="truncate">{t("dashboard.governance")}</span>
           </span>
           <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
         </Link>
@@ -551,7 +553,7 @@ export default function DashboardPage({
             {!validatorSectionPerm.allowed && (
               <Lock className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={1.75} />
             )}
-            <span className="truncate">DePIN Node</span>
+            <span className="truncate">{t("dashboard.depinNode")}</span>
           </span>
           <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
         </Link>

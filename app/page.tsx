@@ -22,6 +22,7 @@ import {
 import { safePiAuthenticate } from "@/app/utils/safePi";
 import { sanitizeClientBearerToken } from "@/lib/auth/client-token";
 import { startPiOAuthSignIn } from "@/lib/pi/piOAuth";
+import { useLanguage } from "@/context/LanguageContext";
 import { type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 import { SoloHostLoginGate } from "@/components/auth/SoloHostLoginGate";
 import {
@@ -61,6 +62,7 @@ function HomePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { pioneer, login, isHydrated } = useAuth();
+  const { t } = useLanguage();
 
   const gateParam = searchParams.get("gate")?.trim() || "";
   const nextParam = searchParams.get("next")?.trim() || "";
@@ -419,7 +421,7 @@ function HomePageContent() {
                 Session Active
               </p>
               <h1 className="text-sm font-semibold text-slate-50 truncate">
-                Welcome back, @{pioneer.username || pioneer.uid}
+                {t("auth.welcomeBack")}, @{pioneer.username || pioneer.uid}
               </h1>
             </div>
           </div>
@@ -432,7 +434,7 @@ function HomePageContent() {
             href={safeNextPath}
             className="w-full min-h-11.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
-            <span>Open Dashboard</span>
+            <span>{t("auth.openDashboard")}</span>
             <ArrowRight className="h-4 w-4 shrink-0" />
           </Link>
         </section>
@@ -474,15 +476,14 @@ function HomePageContent() {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              Web Browser · Pi Sign-In (OAuth)
+              {t("auth.webOAuthHeader")}
             </span>
             <span className="font-mono text-[10px] text-slate-400">
               Implicit Flow
             </span>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Prefer signing in directly from this browser without scanning a QR
-            code? Authenticate via Pi Network OAuth.
+            {t("auth.webOAuthDesc")}
           </p>
           {oauthNotice && (
             <div
@@ -515,7 +516,7 @@ function HomePageContent() {
             ) : (
               <>
                 <Fingerprint className="h-4 w-4 shrink-0" />
-                <span>Sign In with Pi (Web OAuth)</span>
+                <span>{t("auth.webOAuthButton")}</span>
               </>
             )}
           </button>
@@ -610,15 +611,15 @@ function HomePageContent() {
             {isSigningIn ? (
               <>
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                <span>Signing In with Pi...</span>
+                <span>{t("auth.signingIn")}</span>
               </>
             ) : (
               <>
                 <Fingerprint className="h-4 w-4 shrink-0" />
                 <span>
                   {requiresPassportVerification
-                    ? "Verify Passport with Pi"
-                    : "Sign In with Pi"}
+                    ? t("auth.verifyPassport")
+                    : t("auth.signInWithPi")}
                 </span>
               </>
             )}
@@ -629,7 +630,7 @@ function HomePageContent() {
             className="w-full min-h-12 rounded-xl border border-amber-700/70 bg-amber-950/30 hover:bg-amber-900/30 text-amber-200 font-semibold text-xs px-4 py-3 flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
           >
             <QrCode className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>Open Bazaar SoloHost Bridge (/scan)</span>
+            <span>{t("auth.openScanBridge")}</span>
           </Link>
         </div>
 

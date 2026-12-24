@@ -1,0 +1,174 @@
+// Location: context/LanguageContext.tsx
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  DEFAULT_LOCALE,
+  detectBrowserLocale,
+  getLocaleMeta,
+  isSupportedLocale,
+  translateKey,
+  type LocaleCode,
+  type LocaleMeta,
+  type TranslationKey,
+} from "@/lib/i18n/translations";
+
+const STORAGE_KEY = "bzr_locale";
+const AUTO_STORAGE_KEY = "bzr_locale_auto";
+
+interface LanguageContextValue {
+  locale: LocaleCode;
+  meta: LocaleMeta;
+  dir: "ltr" | "rtl";
+  isRtl: boolean;
+  autoDetect: boolean;
+  detectedLocale: LocaleCode;
+  setLocale: (next: LocaleCode) => void;
+  setAutoDetect: (enabled: boolean) => void;
+  resetToDefault: () => void;
+  t: (key: TranslationKey) => string;
+}
+
+const LanguageContext = createContext<LanguageContextValue>({
+  locale: DEFAULT_LOCALE,
+  meta: getLocaleMeta(DEFAULT_LOCALE),
+  dir: "ltr",
+  isRtl: false,
+  autoDetect: false,
+  detectedLocale: DEFAULT_LOCALE,
+  setLocale: () => {},
+  setAutoDetect: () => {},
+  resetToDefault: () => {},
+  t: (key) => translateKey(DEFAULT_LOCALE, key),
+});
+
+export function LanguageProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // Always start in English for SSR & first client paint to avoid hydration mismatches.
+  const [locale, setLocaleState] = useState<LocaleCode>(DEFAULT_LOCALE);
+  const [autoDetect, setAutoDetectState] = useState<boolean>(false);
+  const [detectedLocale, setDetectedLocale] = useState<LocaleCode>(DEFAULT_LOCALE);
+
+  useEffect(() => {
+    const phoneLocale = detectBrowserLocale();
+    setDetectedLocale(phoneLocale);
+
+    try {
+      const savedAuto = window.localStorage.getItem(AUTO_STORAGE_KEY) === "true";
+      if (savedAuto) {
+        setAutoDetectState(true);
+        setLocaleState(phoneLocale);
+        return;
+      }
+
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved && isSupportedLocale(saved)) {
+        setLocaleState(saved);
+      }
+    } catch {
+      // Ignore storage access errors in restricted WebViews
+    }
+  }, []);
+
+  const meta = useMemo(() => getLocaleMeta(locale), [locale]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.lang = meta.code;
+    document.documentElement.dir = meta.dir;
+  }, [meta]);
+
+  const setLocale = useCallback((next: LocaleCode) => {
+    if (!isSupportedLocale(next)) return;
+    setAutoDetectState(false);
+    setLocaleState(next);
+    try {
+      window.localStorage.setItem(AUTO_STORAGE_KEY, "false");
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const setAutoDetect = useCallback((enabled: boolean) => {
+    setAutoDetectState(enabled);
+    if (enabled) {
+      const phoneLocale = detectBrowserLocale();
+      setDetectedLocale(phoneLocale);
+      setLocaleState(phoneLocale);
+      try {
+        window.localStorage.setItem(AUTO_STORAGE_KEY, "true");
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage access errors
+      }
+    } else {
+      try {
+        window.localStorage.setItem(AUTO_STORAGE_KEY, "false");
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+  }, []);
+
+  const resetToDefault = useCallback(() => {
+    setAutoDetectState(false);
+    setLocaleState(DEFAULT_LOCALE);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(AUTO_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const t = useCallback(
+    (key: TranslationKey) => translateKey(locale, key),
+    [locale]
+  );
+
+  const value = useMemo<LanguageContextValue>(
+    () => ({
+      locale,
+      meta,
+      dir: meta.dir,
+      isRtl: meta.dir === "rtl",
+      autoDetect,
+      detectedLocale,
+      setLocale,
+      setAutoDetect,
+      resetToDefault,
+      t,
+    }),
+    [
+      locale,
+      meta,
+      autoDetect,
+      detectedLocale,
+      setLocale,
+      setAutoDetect,
+      resetToDefault,
+      t,
+    ]
+  );
+
+  return (
+    <LanguageContext.Provider value={value}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function useLanguage(): LanguageContextValue {
+  return useContext(LanguageContext);
+}
