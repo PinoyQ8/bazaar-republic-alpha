@@ -233,21 +233,13 @@ export default function MarketplaceConsole({
     <section className="w-full min-w-0 space-y-4 text-slate-100 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       {/* Header, Level Badge & Connection Mode */}
       <header className="flex flex-col gap-3 border-b border-slate-800 pb-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-mono text-[10px] tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
-              <Store className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Native Pi (PI) · 48-Hour Escrow</span>
-            </div>
-            <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-1">
-              Community Marketplace
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Pi Browser Buyers lock Pi into escrow · SoloHost Sellers fulfill orders
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
+            >
+              {laymanTier.badgeLabel}
+            </span>
             <PiShareButton
               variant="compact"
               path="/dashboard/marketplace"
@@ -255,11 +247,19 @@ export default function MarketplaceConsole({
               message="Browse native Pi listings with 48-hour escrow protection on Bazaar Republic."
               label="Share"
             />
-            <span
-              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
-            >
-              {laymanTier.badgeLabel}
-            </span>
+          </div>
+
+          <div className="w-full min-w-0">
+            <div className="font-mono text-[10px] tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Native Pi (PI) · 48-Hour Escrow</span>
+            </div>
+            <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-1">
+              Community Marketplace
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed mt-0.5">
+              Pi Browser Buyers lock Pi into escrow · SoloHost Sellers fulfill orders
+            </p>
           </div>
         </div>
 

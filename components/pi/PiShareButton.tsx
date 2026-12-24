@@ -122,10 +122,10 @@ export default function PiShareButton({
     return (
       <section
         aria-label="Share Bazaar Republic"
-        className="rounded-2xl border border-emerald-800/60 bg-slate-900 p-3.5 flex flex-wrap items-center justify-between gap-2.5"
+        className="rounded-2xl border border-emerald-800/60 bg-slate-900 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
         <div className="min-w-0 flex-1">
-          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300 truncate">
+          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
             Invite a Pioneer · Pi Share
           </div>
           <p className="text-xs text-slate-400 leading-snug mt-0.5">
@@ -135,7 +135,7 @@ export default function PiShareButton({
         <button
           type="button"
           onClick={() => void handleShare()}
-          className="shrink-0 whitespace-nowrap min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold px-3.5 py-2 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+          className="w-full sm:w-auto shrink-0 whitespace-nowrap min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold px-3.5 py-2 inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer"
         >
           {feedback ? (
             <>
