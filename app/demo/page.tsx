@@ -164,6 +164,18 @@ export default function DemoShowcaseHomepage() {
           SoloHost telemetry.
         </p>
 
+        {/* Direct Interactive Mainnet Test-Lab Launch Banner */}
+        <Link
+          href="/demo/test-lab"
+          className="w-full min-h-11 rounded-xl border border-amber-600/70 bg-amber-950/35 hover:bg-amber-900/40 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-mono font-bold text-amber-200 transition-colors"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="truncate">Launch Interactive Mainnet Test-Lab (Zero Pi Risk)</span>
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-amber-300" />
+        </Link>
+
         {/* Active Step Controller */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
           <div className="flex items-center justify-between text-[10px]">
