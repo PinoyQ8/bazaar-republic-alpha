@@ -11,7 +11,20 @@ import {
 } from "./liquidityPoolSeed";
 
 const LOCAL_MONGO_URI = "mongodb://127.0.0.1:27017/?directConnection=true";
-const DB_NAME = process.env.MONGODB_DB_NAME || "bazaar_republic";
+const DEFAULT_DB_NAME = "bazaar_republic";
+
+function resolveStakingDbName(uri: string): string {
+  const explicit = (process.env.MONGODB_DB_NAME || "").trim();
+  if (explicit) return explicit;
+  try {
+    const parsed = new URL(uri);
+    const pathDb = parsed.pathname.replace(/^\/+/, "").split("/")[0]?.trim();
+    if (pathDb) return decodeURIComponent(pathDb);
+  } catch {
+    // Fallback to default db name if URI has non-standard syntax
+  }
+  return DEFAULT_DB_NAME;
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -46,6 +59,29 @@ async function connectWithFallback(): Promise<MongoClient> {
   }
 }
 
+/**
+ * Idempotently guarantees that `GENESIS_LP_1000_PI` and Epoch #1 exist using atomic
+ * `$setOnInsert` upserts so cold starts and concurrent requests never fail with 404 or E11000.
+ */
+export async function ensureGenesisPoolAndEpoch(db: Db): Promise<void> {
+  const now = new Date();
+  const configCol = db.collection(LIQUIDITY_POOL_COLLECTIONS.config);
+  const epochsCol = db.collection(LIQUIDITY_POOL_COLLECTIONS.epochs);
+
+  await Promise.all([
+    configCol.updateOne(
+      { poolId: LIQUIDITY_POOL_ID },
+      { $setOnInsert: buildGenesisPoolConfig(now, DEFAULT_VAULT_CONTRACT_ID) },
+      { upsert: true }
+    ),
+    epochsCol.updateOne(
+      { epochNumber: 1 },
+      { $setOnInsert: buildInitialEpochLedger(1, now) },
+      { upsert: true }
+    ),
+  ]);
+}
+
 export async function getStakingDb(): Promise<Db> {
   if (!global.__bazaarMongoClientPromise) {
     global.__bazaarMongoClientPromise = connectWithFallback().catch((err) => {
@@ -55,29 +91,26 @@ export async function getStakingDb(): Promise<Db> {
   }
 
   const client = await global.__bazaarMongoClientPromise;
-  const db = client.db(DB_NAME);
+  const dbName = resolveStakingDbName(getCandidateMongoUri());
+  const db = client.db(dbName);
 
   if (!global.__bazaarStakingEnsured) {
     await Promise.all([
-      db.collection(LIQUIDITY_POOL_COLLECTIONS.config).createIndexes(POOL_CONFIG_INDEXES),
-      db.collection(LIQUIDITY_POOL_COLLECTIONS.stakes).createIndexes(STAKE_POSITION_INDEXES),
-      db.collection(LIQUIDITY_POOL_COLLECTIONS.epochs).createIndexes(EPOCH_REWARD_LEDGER_INDEXES),
+      db
+        .collection(LIQUIDITY_POOL_COLLECTIONS.config)
+        .createIndexes(POOL_CONFIG_INDEXES)
+        .catch(() => null),
+      db
+        .collection(LIQUIDITY_POOL_COLLECTIONS.stakes)
+        .createIndexes(STAKE_POSITION_INDEXES)
+        .catch(() => null),
+      db
+        .collection(LIQUIDITY_POOL_COLLECTIONS.epochs)
+        .createIndexes(EPOCH_REWARD_LEDGER_INDEXES)
+        .catch(() => null),
     ]);
 
-    const now = new Date();
-    const configCol = db.collection(LIQUIDITY_POOL_COLLECTIONS.config);
-    const epochsCol = db.collection(LIQUIDITY_POOL_COLLECTIONS.epochs);
-
-    const existingPool = await configCol.findOne({ poolId: LIQUIDITY_POOL_ID });
-    if (!existingPool) {
-      await configCol.insertOne(buildGenesisPoolConfig(now, DEFAULT_VAULT_CONTRACT_ID));
-    }
-
-    const existingEpoch1 = await epochsCol.findOne({ epochNumber: 1 });
-    if (!existingEpoch1) {
-      await epochsCol.insertOne(buildInitialEpochLedger(1, now));
-    }
-
+    await ensureGenesisPoolAndEpoch(db);
     global.__bazaarStakingEnsured = true;
   }
 

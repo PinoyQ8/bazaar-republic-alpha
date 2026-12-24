@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStakingDb, generateStakeId, safeBigInt } from "@/app/lib/db/stakingDbHelper";
+import {
+  ensureGenesisPoolAndEpoch,
+  getStakingDb,
+  generateStakeId,
+  safeBigInt,
+} from "@/app/lib/db/stakingDbHelper";
 import {
   LIQUIDITY_POOL_COLLECTIONS,
   LIQUIDITY_POOL_ID,
@@ -70,7 +75,11 @@ export async function POST(req: NextRequest) {
     const stakesCol = db.collection<StakePositionRecord>(LIQUIDITY_POOL_COLLECTIONS.stakes);
     const epochsCol = db.collection(LIQUIDITY_POOL_COLLECTIONS.epochs);
 
-    const pool = await configCol.findOne({ poolId: LIQUIDITY_POOL_ID });
+    let pool = await configCol.findOne({ poolId: LIQUIDITY_POOL_ID });
+    if (!pool) {
+      await ensureGenesisPoolAndEpoch(db);
+      pool = await configCol.findOne({ poolId: LIQUIDITY_POOL_ID });
+    }
     if (!pool) {
       return NextResponse.json(
         { success: false, error: "LiquidityPoolConfig GENESIS_LP_1000_PI not found." },

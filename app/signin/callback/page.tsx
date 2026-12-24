@@ -7,9 +7,11 @@ import {
   FrozenRecoveryCallout,
   isFrozenSignInError,
 } from "@/components/auth/FrozenRecoveryCallout";
+import { useAuth } from "@/context/AuthContext";
 
 export default function SignInCallbackPage() {
   const router = useRouter();
+  const { login, syncSessionFromServer } = useAuth();
   const [status, setStatus] = useState("Intercepting Pi Sign-in response...");
   const [error, setError] = useState<string | null>(null);
   const startedRef = useRef(false);
@@ -86,6 +88,29 @@ export default function SignInCallbackPage() {
         }
         localStorage.setItem("mesh_pioneer_ts", Date.now().toString());
 
+        // Hydrate AuthContext immediately so client-side navigation to /dashboard unlocks passport-gated actions
+        const verifiedRecord = data.pioneer ?? data.standing ?? {};
+        login({
+          uid: verifiedUid,
+          username: verifiedUsername || verifiedUid,
+          publicKey:
+            typeof verifiedRecord.walletAddress === "string"
+              ? verifiedRecord.walletAddress
+              : undefined,
+          tier: verifiedRecord.tier || "CITIZEN",
+          role:
+            verifiedRecord.assignedChamber ||
+            (verifiedRecord.isFounder ? "FOUNDER" : "CITIZEN"),
+          status: verifiedRecord.status || "ACTIVE",
+          trustScore:
+            typeof verifiedRecord.trustScore === "number"
+              ? verifiedRecord.trustScore
+              : 100,
+          accessToken,
+          isAuthenticated: true,
+        });
+        await syncSessionFromServer().catch(() => null);
+
         const queryNext = new URLSearchParams(window.location.search).get("next");
         const storedNext = sessionStorage.getItem("pi_oauth_next");
         sessionStorage.removeItem("pi_oauth_next");
@@ -127,7 +152,7 @@ export default function SignInCallbackPage() {
     };
 
     run();
-  }, [router]);
+  }, [router, login, syncSessionFromServer]);
 
   if (error) {
     const isFrozenBlocked = isFrozenSignInError(error);
