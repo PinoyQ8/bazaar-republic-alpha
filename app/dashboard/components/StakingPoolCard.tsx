@@ -19,6 +19,7 @@ import {
   GovernanceTierLevel,
   normalizeTierLevel,
 } from "@/app/lib/governance/tierRbac";
+import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
 
 interface PoolPayload {
   poolId: string;
@@ -137,9 +138,15 @@ export default function StakingPoolCard({
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [unstakingId, setUnstakingId] = useState<string | null>(null);
 
-  const [stakeAmountPi, setStakeAmountPi] = useState<string>("5");
+  const [stakeAmountPi, setStakeAmountPi] = useState<string>("0.1");
   const [lockTierDays, setLockTierDays] = useState<30 | 60 | 90>(90);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!resolveIsMainnetClient()) {
+      setStakeAmountPi((prev) => (prev === "0.1" ? "1" : prev));
+    }
+  }, []);
 
   const resolvedTier = normalizeTierLevel(governanceTier);
   const vaultPermission = useMemo(
@@ -165,6 +172,7 @@ export default function StakingPoolCard({
           : "";
         const res = await fetch(`/api/staking/pool${query}`, {
           cache: "no-store",
+          credentials: "include",
         });
         const json = (await res.json().catch(() => ({}))) as PoolApiResponse;
 
@@ -238,6 +246,7 @@ export default function StakingPoolCard({
       }
       const res = await fetch("/api/staking/deposit", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           "x-pioneer-uid": effectiveUid,
@@ -289,6 +298,7 @@ export default function StakingPoolCard({
     try {
       const res = await fetch("/api/staking/claim", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           "x-pioneer-uid": effectiveUid,
@@ -339,6 +349,7 @@ export default function StakingPoolCard({
     try {
       const res = await fetch("/api/staking/unstake", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           "x-pioneer-uid": effectiveUid,
@@ -383,6 +394,19 @@ export default function StakingPoolCard({
   const epoch = data?.activeEpoch;
   const stakes = data?.stakes ?? [];
   const requiredMeta = GOVERNANCE_TIER_META[vaultPermission.requiredTier];
+  const poolStatusLabel = pool?.status ?? (loading ? "SYNCING" : "OFFLINE");
+  const isPoolActive = pool?.status === "ACTIVE";
+  const stakeDisabledReason = !vaultPermission.allowed
+    ? vaultPermission.reason ?? `Requires ${requiredMeta.label}`
+    : !effectiveUid
+      ? "Sign in with your Pi Passport to enable staking."
+      : !pool
+        ? loading
+          ? "Synchronizing pool state..."
+          : "Staking pool could not load — tap Refresh to retry."
+        : !isPoolActive
+          ? `Pool is currently ${pool.status}.`
+          : null;
 
   return (
     <section className="w-full min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 text-slate-100 space-y-3.5">
@@ -402,12 +426,14 @@ export default function StakingPoolCard({
         <div className="flex items-center gap-1.5 shrink-0">
           <span
             className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs font-semibold uppercase border ${
-              vaultPermission.allowed
+              vaultPermission.allowed && isPoolActive
                 ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/70"
-                : "bg-amber-950/60 text-amber-300 border-amber-800/70"
+                : !pool && !loading
+                  ? "bg-rose-950/60 text-rose-300 border-rose-800/70"
+                  : "bg-amber-950/60 text-amber-300 border-amber-800/70"
             }`}
           >
-            {vaultPermission.allowed ? (pool?.status ?? "ACTIVE") : "READ-ONLY"}
+            {vaultPermission.allowed ? poolStatusLabel : "READ-ONLY"}
           </span>
           <button
             type="button"
@@ -587,11 +613,9 @@ export default function StakingPoolCard({
               />
               <button
                 type="submit"
-                disabled={!vaultPermission.allowed || !effectiveUid || submitting || pool?.status !== "ACTIVE"}
+                disabled={!vaultPermission.allowed || !effectiveUid || submitting || !isPoolActive}
                 title={
-                  vaultPermission.allowed
-                    ? "Lock Pi into Genesis LP Vault"
-                    : vaultPermission.reason
+                  stakeDisabledReason ?? "Lock Pi into Genesis LP Vault"
                 }
                 className="shrink-0 whitespace-nowrap min-h-11 rounded-xl bg-cyan-500 px-3.5 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5"
               >
@@ -599,6 +623,21 @@ export default function StakingPoolCard({
                 <span>{!vaultPermission.allowed ? "T3 Lock" : submitting ? "Locking..." : "Stake"}</span>
               </button>
             </div>
+
+            {stakeDisabledReason && vaultPermission.allowed && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-800/60 bg-amber-950/30 px-2.5 py-1.5 text-[11px] font-mono text-amber-200">
+                <span className="min-w-0">{stakeDisabledReason}</span>
+                {!pool && !loading && (
+                  <button
+                    type="button"
+                    onClick={() => void fetchPoolState(false)}
+                    className="shrink-0 underline text-amber-300 hover:text-amber-100 cursor-pointer"
+                  >
+                    Retry Sync
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5">
               {(

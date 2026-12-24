@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStakingDb, safeBigInt } from "@/app/lib/db/stakingDbHelper";
+import {
+  ensureGenesisPoolAndEpoch,
+  getStakingDb,
+  safeBigInt,
+} from "@/app/lib/db/stakingDbHelper";
 import {
   EPOCH_REWARD_LEDGER_INDEXES,
   EpochRewardLedgerRecord,
@@ -24,9 +28,16 @@ export async function GET(req: NextRequest) {
     const db = await getStakingDb();
     const pioneerUid = req.nextUrl.searchParams.get("pioneerUid")?.trim();
 
-    const poolDoc = (await db
+    let poolDoc = (await db
       .collection<LiquidityPoolConfigRecord>(LIQUIDITY_POOL_COLLECTIONS.config)
       .findOne({ poolId: LIQUIDITY_POOL_ID })) as LiquidityPoolConfigRecord | null;
+
+    if (!poolDoc) {
+      await ensureGenesisPoolAndEpoch(db);
+      poolDoc = (await db
+        .collection<LiquidityPoolConfigRecord>(LIQUIDITY_POOL_COLLECTIONS.config)
+        .findOne({ poolId: LIQUIDITY_POOL_ID })) as LiquidityPoolConfigRecord | null;
+    }
 
     if (!poolDoc) {
       return NextResponse.json(
