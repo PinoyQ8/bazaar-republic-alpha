@@ -40,6 +40,7 @@ import {
   type MarketplaceMode,
 } from "@/hooks/useMarketplaceMode";
 import PiShareButton from "@/components/pi/PiShareButton";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface MarketplaceConsoleProps {
   governanceTier?: GovernanceTierLevel | string;
@@ -73,6 +74,7 @@ export default function MarketplaceConsole({
     canRunOnChainEscrow,
     setMarketplaceMode,
   } = useMarketplaceMode();
+  const { t } = useLanguage();
 
   const [listings, setListings] = useState<any[]>([]);
   const [selectedCheckout, setSelectedCheckout] =
@@ -245,20 +247,20 @@ export default function MarketplaceConsole({
               path="/dashboard/marketplace"
               title="Bazaar Republic Marketplace"
               message="Browse native Pi listings with 48-hour escrow protection on Bazaar Republic."
-              label="Share"
+              label={t("share.buttonCompact")}
             />
           </div>
 
           <div className="w-full min-w-0">
             <div className="font-mono text-[10px] tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
               <Store className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Native Pi (PI) · 48-Hour Escrow</span>
+              <span className="truncate">{t("market.eyebrow")}</span>
             </div>
             <h1 className="text-base sm:text-lg font-semibold text-slate-50 tracking-tight mt-1">
-              Community Marketplace
+              {t("market.title")}
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed mt-0.5">
-              Pi Browser Buyers lock Pi into escrow · SoloHost Sellers fulfill orders
+              {t("market.subtitle")}
             </p>
           </div>
         </div>
@@ -277,7 +279,7 @@ export default function MarketplaceConsole({
               }`}
             >
               <Wifi className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">LAN Mode</span>
+              <span className="truncate">{t("market.lanMode")}</span>
             </button>
 
             <button
@@ -291,7 +293,7 @@ export default function MarketplaceConsole({
               }`}
             >
               <Globe className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Web Mode</span>
+              <span className="truncate">{t("market.webMode")}</span>
             </button>
           </div>
 
