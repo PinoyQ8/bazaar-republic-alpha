@@ -45,6 +45,7 @@ function isPublicAuthApiPath(pathname: string): boolean {
     pathname === "/api/runtime-config" ||
     pathname === "/api/sandbox-status" ||
     pathname === "/api/pi/network-stats" ||
+    pathname === "/api/demo/test-lab/adjudicate" ||
     pathname.startsWith("/api/pi-auth") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/passport") ||
