@@ -82,7 +82,7 @@ export default function PiNetworkStatsStrip() {
           className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors shrink-0 whitespace-nowrap"
         >
           <span>{t("dashboard.blockExplorer")}</span>
-          <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+          <ArrowRight className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" strokeWidth={2} />
         </Link>
       </div>
 

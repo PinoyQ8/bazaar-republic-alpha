@@ -155,7 +155,7 @@ export default function MeshMobileNav({
                       {description}
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
+                  <ArrowRight className="w-4 h-4 shrink-0 text-slate-500 rtl:rotate-180" strokeWidth={1.75} />
                 </Link>
               );
             })}

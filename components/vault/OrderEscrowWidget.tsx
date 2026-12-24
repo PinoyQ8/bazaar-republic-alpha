@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useBazaarVault, EscrowDetails } from '@/hooks/useBazaarVault';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import {
   buildBearerAuthHeaders,
   sanitizeClientBearerToken,
@@ -43,6 +44,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
   orderId,
   consumerAddress,
 }) => {
+  const { t } = useLanguage();
   const { pioneer, accessToken } = useAuth();
   const { fetchEscrow } = useBazaarVault();
   const [escrow, setEscrow] = useState<EscrowDetails | null>(null);
@@ -325,7 +327,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
       <div className="flex justify-between items-center gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-50 truncate">
-            Buyer Escrow Lifecycle (Native Pi)
+            {t('orders.title')}
           </h3>
           <p className="text-[11px] text-slate-400 font-mono truncate">
             {canonicalEscrowId}
@@ -397,19 +399,19 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
 
       <div className="text-xs text-slate-300 space-y-2 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
         <div className="flex justify-between gap-2">
-          <span className="text-slate-400">Locked Amount</span>
+          <span className="text-slate-400">{t('orders.lockedAmount')}</span>
           <span className="font-mono font-semibold text-amber-300 tabular-nums">
             {(Number(escrow.amount) / 10_000_000).toFixed(4)} Pi
           </span>
         </div>
         <div className="flex justify-between gap-2">
-          <span className="text-slate-400">Buyer</span>
+          <span className="text-slate-400">{t('orders.buyer')}</span>
           <span className="font-mono text-slate-200 truncate max-w-[180px]">
             {escrow.consumer || consumerAddress || 'Verified Pioneer'}
           </span>
         </div>
         <div className="flex justify-between gap-2">
-          <span className="text-slate-400">Seller / Fulfillment</span>
+          <span className="text-slate-400">{t('orders.seller')}</span>
           <span className="font-mono text-slate-200 truncate max-w-[180px]">
             {escrow.provider || 'Assigned Merchant'}
           </span>
@@ -467,7 +469,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
                 </p>
               )}
               <p className="text-[11px] text-slate-300 leading-relaxed">
-                Verify receipt of your order, then tap Confirm Delivery below to release Pi to the Seller—or open a 5-Elder dispute if there is an issue.
+                {t('orders.verifyNotice')}
               </p>
             </div>
           )}
@@ -481,8 +483,8 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
             <ShieldCheck className="w-4 h-4 shrink-0" />
             <span>
               {actionLoading
-                ? 'Confirming Delivery & Releasing...'
-                : 'Confirm Delivery & Release Pi to Seller'}
+                ? t('orders.confirmingRelease')
+                : t('orders.confirmRelease')}
             </span>
           </button>
 
@@ -497,7 +499,7 @@ export const OrderEscrowWidget: React.FC<EscrowWidgetProps> = ({
               className="w-full min-h-11 py-2.5 px-4 rounded-xl border border-rose-800/70 bg-rose-950/35 hover:bg-rose-900/40 text-rose-200 font-semibold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Scale className="w-4 h-4 shrink-0" />
-              <span>Report Issue / Open Dispute</span>
+              <span>{t('orders.reportDispute')}</span>
             </button>
           ) : (
             <form

@@ -19,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
+import { useLanguage } from "@/context/LanguageContext";
 import type {
   PiExplorerNetwork,
   PiHorizonLookupResult,
@@ -60,6 +61,7 @@ function formatTimeAgo(iso?: string | null): string {
 }
 
 export default function PiExplorerPage() {
+  const { t } = useLanguage();
   const [network, setNetwork] = useState<PiExplorerNetwork>("mainnet");
   const [networkReady, setNetworkReady] = useState(false);
   const [stats, setStats] = useState<PiHorizonNetworkStats | null>(null);
@@ -196,7 +198,7 @@ export default function PiExplorerPage() {
               className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 transition-colors shrink-0"
               aria-label="Back to Dashboard"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
@@ -206,7 +208,7 @@ export default function PiExplorerPage() {
                   }`}
                 />
                 <h1 className="text-sm sm:text-base font-bold font-mono uppercase tracking-wider text-slate-100 truncate">
-                  Pi Block Explorer
+                  {t("explorer.title")}
                 </h1>
               </div>
               <p className="text-[11px] font-mono text-slate-400 truncate">
@@ -338,7 +340,7 @@ export default function PiExplorerPage() {
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
               <Search className="w-3.5 h-3.5 text-amber-400" />
-              <span>Verify TXID, Pi Wallet (G…), or Ledger</span>
+              <span>{t("explorer.verifyHeading")}</span>
             </h2>
           </div>
 
@@ -362,7 +364,7 @@ export default function PiExplorerPage() {
               disabled={lookupLoading || !lookupInput.trim()}
               className="min-h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-mono text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0"
             >
-              {lookupLoading ? "Checking..." : "Verify"}
+              {lookupLoading ? t("explorer.checking") : t("explorer.verifyButton")}
             </button>
           </form>
 
@@ -546,7 +548,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="truncate">Latest Ledger</span>
+              <span className="truncate">{t("explorer.latestLedger")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-slate-100 tabular-nums truncate">
               {m?.latestLedgerSequence
@@ -565,7 +567,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="truncate">Avg Block Time</span>
+              <span className="truncate">{t("explorer.avgBlockTime")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-slate-100 tabular-nums">
               {m?.avgCloseTimeSec !== null && m?.avgCloseTimeSec !== undefined
@@ -582,7 +584,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="truncate">Throughput</span>
+              <span className="truncate">{t("explorer.throughput")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-emerald-300 tabular-nums">
               {m?.liveTps !== null && m?.liveTps !== undefined
@@ -601,7 +603,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1.5 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Gauge className="w-3.5 h-3.5 text-violet-400 shrink-0" />
-              <span className="truncate">Ledger Capacity</span>
+              <span className="truncate">{t("explorer.capacity")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-slate-100 tabular-nums">
               {m?.capacityUsagePct !== null && m?.capacityUsagePct !== undefined
@@ -621,7 +623,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Activity className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span className="truncate">Base / Median Fee</span>
+              <span className="truncate">{t("explorer.baseFee")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-slate-100 tabular-nums truncate">
               {m?.baseFeePi ? `${m.baseFeePi} Pi` : loading ? "…" : "—"}
@@ -634,7 +636,7 @@ export default function PiExplorerPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3 space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-slate-400">
               <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="truncate">Total Coins / Pool</span>
+              <span className="truncate">{t("explorer.totalCoins")}</span>
             </div>
             <div className="font-mono text-base sm:text-lg font-bold text-amber-300 tabular-nums truncate">
               {formatCompactPi(m?.totalCoinsPi)}
@@ -664,7 +666,7 @@ export default function PiExplorerPage() {
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Recent TXs ({stats?.recentTransactions?.length ?? 0})
+                {t("explorer.recentTxs")} ({stats?.recentTransactions?.length ?? 0})
               </button>
               <button
                 type="button"
@@ -677,7 +679,7 @@ export default function PiExplorerPage() {
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Recent Ledgers ({stats?.recentLedgers?.length ?? 0})
+                {t("explorer.recentLedgers")} ({stats?.recentLedgers?.length ?? 0})
               </button>
             </div>
 
