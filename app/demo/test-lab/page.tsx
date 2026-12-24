@@ -759,7 +759,7 @@ export default function MainnetTestLabPage() {
             className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
           >
             <span>{t("testlab.liveCheckout")}</span>
-            <ArrowRight className="w-3 h-3" />
+            <ArrowRight className="w-3 h-3 rtl:rotate-180" />
           </Link>
         </div>
 
@@ -771,7 +771,7 @@ export default function MainnetTestLabPage() {
               aria-label="Back to Demo Showcase"
               className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
             </Link>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-bold font-mono uppercase tracking-wider text-slate-100 truncate">

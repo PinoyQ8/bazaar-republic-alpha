@@ -221,7 +221,7 @@ export default function DashboardPage({
             className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
           >
             <span>{t("dashboard.roleOverview")}</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <ArrowRight className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" strokeWidth={1.75} />
           </Link>
         </div>
 
@@ -242,7 +242,7 @@ export default function DashboardPage({
                 </p>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" strokeWidth={1.75} />
+            <ArrowRight className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5 rtl:rotate-180" strokeWidth={1.75} />
           </Link>
 
           <Link
@@ -260,7 +260,7 @@ export default function DashboardPage({
                 </p>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 shrink-0 text-cyan-400 mt-0.5" strokeWidth={1.75} />
+            <ArrowRight className="w-4 h-4 shrink-0 text-cyan-400 mt-0.5 rtl:rotate-180" strokeWidth={1.75} />
           </Link>
         </div>
       </section>
@@ -530,7 +530,7 @@ export default function DashboardPage({
             <Shield className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span className="truncate">{t("dashboard.governance")}</span>
           </span>
-          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
+          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500 rtl:rotate-180" strokeWidth={1.75} />
         </Link>
 
         <Link
@@ -555,7 +555,7 @@ export default function DashboardPage({
             )}
             <span className="truncate">{t("dashboard.depinNode")}</span>
           </span>
-          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.75} />
+          <ArrowRight className="w-4 h-4 shrink-0 text-slate-500 rtl:rotate-180" strokeWidth={1.75} />
         </Link>
       </nav>
     </div>

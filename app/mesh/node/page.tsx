@@ -25,6 +25,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { useNodeHeartbeat } from '@/hooks/useNodeHeartbeat';
 import {
   buildBearerAuthHeaders,
@@ -142,6 +143,7 @@ function formatHeartbeatRelative(iso: string | null): string {
 
 export default function MeshNodePage() {
   const { pioneer, accessToken, isHydrated } = useAuth();
+  const { t } = useLanguage();
 
   const [healthIdentity, setHealthIdentity] = useState<HealthNodeIdentity | null>(
     null
@@ -585,7 +587,7 @@ export default function MeshNodePage() {
           href="/mesh"
           className="shrink-0 whitespace-nowrap min-h-10 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
         >
-          <ArrowLeft size={15} className="shrink-0" />
+          <ArrowLeft size={15} className="shrink-0 rtl:rotate-180" />
           <span>Hub</span>
         </Link>
 
@@ -652,14 +654,14 @@ export default function MeshNodePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
             <Store size={14} className="shrink-0" />
-            <span>SoloHost Node · Online Pi Escrow Fulfillment</span>
+            <span>{t('seller.bannerTitle')}</span>
           </div>
           <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border border-emerald-800/70 bg-emerald-950/60 font-mono text-xs font-semibold text-emerald-200">
             Native Pi (PI) Settlement
           </span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
-          Operate your self-hosted SoloHost node to fulfill online Buyer Pi Browser orders, mark LOCKED escrows delivered, respond to disputes, or switch to Counter POS for in-store counter sales.
+          {t('seller.bannerDesc')}
         </p>
         <div className="flex flex-wrap gap-2 font-mono text-xs pt-0.5">
           <Link
@@ -667,7 +669,7 @@ export default function MeshNodePage() {
             className="min-h-10 px-3 py-1.5 rounded-xl border border-emerald-800/70 bg-slate-950 text-emerald-300 hover:border-emerald-600 inline-flex items-center gap-1.5"
           >
             <PackageCheck size={13} />
-            <span>Counter POS Orders</span>
+            <span>{t('seller.counterPosOrders')}</span>
           </Link>
           <Link
             href="/pos"
@@ -1109,7 +1111,7 @@ export default function MeshNodePage() {
           <div className="min-w-0">
             <h2 className="text-xs font-mono font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
               <PackageCheck size={15} className="text-emerald-400 shrink-0" />
-              <span className="truncate">Online Pi Escrow Fulfillment Queue</span>
+              <span className="truncate">{t('seller.queueTitle')}</span>
             </h2>
             <p className="text-xs font-mono text-slate-400 mt-0.5">
               Incoming Pi Browser orders · Mark LOCKED orders delivered or respond to disputes
@@ -1342,8 +1344,8 @@ export default function MeshNodePage() {
                           <PackageCheck size={14} className="shrink-0" />
                           <span>
                             {order.sellerDelivery?.delivered
-                              ? 'Update Delivery Note'
-                              : 'Mark Delivered / Fulfilled'}
+                              ? t('seller.updateDeliveryNote')
+                              : t('seller.markDelivered')}
                           </span>
                         </button>
                       ) : (
@@ -1378,7 +1380,7 @@ export default function MeshNodePage() {
                               onClick={() => void handleMarkOrderDelivered(order.escrowId)}
                               className="min-h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
-                              {isBusy ? 'Saving...' : 'Confirm Delivered'}
+                              {isBusy ? 'Saving...' : t('seller.confirmDelivered')}
                             </button>
                           </div>
                         </div>
@@ -1449,8 +1451,8 @@ export default function MeshNodePage() {
                           <MessageSquare size={13} className="shrink-0" />
                           <span>
                             {order.sellerDisputeResponse
-                              ? 'Update Seller Dispute Response'
-                              : 'Respond to Dispute'}
+                              ? t('seller.updateDisputeResponse')
+                              : t('seller.respondDispute')}
                           </span>
                         </button>
                       ) : (

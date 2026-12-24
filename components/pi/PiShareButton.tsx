@@ -82,7 +82,7 @@ export default function PiShareButton({
       if (pi && typeof pi.openShareDialog === "function") {
         ensurePiSdkInitialized(pi);
         pi.openShareDialog(payload.title, payload.fullMessage);
-        flashFeedback("Opened Pi Share");
+        flashFeedback(t("share.toast.opened"));
         return;
       }
     } catch (err: unknown) {
@@ -97,7 +97,7 @@ export default function PiShareButton({
           text: payload.fullMessage,
           url: payload.url,
         });
-        flashFeedback("Shared");
+        flashFeedback(t("share.toast.shared"));
         return;
       }
     } catch (err: unknown) {
@@ -110,15 +110,15 @@ export default function PiShareButton({
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(payload.url);
-        flashFeedback("Link Copied");
+        flashFeedback(t("share.toast.copied"));
         return;
       }
     } catch {
       // Ignore clipboard failures in restricted frames
     }
 
-    flashFeedback("Share via Pi Browser");
-  }, [path, title, message, flashFeedback]);
+    flashFeedback(t("share.toast.hint"));
+  }, [path, title, message, flashFeedback, t]);
 
   if (variant === "card") {
     return (
