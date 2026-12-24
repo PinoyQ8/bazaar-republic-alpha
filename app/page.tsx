@@ -21,6 +21,7 @@ import {
 } from "@/app/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
 import { sanitizeClientBearerToken } from "@/lib/auth/client-token";
+import { startPiOAuthSignIn } from "@/lib/pi/piOAuth";
 import { type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 import { SoloHostLoginGate } from "@/components/auth/SoloHostLoginGate";
 import {
@@ -81,6 +82,8 @@ function HomePageContent() {
   const [isRefreshingPassport, setIsRefreshingPassport] = useState(false);
   const [passportGateCleared, setPassportGateCleared] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
+  const [oauthRedirecting, setOauthRedirecting] = useState(false);
 
   const autoAttemptedRef = useRef(false);
   const passportRefreshAttemptedRef = useRef(false);
@@ -463,6 +466,60 @@ function HomePageContent() {
         )}
 
         <SoloHostLoginGate onApproved={handleApproved} />
+
+        {/* Direct Pi Sign-In (OAuth 2.0 Implicit Flow for Desktop / Standard Browsers) */}
+        <section
+          aria-label="Direct Pi Sign-In"
+          className="rounded-2xl border border-amber-800/60 bg-slate-900 p-4 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+              Web Browser · Pi Sign-In (OAuth)
+            </span>
+            <span className="font-mono text-[10px] text-slate-400">
+              Implicit Flow
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Prefer signing in directly from this browser without scanning a QR
+            code? Authenticate via Pi Network OAuth.
+          </p>
+          {oauthNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-amber-800/60 bg-amber-950/30 p-2.5 text-[11px] text-amber-200 leading-relaxed"
+            >
+              {oauthNotice}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={oauthRedirecting}
+            onClick={() => {
+              setOauthNotice(null);
+              setOauthRedirecting(true);
+              const res = startPiOAuthSignIn({ nextPath: safeNextPath });
+              if (!res.ok) {
+                setOauthRedirecting(false);
+                setOauthNotice(res.error || "Pi Sign-In could not start.");
+              }
+            }}
+            className="w-full min-h-11 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs px-4 py-2.5 flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+          >
+            {oauthRedirecting ? (
+              <>
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                <span>Redirecting to Pi Sign-In...</span>
+              </>
+            ) : (
+              <>
+                <Fingerprint className="h-4 w-4 shrink-0" />
+                <span>Sign In with Pi (Web OAuth)</span>
+              </>
+            )}
+          </button>
+        </section>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex items-center justify-between gap-2 text-xs text-slate-400">
           <Link

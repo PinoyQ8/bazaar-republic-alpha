@@ -20,6 +20,15 @@ export default function SignInCallbackPage() {
 
     const run = async () => {
       try {
+        const queryParams = new URLSearchParams(window.location.search);
+        const queryError = queryParams.get("error");
+        if (queryError) {
+          const desc = queryParams.get("error_description");
+          throw new Error(
+            `Pi Sign-in rejected: ${queryError}${desc ? ` (${desc})` : ""}`
+          );
+        }
+
         const rawHash = window.location.hash.startsWith("#")
           ? window.location.hash.slice(1)
           : window.location.hash;
@@ -39,18 +48,22 @@ export default function SignInCallbackPage() {
 
         const oauthError = params.get("error");
         if (oauthError) {
-          throw new Error(`Pi Sign-in rejected: ${oauthError}`);
+          const desc = params.get("error_description");
+          throw new Error(
+            `Pi Sign-in rejected: ${oauthError}${desc ? ` (${desc})` : ""}`
+          );
         }
 
         const accessToken = params.get("access_token");
         if (!accessToken) {
-          throw new Error(`Pi Sign-in rejected: ${oauthError}`);
+          throw new Error("Pi Sign-in did not return an access token.");
         }
 
         setStatus("Verifying token with server...");
 
         const res = await fetch("/api/auth/pi-verify", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ accessToken }),
         });
