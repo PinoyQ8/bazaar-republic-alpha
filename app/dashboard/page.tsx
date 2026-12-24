@@ -20,6 +20,7 @@ import {
 import StakingPoolCard from "@/app/dashboard/components/StakingPoolCard";
 import StakingPoolEpochLedger from "@/components/staking/StakingPoolEpochLedger";
 import PiNetworkStatsStrip from "@/components/explorer/PiNetworkStatsStrip";
+import PiShareButton from "@/components/pi/PiShareButton";
 import {
   canAccessDashboardSection,
   canPerformGovernanceAction,
@@ -264,6 +265,9 @@ export default function DashboardPage({
 
       {/* Live Pi Mainnet / Testnet Horizon Block Explorer Strip */}
       <PiNetworkStatsStrip />
+
+      {/* Native Pi Browser Share / Pioneer Invite CTA */}
+      <PiShareButton variant="card" />
 
       {/* Dev / Founder 5-Tier RBAC Preview Switcher */}
       {canShowPreviewBar && (

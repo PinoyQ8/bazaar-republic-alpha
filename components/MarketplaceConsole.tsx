@@ -39,6 +39,7 @@ import {
   useMarketplaceMode,
   type MarketplaceMode,
 } from "@/hooks/useMarketplaceMode";
+import PiShareButton from "@/components/pi/PiShareButton";
 
 export interface MarketplaceConsoleProps {
   governanceTier?: GovernanceTierLevel | string;
@@ -246,11 +247,20 @@ export default function MarketplaceConsole({
             </p>
           </div>
 
-          <span
-            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
-          >
-            {laymanTier.badgeLabel}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PiShareButton
+              variant="compact"
+              path="/dashboard/marketplace"
+              title="Bazaar Republic Marketplace"
+              message="Browse native Pi listings with 48-hour escrow protection on Bazaar Republic."
+              label="Share"
+            />
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
+            >
+              {laymanTier.badgeLabel}
+            </span>
+          </div>
         </div>
 
         {/* LAN Mode / Web Mode Toggle */}
