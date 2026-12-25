@@ -35,6 +35,10 @@ const SUITES = [
     name: "Global 6 Multi-Lingual & RTL Parity",
     script: "scripts/verify-i18n-global6.ts",
   },
+  {
+    name: "Marketplace Standard Categories & Schema Alignment",
+    script: "scripts/verify-marketplace-categories.ts",
+  },
 ];
 
 let passed = 0;

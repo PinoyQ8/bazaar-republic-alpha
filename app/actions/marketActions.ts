@@ -9,6 +9,10 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { resolveServerRbacByUid } from "@/app/lib/governance/serverRbac";
 import { resolveVaultContractId } from "@/lib/soroban-config";
+import {
+  isValidMarketplaceCategory,
+  type MarketplaceCategory,
+} from "@/lib/marketplace/categories";
 
 function safeRevalidatePath(p: string) {
   try {
@@ -62,7 +66,7 @@ export async function createMarketListing(
   providerId: string,
   title: string,
   description: string,
-  serviceCategory: 'COMPUTE' | 'DIGITAL_ASSET' | 'NODE_HOSTING' | 'CONSULTING',
+  serviceCategory: MarketplaceCategory,
   pricePi: number,
   requiredCollateral: number
 ) {
@@ -70,6 +74,10 @@ export async function createMarketListing(
     const cleanProvider = String(providerId || "").trim();
     const cleanTitle = String(title || "").trim();
     const cleanDesc = String(description || "").trim();
+    const cleanCategory = String(serviceCategory || "").trim().toUpperCase();
+    if (!isValidMarketplaceCategory(cleanCategory)) {
+      return { success: false, message: "INVALID_CATEGORY: Choose a valid marketplace category." };
+    }
     if (!cleanProvider || cleanTitle.length < 3 || cleanDesc.length < 6 || !Number.isFinite(pricePi) || pricePi <= 0) {
       return { success: false, message: "INVALID_LISTING: Provide title, description, and positive Pi price." };
     }
@@ -108,7 +116,7 @@ export async function createMarketListing(
       providerId: rbac.uid,
       title: cleanTitle,
       description: cleanDesc,
-      serviceCategory,
+      serviceCategory: cleanCategory,
       pricePi: Number(pricePi.toFixed(4)),
       requiredCollateral: Math.max(0, Number(requiredCollateral) || 0),
       status: 'ACTIVE'
