@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ArrowLeft, Smartphone } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { OrderEscrowWidget } from '@/components/vault/OrderEscrowWidget';
+import OrderMessagingAndReviewPanel from '@/components/orders/OrderMessagingAndReviewPanel';
+import NotificationBellDrawer from '@/components/notifications/NotificationBellDrawer';
 
 interface PageProps {
   params: Promise<{ orderId: string }>;
@@ -36,10 +38,13 @@ export default function OrderTrackingPage({ params }: PageProps) {
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>Marketplace</span>
           </Link>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-mono font-semibold text-emerald-300">
-            <Smartphone className="w-3.5 h-3.5 shrink-0" />
-            <span>Buyer Order Tracking</span>
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2.5 py-1 text-[11px] font-mono font-semibold text-emerald-300">
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span>Buyer Order Tracking</span>
+            </span>
+            <NotificationBellDrawer />
+          </div>
         </div>
 
         <h1 className="text-lg font-semibold text-slate-50">
@@ -51,6 +56,8 @@ export default function OrderTrackingPage({ params }: PageProps) {
       </header>
 
       <OrderEscrowWidget orderId={rawId} consumerAddress={consumerAddress} />
+
+      <OrderMessagingAndReviewPanel orderId={rawId} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <Link

@@ -1,6 +1,11 @@
 // Location: lib/pi/notifications.ts
 import { prisma } from "@/lib/prisma";
 import { getMeshServerEnv, type MeshNetwork } from "@/lib/pi/paymentEnv";
+import dbConnect from "@/lib/dbConnect";
+import {
+  InAppNotification,
+  type NotificationEventType,
+} from "@/models/InAppNotification";
 
 const PI_IN_APP_NOTIFICATIONS_URL =
   "https://api.minepi.com/v2/in_app_notifications/notify";
@@ -262,6 +267,26 @@ export async function notifyEscrowLifecycleEvent(params: {
         body = `Order ${params.escrowId} transitioned to REFUNDED.${noteSuffix}`;
         break;
     }
+
+    // Persist to in-app notification inbox (best-effort, never blocks escrow settlement)
+    void (async () => {
+      try {
+        await dbConnect();
+        await InAppNotification.insertMany(
+          uids.map((recipientUid) => ({
+            recipientUid,
+            type: params.event as NotificationEventType,
+            title: title.slice(0, 140),
+            body: body.slice(0, 360),
+            subroute: params.subroute,
+            escrowId: params.escrowId,
+          })),
+          { ordered: false }
+        );
+      } catch {
+        // Non-blocking fallback when MongoDB URI is absent in offline/test environments
+      }
+    })();
 
     return await dispatchPiInAppNotifications({
       reqHeaders: params.reqHeaders,
