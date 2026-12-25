@@ -18,9 +18,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNodeHeartbeat } from '@/hooks/useNodeHeartbeat';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function MeshHubPage() {
   const { pioneer, isHydrated } = useAuth();
+  const { t } = useLanguage();
 
   const activeUid = useMemo(() => {
     if (isHydrated && pioneer?.isAuthenticated && pioneer?.uid) {
@@ -90,15 +92,15 @@ export default function MeshHubPage() {
         <header className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="space-y-0.5">
             <h1 className="text-lg font-semibold text-slate-50 tracking-tight">
-              Bazaar Republic Hub
+              {t('hub.title')}
             </h1>
             <p className="text-xs font-mono text-slate-400">
-              Native Pi (PI) Commerce · Buyer Pi Browser &amp; Seller SoloHost Node
+              {t('hub.subtitle')}
             </p>
           </div>
           <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/70 text-emerald-300 font-mono text-xs font-semibold inline-flex items-center gap-1.5">
             <ShieldCheck size={13} />
-            <span>100% Native Pi</span>
+            <span>{t('hub.nativePiBadge')}</span>
           </span>
         </header>
 
@@ -117,14 +119,14 @@ export default function MeshHubPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 inline-flex items-center gap-1.5">
                   <ShoppingBag size={14} />
-                  <span>Buyer Journey</span>
+                  <span>{t('hub.buyerJourney')}</span>
                 </span>
                 <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-cyan-950/70 border border-cyan-800/70 text-cyan-200">
                   Pi Browser
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Browse live listings, pay exclusively in native Pi (PI) into a 48h LOCKED escrow, confirm delivery to RELEASE funds to the Seller, or open a 5-Elder dispute.
+                {t('hub.buyerJourneyDesc')}
               </p>
             </div>
 
@@ -133,8 +135,8 @@ export default function MeshHubPage() {
                 href="/dashboard/marketplace"
                 className="w-full min-h-11 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold flex items-center justify-between transition-colors"
               >
-                <span>Open Buyer Marketplace</span>
-                <ArrowRight size={14} />
+                <span>{t('hub.openBuyerMarketplace')}</span>
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
               <Link
                 href="/mesh/escrow"
@@ -142,16 +144,16 @@ export default function MeshHubPage() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Lock size={13} />
-                  <span>My Escrow Vaults &amp; Delivery</span>
+                  <span>{t('hub.myEscrowVaults')}</span>
                 </span>
-                <ArrowRight size={14} />
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
               <Link
                 href="/mesh/payments/mainnet"
                 className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 flex items-center justify-between transition-colors"
               >
-                <span>Direct Native Pi Checkout</span>
-                <ArrowRight size={14} />
+                <span>{t('hub.directPiCheckout')}</span>
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
             </div>
           </section>
@@ -162,14 +164,14 @@ export default function MeshHubPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300 inline-flex items-center gap-1.5">
                   <Store size={14} />
-                  <span>Seller Fulfillment</span>
+                  <span>{t('hub.sellerFulfillment')}</span>
                 </span>
                 <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-800/70 text-emerald-200">
                   SoloHost Node
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Run your self-hosted SoloHost node to publish catalog listings, fulfill incoming LOCKED Pi orders, operate local POS counters, and track Buyer settlement.
+                {t('hub.sellerFulfillmentDesc')}
               </p>
             </div>
 
@@ -180,9 +182,9 @@ export default function MeshHubPage() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Server size={14} />
-                  <span>SoloHost Node &amp; Order Queue</span>
+                  <span>{t('hub.soloHostQueue')}</span>
                 </span>
-                <ArrowRight size={14} />
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
               <Link
                 href="/pos/orders"
@@ -190,16 +192,16 @@ export default function MeshHubPage() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <PackageCheck size={13} />
-                  <span>Counter POS Orders</span>
+                  <span>{t('hub.counterPosOrders')}</span>
                 </span>
-                <ArrowRight size={14} />
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
               <Link
                 href="/pos"
                 className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 flex items-center justify-between transition-colors"
               >
-                <span>SoloHost POS Register</span>
-                <ArrowRight size={14} />
+                <span>{t('hub.soloHostPosRegister')}</span>
+                <ArrowRight size={14} className="rtl:rotate-180" />
               </Link>
             </div>
           </section>
@@ -211,10 +213,10 @@ export default function MeshHubPage() {
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
                 <Cpu size={16} className="text-emerald-400 shrink-0" />
-                <span>SoloHost Node Heartbeat</span>
+                <span>{t('hub.heartbeatTitle')}</span>
               </h2>
               <p className="text-xs font-mono text-slate-400 truncate mt-0.5">
-                Operator: <span className="text-slate-200">{pioneer?.username || activeUid || 'Not signed in'}</span>
+                {t('hub.operator')}: <span className="text-slate-200">{pioneer?.username || activeUid || t('hub.notSignedIn')}</span>
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -225,7 +227,7 @@ export default function MeshHubPage() {
                 className="min-h-10 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-950 text-cyan-300 hover:border-slate-700 text-xs font-mono inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw size={13} className={heartbeat.isPulsing ? 'animate-spin' : ''} />
-                <span>{heartbeat.isPulsing ? 'Pulsing' : 'Pulse'}</span>
+                <span>{heartbeat.isPulsing ? t('hub.pulsing') : t('hub.pulse')}</span>
               </button>
               <button
                 type="button"
@@ -244,21 +246,21 @@ export default function MeshHubPage() {
 
           <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs tabular-nums">
             <div>
-              <span className="text-slate-500 uppercase block">State</span>
+              <span className="text-slate-500 uppercase block">{t('hub.state')}</span>
               <span className={isOnline ? 'text-emerald-300 font-semibold' : 'text-rose-300 font-semibold'}>
                 {heartbeat.status !== 'STANDBY' ? heartbeat.status : isOnline ? 'ONLINE' : 'STANDBY'}
               </span>
             </div>
             <div>
-              <span className="text-slate-500 uppercase block">92% Shield</span>
+              <span className="text-slate-500 uppercase block">{t('hub.shield92')}</span>
               <span className="text-amber-300 font-semibold">{effectiveShield.toFixed(1)}%</span>
             </div>
             <div>
-              <span className="text-slate-500 uppercase block">Last Pulse</span>
+              <span className="text-slate-500 uppercase block">{t('hub.lastPulse')}</span>
               <span className="text-slate-200 font-semibold">
                 {heartbeat.lastHeartbeat
                   ? new Date(heartbeat.lastHeartbeat).toLocaleTimeString()
-                  : 'Awaiting'}
+                  : t('hub.awaiting')}
               </span>
             </div>
           </div>
@@ -269,14 +271,14 @@ export default function MeshHubPage() {
           <div className="flex items-center justify-between text-slate-400 pb-1.5 border-b border-slate-800">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-300">
               <Terminal size={13} className="text-emerald-400" />
-              <span>SOLOHOST EVENT LOG</span>
+              <span>{t('hub.eventLog')}</span>
             </span>
             <button
               type="button"
               onClick={() => setLogs(['[RESET] Log cleared.'])}
               className="text-slate-400 hover:text-slate-200 cursor-pointer"
             >
-              Clear
+              {t('hub.clear')}
             </button>
           </div>
           <div className="space-y-1 max-h-32 overflow-y-auto">

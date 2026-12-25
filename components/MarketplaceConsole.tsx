@@ -341,10 +341,10 @@ export default function MarketplaceConsole({
             <Smartphone className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
             <div className="min-w-0">
               <div className="font-mono text-[11px] font-semibold text-emerald-300 uppercase">
-                Pi Browser · Buyer Flow
+                {t("market.buyerFlowTitle")}
               </div>
               <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                Pay native Pi into 48h escrow, then confirm delivery to release or open a dispute.
+                {t("market.buyerFlowDesc")}
               </p>
             </div>
           </div>
@@ -356,10 +356,10 @@ export default function MarketplaceConsole({
             <Server className="h-4 w-4 shrink-0 text-cyan-400 mt-0.5" />
             <div className="min-w-0">
               <div className="font-mono text-[11px] font-semibold text-cyan-300 uppercase">
-                SoloHost · Online Pi Escrow Fulfillment
+                {t("market.sellerFlowTitle")}
               </div>
               <p className="text-xs text-slate-300 leading-snug mt-0.5">
-                Mark LOCKED Pi orders delivered, respond to disputes, and track settlements on SoloHost.
+                {t("market.sellerFlowDesc")}
               </p>
             </div>
           </Link>
@@ -379,7 +379,7 @@ export default function MarketplaceConsole({
             }`}
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Buyer Catalog</span>
+            <span className="truncate">{t("market.tabBuyerCatalog")}</span>
           </button>
 
           <button
@@ -396,7 +396,7 @@ export default function MarketplaceConsole({
             }`}
           >
             <Package className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Seller Listings</span>
+            <span className="truncate">{t("market.tabSellerListings")}</span>
             {!inventoryAccess.allowed && (
               <Lock className="h-3 w-3 shrink-0 text-amber-400" />
             )}
@@ -419,14 +419,14 @@ export default function MarketplaceConsole({
               href={lastOrderUrl}
               className="min-h-11 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5"
             >
-              <span>Open Order Receipt</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("market.openOrderReceipt")}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" />
             </Link>
             <Link
               href="/mesh/escrow"
               className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-300 font-semibold text-xs flex items-center justify-center gap-1.5"
             >
-              <span>Escrow Vault</span>
+              <span>{t("market.escrowVault")}</span>
             </Link>
           </div>
         )}
@@ -563,7 +563,7 @@ export default function MarketplaceConsole({
 
               <label className="flex flex-col gap-1 min-w-0">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
-                  Sort By
+                  {t("market.sortBy")}
                 </span>
                 <div className="relative min-w-0">
                   <select
@@ -571,9 +571,9 @@ export default function MarketplaceConsole({
                     onChange={(e) => setSortBy(e.target.value as CatalogSortOption)}
                     className="w-full min-w-0 min-h-11 appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
-                    <option value="DEFAULT">Newest First</option>
-                    <option value="PRICE_ASC">Price: Low to High (Pi)</option>
-                    <option value="PRICE_DESC">Price: High to Low (Pi)</option>
+                    <option value="DEFAULT">{t("market.sortNewest")}</option>
+                    <option value="PRICE_ASC">{t("market.sortPriceAsc")}</option>
+                    <option value="PRICE_DESC">{t("market.sortPriceDesc")}</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 </div>
@@ -587,7 +587,7 @@ export default function MarketplaceConsole({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search listings by title, ID, or seller..."
+                  placeholder={t("market.searchPlaceholder")}
                   className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none transition-colors duration-150"
                 />
               </div>
@@ -602,7 +602,7 @@ export default function MarketplaceConsole({
                   }}
                   className="shrink-0 whitespace-nowrap min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] font-semibold uppercase text-slate-200 hover:border-slate-600 transition-colors duration-150 cursor-pointer"
                 >
-                  Reset
+                  {t("market.reset")}
                 </button>
               )}
             </div>
@@ -614,15 +614,15 @@ export default function MarketplaceConsole({
               <div className="text-center py-8 px-4 border border-dashed border-slate-800 rounded-2xl bg-slate-900/50 text-slate-300 text-xs space-y-1.5">
                 <p className="font-mono font-semibold text-slate-200">
                   {listings.length === 0
-                    ? "No active marketplace listings yet."
-                    : "No listings match your current filter."}
+                    ? t("market.noListingsYet")
+                    : t("market.noMatchingListings")}
                 </p>
                 <p className="text-[11px] text-slate-400">
                   {listings.length === 0
                     ? inventoryAccess.allowed
-                      ? 'Open "Seller Inventory" to publish your first listing.'
-                      : "Complete Academy Step 1 (Member level) to publish listings."
-                    : "Select another category or tap Reset above."}
+                      ? t("market.noListingsSellerHint")
+                      : t("market.noListingsStep1Hint")
+                    : t("market.noMatchingHint")}
                 </p>
               </div>
             ) : (
@@ -652,7 +652,7 @@ export default function MarketplaceConsole({
                   <div className="border-t border-slate-800 pt-3 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0">
                       <div className="font-mono text-[10px] text-slate-400 uppercase">
-                        Native Pi Price
+                        {t("market.nativePiPrice")}
                       </div>
                       <div className="font-mono text-sm font-semibold text-amber-300 tabular-nums">
                         {item.pricePi} Pi
@@ -672,7 +672,7 @@ export default function MarketplaceConsole({
                       }
                       className="shrink-0 whitespace-nowrap min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      Buy {item.pricePi} Pi (Escrow)
+                      {t("market.buyPrefix")} {item.pricePi} {t("market.buyEscrowSuffix")}
                     </button>
                   </div>
                 </article>
@@ -685,21 +685,20 @@ export default function MarketplaceConsole({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-mono font-semibold text-rose-300 uppercase tracking-wider">
               <Lock className="h-4 w-4 shrink-0 text-rose-400" />
-              <span>Seller Inventory Locked</span>
+              <span>{t("market.inventoryLocked")}</span>
             </span>
             <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-800/70 bg-amber-950/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
-              Lvl 2 · Member Required
+              {t("market.lvl2Required")}
             </span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            {inventoryAccess.reason ??
-              "Complete Academy Step 1 to unlock Member status and publish marketplace listings."}
+            {inventoryAccess.reason ?? t("market.noListingsStep1Hint")}
           </p>
           <Link
             href="/academy/module-01"
             className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center"
           >
-            Complete Step 1 in Academy
+            {t("market.completeStep1Cta")}
           </Link>
         </div>
       ) : (
@@ -707,10 +706,10 @@ export default function MarketplaceConsole({
           {/* Seller Fulfillment Links (SoloHost Node & Counter POS) */}
           <div className="rounded-2xl border border-cyan-800/60 bg-cyan-950/20 p-3.5 space-y-2.5 text-xs">
             <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-              Seller / Merchant Fulfillment Tools (SoloHost)
+              {t("market.sellerToolsTitle")}
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Publish Pi-priced listings below, then fulfill locked Buyer orders and monitor settlements from your SoloHost Node or Counter POS.
+              {t("market.sellerToolsDesc")}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Link
@@ -718,14 +717,14 @@ export default function MarketplaceConsole({
                 className="min-h-10 px-3 py-2 rounded-xl border border-cyan-700/70 bg-slate-950 hover:border-cyan-500 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <Server className="h-3.5 w-3.5 shrink-0" />
-                <span>Online Pi Escrow Fulfillment</span>
+                <span>{t("market.onlineEscrowFulfillment")}</span>
               </Link>
               <Link
                 href="/pos/orders"
                 className="min-h-10 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-emerald-600 text-emerald-200 font-mono text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <Store className="h-3.5 w-3.5 shrink-0" />
-                <span>Counter POS Orders</span>
+                <span>{t("market.counterPosOrders")}</span>
               </Link>
             </div>
           </div>
@@ -738,10 +737,10 @@ export default function MarketplaceConsole({
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs font-semibold uppercase text-cyan-300 flex items-center gap-1.5">
                 <Plus className="h-4 w-4 shrink-0" />
-                <span>Publish New Listing</span>
+                <span>{t("market.publishHeading")}</span>
               </span>
               <span className="shrink-0 font-mono text-[11px] text-emerald-300">
-                Active: {listings.length}
+                {t("market.activeCount")}: {listings.length}
               </span>
             </div>
 
@@ -751,7 +750,7 @@ export default function MarketplaceConsole({
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Listing title (e.g. SoloHost Setup Help)"
+                placeholder={t("market.titlePlaceholder")}
                 className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <textarea
@@ -759,7 +758,7 @@ export default function MarketplaceConsole({
                 required
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
-                placeholder="Describe what the buyer receives and delivery timeframe..."
+                placeholder={t("market.descPlaceholder")}
                 className="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
               <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
@@ -786,7 +785,7 @@ export default function MarketplaceConsole({
                   required
                   value={newPricePi}
                   onChange={(e) => setNewPricePi(e.target.value)}
-                  placeholder="Price in Pi"
+                  placeholder={t("market.pricePlaceholder")}
                   className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-500 focus:outline-none"
                 />
               </div>
@@ -797,7 +796,7 @@ export default function MarketplaceConsole({
               disabled={effectiveFrozen || isCreatingListing}
               className="w-full min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {isCreatingListing ? "Publishing Listing..." : "Publish Listing"}
+              {isCreatingListing ? t("market.publishingButton") : t("market.publishButton")}
             </button>
           </form>
 
@@ -805,7 +804,7 @@ export default function MarketplaceConsole({
           {myListings.length > 0 && (
             <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
               <h2 className="font-mono text-xs font-semibold uppercase text-slate-300">
-                Manage Your Listings ({myListings.length})
+                {t("market.manageYourListings")} ({myListings.length})
               </h2>
               <div className="space-y-2">
                 {myListings.map((item) => (
@@ -826,7 +825,7 @@ export default function MarketplaceConsole({
                       onClick={() => handleToggleListing(item.listingId, "PAUSED")}
                       className="min-h-11 px-3 py-2 rounded-xl border border-amber-800/70 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50 text-xs font-semibold shrink-0 cursor-pointer"
                     >
-                      Pause
+                      {t("market.pauseButton")}
                     </button>
                   </div>
                 ))}

@@ -20,6 +20,7 @@ import {
   normalizeTierLevel,
 } from "@/app/lib/governance/tierRbac";
 import { resolveIsMainnetClient } from "@/lib/pi/piClientEnv";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface PoolPayload {
   poolId: string;
@@ -131,6 +132,7 @@ export default function StakingPoolCard({
   isFrozen = false,
   onExecuteStake,
 }: StakingPoolCardProps) {
+  const { t } = useLanguage();
   const [data, setData] = useState<PoolApiResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -415,7 +417,7 @@ export default function StakingPoolCard({
           <Layers className="h-4 w-4 shrink-0 text-cyan-400" />
           <div className="min-w-0">
             <h2 className="font-mono text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-100 truncate">
-              Genesis LP Vault // 1,000 Pi
+              {t("staking.vaultTitle")}
             </h2>
             <p className="font-mono text-xs text-slate-400 truncate mt-0.5 tabular-nums">
               {pool?.poolId ?? "GENESIS_LP_1000_PI"} · Epoch #{pool?.currentEpochNumber ?? "--"}
@@ -481,13 +483,13 @@ export default function StakingPoolCard({
 
       {loading && !pool ? (
         <div className="py-6 text-center text-xs text-slate-400 font-mono">
-          Synchronizing liquidity pool & epoch ledger...
+          {t("staking.syncingPool")}
         </div>
       ) : (
         <>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-mono">
-              <span className="text-slate-400">Global Pool Cap</span>
+              <span className="text-slate-400">{t("staking.globalCap")}</span>
               <span className="font-semibold text-cyan-300 tabular-nums">
                 {pool?.totalStakedPiFormatted ?? "0.0000000"} / 1,000 Pi
               </span>
@@ -499,8 +501,8 @@ export default function StakingPoolCard({
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-mono text-slate-400 tabular-nums">
-              <span>Cap Used: {capProgressPct.toFixed(2)}%</span>
-              <span>Rem: {pool?.remainingGlobalCapPiFormatted ?? "0.0000000"} Pi</span>
+              <span>{t("staking.capUsed")}: {capProgressPct.toFixed(2)}%</span>
+              <span>{t("staking.remaining")}: {pool?.remainingGlobalCapPiFormatted ?? "0.0000000"} Pi</span>
             </div>
           </div>
 
@@ -508,7 +510,7 @@ export default function StakingPoolCard({
             <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
               <div className="flex items-center gap-1 text-xs font-mono text-slate-400">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span className="truncate">Backing (1:1k)</span>
+                <span className="truncate">{t("staking.backing")}</span>
               </div>
               <div className="mt-1 font-mono text-sm font-semibold text-emerald-300 tabular-nums truncate">
                 {pool?.collateralRatioPct ?? "100.00"}% CR
@@ -521,7 +523,7 @@ export default function StakingPoolCard({
             <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
               <div className="flex items-center gap-1 text-xs font-mono text-slate-400">
                 <Coins className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span className="truncate">POL Reserve (30%)</span>
+                <span className="truncate">{t("staking.polReserve")}</span>
               </div>
               <div className="mt-1 font-mono text-sm font-semibold text-amber-300 tabular-nums truncate">
                 {pool?.polReserveMbzrFormatted ?? "0.0000000"} mBZR
@@ -537,35 +539,35 @@ export default function StakingPoolCard({
               <span className="flex items-center gap-1.5 min-w-0 font-mono text-xs font-semibold uppercase text-cyan-300 tabular-nums">
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
                 <span className="truncate">
-                  Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Ledger
+                  Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} · {t("staking.feeLedger")}
                 </span>
               </span>
               <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400 tabular-nums">
-                {epoch?.status ?? "OPEN"} · {epoch?.activeStakerCount ?? 0} Staker(s)
+                {epoch?.status ?? "OPEN"} · {epoch?.activeStakerCount ?? 0} {t("staking.stakers")}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-xs font-mono tabular-nums">
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-slate-400 truncate">0.30% Swap:</span>
+                <span className="text-slate-400 truncate">{t("staking.swapFees")}:</span>
                 <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.swapFeesCollectedMbzrSubunits)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-slate-400 truncate">Escrow Fees:</span>
+                <span className="text-slate-400 truncate">{t("staking.escrowFees")}:</span>
                 <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.marketplaceFeesCollectedMbzrSubunits)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-slate-400 truncate">0.50% Melt:</span>
+                <span className="text-slate-400 truncate">{t("staking.meltTariffs")}:</span>
                 <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.meltTariffsCollectedMbzrSubunits)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-slate-400 truncate">Slashed SLA:</span>
+                <span className="text-slate-400 truncate">{t("staking.slashedSla")}:</span>
                 <span className="text-slate-200 shrink-0">
                   {format7DecimalsFromSubunits(epoch?.slashedPenaltiesMbzrSubunits)}
                 </span>
@@ -574,13 +576,13 @@ export default function StakingPoolCard({
 
             <div className="border-t border-slate-800 pt-2 flex flex-wrap items-center justify-between gap-1.5 text-xs font-mono tabular-nums">
               <span className="text-slate-400">
-                Gross:{" "}
+                {t("staking.grossPool")}:{" "}
                 <strong className="text-slate-100">
                   {format7DecimalsFromSubunits(epoch?.grossFeePoolMbzrSubunits)} mBZR
                 </strong>
               </span>
               <span className="text-emerald-300">
-                70% Stakers:{" "}
+                {t("staking.stakerShare70")}:{" "}
                 <strong>{format7DecimalsFromSubunits(epoch?.stakerPool70MbzrSubunits)}</strong>
               </span>
             </div>
@@ -593,7 +595,7 @@ export default function StakingPoolCard({
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-              <span className="font-semibold text-sm text-slate-200">Lock Pi Liquidity</span>
+              <span className="font-semibold text-sm text-slate-200">{t("staking.lockLiquidity")}</span>
               <span className="font-mono text-xs text-cyan-300 tabular-nums">
                 Mint: {previewMbzr} mBZR
               </span>
@@ -608,19 +610,19 @@ export default function StakingPoolCard({
                 disabled={!vaultPermission.allowed}
                 value={stakeAmountPi}
                 onChange={(e) => setStakeAmountPi(e.target.value)}
-                placeholder="Amount in Pi"
+                placeholder={t("staking.amountPlaceholder")}
                 className="min-w-0 flex-1 min-h-11 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed"
               />
               <button
                 type="submit"
                 disabled={!vaultPermission.allowed || !effectiveUid || submitting || !isPoolActive}
                 title={
-                  stakeDisabledReason ?? "Lock Pi into Genesis LP Vault"
+                  stakeDisabledReason ?? t("staking.lockLiquidity")
                 }
                 className="shrink-0 whitespace-nowrap min-h-11 rounded-xl bg-cyan-500 px-3.5 py-2 font-mono text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
-                <span>{!vaultPermission.allowed ? "T3 Lock" : submitting ? "Locking..." : "Stake"}</span>
+                <span>{!vaultPermission.allowed ? "T3 Lock" : submitting ? t("staking.locking") : t("staking.stakeAction")}</span>
               </button>
             </div>
 
@@ -633,7 +635,7 @@ export default function StakingPoolCard({
                     onClick={() => void fetchPoolState(false)}
                     className="shrink-0 underline text-amber-300 hover:text-amber-100 cursor-pointer"
                   >
-                    Retry Sync
+                    {t("staking.retrySync")}
                   </button>
                 )}
               </div>
@@ -668,21 +670,21 @@ export default function StakingPoolCard({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300 tabular-nums">
-                Your Stake Positions ({stakes.length})
+                {t("staking.yourPositions")} ({stakes.length})
               </span>
               {totalAccruedSubunits > 0n && (
                 <button
                   type="button"
                   onClick={() => handleClaim()}
                   disabled={!vaultPermission.allowed || claimingId !== null}
-                  title={vaultPermission.allowed ? "Claim all accrued rewards" : vaultPermission.reason}
+                  title={vaultPermission.allowed ? t("staking.claimAll") : vaultPermission.reason}
                   className="shrink-0 whitespace-nowrap min-h-10 rounded-lg bg-emerald-500 px-3 py-1.5 font-mono text-xs font-semibold text-slate-950 tabular-nums hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   <span>
                     {claimingId === "ALL"
-                      ? "Claiming..."
-                      : `Claim ${format7DecimalsFromSubunits(totalAccruedSubunits.toString())} mBZR`}
+                      ? t("staking.claiming")
+                      : `${t("staking.claim")} ${format7DecimalsFromSubunits(totalAccruedSubunits.toString())} mBZR`}
                   </span>
                 </button>
               )}
@@ -691,8 +693,8 @@ export default function StakingPoolCard({
             {stakes.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-800 p-3.5 text-center text-xs text-slate-400 font-mono break-all">
                 {effectiveUid
-                  ? `No active stake positions for ${effectiveUid.slice(0, 8)}...`
-                  : "Sign in with your Republic Passport to view your stake positions."}
+                  ? `${t("staking.noPositions")} (${effectiveUid.slice(0, 8)}...)`
+                  : t("staking.signInToView")}
               </div>
             ) : (
               <div className="space-y-2">
@@ -727,26 +729,26 @@ export default function StakingPoolCard({
 
                       <div className="flex flex-wrap items-center justify-between gap-1 text-slate-400 tabular-nums">
                         <span>
-                          Principal:{" "}
+                          {t("staking.principal")}:{" "}
                           <strong className="text-slate-100">
                             {format7DecimalsFromSubunits(st.principalPiStroops)} Pi
                           </strong>
                         </span>
                         <span>
-                          Tier: <strong className="text-cyan-300">{st.lockTierDays}d</strong> (
+                          {t("staking.tier")}: <strong className="text-cyan-300">{st.lockTierDays}d</strong> (
                           {(st.lockMultiplierBps / 10000).toFixed(2)}x)
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-1 text-slate-400 tabular-nums">
                         <span>
-                          Accrued:{" "}
+                          {t("staking.accrued")}:{" "}
                           <strong className="text-emerald-300">
                             {format7DecimalsFromSubunits(st.accruedMbzrSubunits)} mBZR
                           </strong>
                         </span>
                         <span>
-                          Claimed:{" "}
+                          {t("staking.claimed")}:{" "}
                           <strong className="text-slate-300">
                             {format7DecimalsFromSubunits(st.claimedMbzrSubunits)} mBZR
                           </strong>
@@ -758,8 +760,8 @@ export default function StakingPoolCard({
                           <Clock className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {st.status === "UNBONDING"
-                              ? `Ready: ${formatShortDate(st.unbondCompletesAt)}`
-                              : `Unlocks: ${formatShortDate(st.unlocksAt)}`}
+                              ? `${t("staking.ready")}: ${formatShortDate(st.unbondCompletesAt)}`
+                              : `${t("staking.unlocks")}: ${formatShortDate(st.unlocksAt)}`}
                           </span>
                         </span>
 
@@ -771,7 +773,7 @@ export default function StakingPoolCard({
                               disabled={!vaultPermission.allowed || claimingId !== null}
                               className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-emerald-700/80 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
                             >
-                              {claimingId === st.stakeId ? "..." : "Claim"}
+                              {claimingId === st.stakeId ? "..." : t("staking.claim")}
                             </button>
                           )}
 
@@ -786,8 +788,8 @@ export default function StakingPoolCard({
                                 !vaultPermission.allowed
                                   ? vaultPermission.reason
                                   : unlocked
-                                    ? "Initiate 7-day unbonding cooldown"
-                                    : `Locked until ${formatShortDate(st.unlocksAt)}`
+                                    ? t("staking.unbond")
+                                    : `${t("staking.locked")}: ${formatShortDate(st.unlocksAt)}`
                               }
                               className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-amber-600 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer inline-flex items-center gap-1"
                             >
@@ -798,8 +800,8 @@ export default function StakingPoolCard({
                                   : !vaultPermission.allowed
                                     ? "T3 Lock"
                                     : unlocked
-                                      ? "Unbond"
-                                      : "Locked"}
+                                      ? t("staking.unbond")
+                                      : t("staking.locked")}
                               </span>
                             </button>
                           )}
@@ -820,8 +822,8 @@ export default function StakingPoolCard({
                                 : !vaultPermission.allowed
                                   ? "T3 Lock"
                                   : unbondReady
-                                    ? "Withdraw Pi"
-                                    : "Cooldown"}
+                                    ? t("staking.withdrawPi")
+                                    : t("staking.cooldown")}
                             </button>
                           )}
                         </div>

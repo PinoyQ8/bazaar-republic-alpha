@@ -5,12 +5,14 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
+import LanguageSwitcher from "@/components/i18n/LanguageSwitcher";
 import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Coins,
   Crown,
+  Globe,
   Landmark,
   LogOut,
   Menu,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useIsMainnet } from "@/context/RealmContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   GOVERNANCE_TIER_META,
   normalizeTierLevel,
@@ -44,6 +47,7 @@ export default function MenuConsole({
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const isMainnet = useIsMainnet();
+  const { t } = useLanguage();
 
   const currentPanel = onSelectPanel ? activePanel : localPanel;
 
@@ -112,7 +116,7 @@ export default function MenuConsole({
         <div className="flex items-center gap-2 min-w-0">
           <Menu className="h-4 w-4 shrink-0 text-cyan-400" />
           <h1 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-100 truncate">
-            Menu &amp; Services
+            {t("menu.title")}
           </h1>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -124,7 +128,7 @@ export default function MenuConsole({
             }`}
           >
             <Coins className="h-3 w-3 shrink-0" />
-            <span>{isMainnet ? "Mainnet · 0.1 Pi" : "Testnet · 1 Test-Pi"}</span>
+            <span>{isMainnet ? t("menu.realmMainnetPill") : t("menu.realmTestnetPill")}</span>
           </span>
           <span
             className={`whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
@@ -142,26 +146,24 @@ export default function MenuConsole({
             : "border-amber-800/60 bg-amber-950/25 text-amber-200"
         }`}
       >
-        {isMainnet
-          ? "Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking) · Academy Read-Only"
-          : "Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)"}
+        {isMainnet ? t("menu.realmMainnetNote") : t("menu.realmTestnetNote")}
       </div>
 
       {/* Session & Role Card */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-1.5 text-xs">
         <div className="flex items-center gap-1.5 font-mono font-semibold text-cyan-300">
           <User className="h-3.5 w-3.5 shrink-0" />
-          <span>Pioneer Account</span>
+          <span>{t("menu.pioneerAccount")}</span>
         </div>
         <div className="text-xs text-slate-200">
-          Account: <strong className="text-slate-50">{pioneer?.username || "Guest / Unsynced"}</strong>
+          {t("menu.account")}: <strong className="text-slate-50">{pioneer?.username || t("menu.guestUnsynced")}</strong>
         </div>
         <div className="font-mono text-[11px] text-slate-400">
-          Status:{" "}
+          {t("menu.status")}:{" "}
           <span className="text-emerald-300">
             {pioneer?.status || "SYNCING"}
           </span>{" "}
-          · Role: <span className="text-cyan-300">{pioneer?.role || "CITIZEN"}</span>
+          · {t("menu.role")}: <span className="text-cyan-300">{pioneer?.role || "CITIZEN"}</span>
         </div>
         {pioneer?.uid && (
           <div className="font-mono text-[10px] text-slate-500 truncate">
@@ -170,11 +172,25 @@ export default function MenuConsole({
         )}
       </div>
 
+      {/* Global 6 Language & Region Settings */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5 text-xs">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-200">
+            <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>{t("menu.languageCardTitle")}</span>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-snug">
+            {t("menu.languageCardDesc")}
+          </p>
+        </div>
+        <LanguageSwitcher variant="grid" />
+      </div>
+
       {/* Primary Services & Web3 DAO Hub */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5 text-xs">
         <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-200">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-          <span>Services &amp; Web3 DAO Hub</span>
+          <span>{t("menu.servicesHub")}</span>
         </div>
 
         <Link
@@ -185,10 +201,10 @@ export default function MenuConsole({
             <Landmark className="h-4 w-4 shrink-0 text-cyan-400" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-cyan-200 truncate">
-                Web3 DAO Governance Hub
+                {t("menu.daoHubTitle")}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Proposals, 2-stage chamber votes &amp; Elder reviews
+                {t("menu.daoHubDesc")}
               </div>
             </div>
           </div>
@@ -200,21 +216,21 @@ export default function MenuConsole({
             href="/dashboard/marketplace"
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
           >
-            <span className="truncate">Marketplace</span>
+            <span className="truncate">{t("menu.marketplace")}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           <Link
             href="/mesh/escrow"
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
           >
-            <span className="truncate">Escrow Vault</span>
+            <span className="truncate">{t("menu.escrowVault")}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           <Link
             href="/dashboard"
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-emerald-700/70 text-slate-200 transition-colors"
           >
-            <span className="truncate">Vault &amp; Stake</span>
+            <span className="truncate">{t("menu.vaultStake")}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           <Link
@@ -222,7 +238,7 @@ export default function MenuConsole({
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-emerald-700/70 text-slate-200 transition-colors"
           >
             <span className="truncate">
-              {isMainnet ? "Academy (Read-Only)" : "Academy"}
+              {isMainnet ? t("menu.academyReadOnly") : t("menu.academy")}
             </span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
@@ -230,7 +246,7 @@ export default function MenuConsole({
             href="/council"
             className="min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 flex items-center justify-between gap-1 hover:border-cyan-700/70 text-slate-200 transition-colors"
           >
-            <span className="truncate">Council Hall</span>
+            <span className="truncate">{t("menu.councilHall")}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           </Link>
           {canRestoreFounder && (
@@ -238,7 +254,7 @@ export default function MenuConsole({
               href="/mesh/guardian"
               className="min-h-11 rounded-xl border border-cyan-800/70 bg-cyan-950/25 px-3 py-2 text-cyan-200 flex items-center justify-between gap-1 hover:border-cyan-600/70 transition-colors min-w-0"
             >
-              <span className="truncate">Guardian Mesh</span>
+              <span className="truncate">{t("menu.guardianMesh")}</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
             </Link>
           )}
@@ -249,7 +265,7 @@ export default function MenuConsole({
             >
               <span className="flex items-center gap-1 truncate">
                 <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span className="truncate">Founder</span>
+                <span className="truncate">{t("menu.founder")}</span>
               </span>
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             </Link>
@@ -265,7 +281,7 @@ export default function MenuConsole({
                   : "border-amber-800/60 bg-amber-950/20 text-amber-200 hover:border-amber-600/60"
               }`}
             >
-              <span className="truncate">Founder Tier Tool</span>
+              <span className="truncate">{t("menu.founderTierTool")}</span>
               <span className="text-[10px] text-amber-400 shrink-0 ml-1">
                 {currentPanel === "tier-role" ? "OPEN" : "TOOL"}
               </span>
@@ -287,7 +303,7 @@ export default function MenuConsole({
               ) : (
                 <Crown className="h-3.5 w-3.5 text-amber-400" />
               )}
-              <span>Restore Founder Clearance</span>
+              <span>{t("menu.restoreFounder")}</span>
             </button>
             {restoreError && (
               <p className="font-mono text-[11px] text-rose-300">{restoreError}</p>
@@ -308,10 +324,10 @@ export default function MenuConsole({
             <Shield className="h-4 w-4 shrink-0 text-amber-400" />
             <div className="min-w-0">
               <div className="font-mono text-xs font-semibold text-slate-100 truncate">
-                Advanced Security (Optional)
+                {t("menu.advancedSecurity")}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Passkey sign-in, heirs &amp; inactivity protection
+                {t("menu.advancedSecurityDesc")}
               </div>
             </div>
           </div>
@@ -334,7 +350,7 @@ export default function MenuConsole({
                   : "border-slate-700 bg-slate-950 text-slate-200 hover:border-cyan-700/70"
               }`}
             >
-              <span className="truncate">Heir &amp; Inactivity Registry</span>
+              <span className="truncate">{t("menu.heirRegistry")}</span>
               <span className="text-[10px] text-cyan-300 shrink-0 ml-1">
                 {currentPanel === "deadman" ? "OPEN" : "CONFIGURE"}
               </span>
@@ -352,7 +368,7 @@ export default function MenuConsole({
         className="w-full min-h-11 rounded-xl border border-rose-800/80 bg-rose-950/40 px-3 py-2.5 font-mono text-xs font-semibold text-rose-200 hover:bg-rose-900/50 flex items-center justify-center gap-2 cursor-pointer transition-colors"
       >
         <LogOut className="h-3.5 w-3.5 shrink-0" />
-        <span>Log Out</span>
+        <span>{t("menu.logOut")}</span>
       </button>
     </section>
   );

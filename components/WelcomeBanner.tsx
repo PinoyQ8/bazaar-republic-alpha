@@ -2,12 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import { useIsMainnet } from "@/context/RealmContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function WelcomeBanner() {
   const router = useRouter();
   const [showWelcome, setShowWelcome] = useState<boolean>(false);
   const isMainnet = useIsMainnet();
+  const { t } = useLanguage();
 
   useEffect(() => {
     // Check if the Pioneer has visited before
@@ -31,37 +34,34 @@ export default function WelcomeBanner() {
         
         {/* Header Indicator */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <span className="text-[11px] text-green-500 tracking-widest uppercase">[PROTOCOL 28 INITIALIZATION]</span>
+          <span className="text-[11px] text-green-500 tracking-widest uppercase">{t("welcome.badge")}</span>
           <span className="w-2 h-2 rounded-full bg-green-500 animate-ping" />
         </div>
 
         {/* Body Copy */}
         <div className="space-y-3">
-          <h1 className="text-lg sm:text-xl font-bold text-white">Welcome, Pioneer.</h1>
+          <h1 className="text-lg sm:text-xl font-bold text-white">{t("welcome.title")}</h1>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-            You have accessed the <span className="text-slate-200 font-semibold">Project Bazaar E-Network</span> workstation. 
-            This decentralized environment relies on rigorous node synchronization, Soroban smart contract escrow flows, 
-            and active TTL safeguards.
+            {t("welcome.body")}
           </p>
         </div>
 
         {/* System Matrix Card */}
         <div className="bg-black/80 border border-slate-900 p-3 sm:p-4 rounded-lg text-xs text-slate-400 space-y-1.5">
-          <p>🔒 Node Security: <span className="text-emerald-400 font-bold">Active</span></p>
           <p>
-            🌐 Network Layer:{" "}
+            🔒 {t("welcome.nodeSecurity")}:{" "}
+            <span className="text-emerald-400 font-bold">{t("welcome.active")}</span>
+          </p>
+          <p>
+            🌐 {t("welcome.networkLayer")}:{" "}
             <span className="text-emerald-400 font-bold">
-              {isMainnet
-                ? "Mainnet Live Microtransaction Testing: 0.1 Pi (Escrow & Staking)"
-                : "Academy Sandbox: 1 Test-Pi · Enhanced Governance Cooldowns (1–5 min)"}
+              {isMainnet ? t("banner.mainnet.title") : t("banner.testnet.title")}
             </span>
           </p>
           <p>
-            ⚡ Action Required:{" "}
+            ⚡ {t("welcome.actionRequired")}:{" "}
             <span className="text-yellow-500 font-medium">
-              {isMainnet
-                ? "Verify Passport & Test 0.1 Pi Microtransactions"
-                : "Complete MESH Academy Orientation & Governance Cycle"}
+              {isMainnet ? t("welcome.actionMainnet") : t("welcome.actionTestnet")}
             </span>
           </p>
         </div>
@@ -69,10 +69,12 @@ export default function WelcomeBanner() {
         {/* Action Button */}
         <div className="pt-2">
           <button
+            type="button"
             onClick={handleAcknowledge}
-            className="w-full py-3 bg-green-900/40 border border-green-700 text-green-400 hover:bg-green-900/60 active:scale-[0.98] text-xs sm:text-sm rounded-lg transition-all font-bold tracking-wide shadow-lg flex items-center justify-center gap-2"
+            className="w-full py-3 bg-green-900/40 border border-green-700 text-green-400 hover:bg-green-900/60 active:scale-[0.98] text-xs sm:text-sm rounded-lg transition-all font-bold tracking-wide shadow-lg flex items-center justify-center gap-2 cursor-pointer"
           >
-            Initialize Node & Enter Academy &rarr;
+            <span>{t("welcome.cta")}</span>
+            <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" strokeWidth={2} />
           </button>
         </div>
 
