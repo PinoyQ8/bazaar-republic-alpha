@@ -32,6 +32,7 @@ import {
   type DemoMarketListing,
 } from "@/lib/demo/testLabPresets";
 import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedTestLabCopy } from "@/lib/i18n/demo/demoI18n";
 
 type LabTab = "market" | "staking" | "node" | "gov" | "guardrails";
 
@@ -131,7 +132,8 @@ function formatDurationMs(ms: number): string {
 }
 
 export default function MainnetTestLabPage() {
-  const { t } = useLanguage();
+  const { locale, t } = useLanguage();
+  const lab = useMemo(() => getLocalizedTestLabCopy(locale), [locale]);
   const [activeTab, setActiveTab] = useState<LabTab>("market");
 
   // ------------------------------------------------------------------
@@ -551,7 +553,7 @@ export default function MainnetTestLabPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div className="flex items-center gap-1.5 font-bold uppercase text-slate-100">
             <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>MESH 4-Gate Verification Result</span>
+            <span>{lab.verdictHeading}</span>
           </div>
           <span
             className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${outcomeColor}`}
@@ -564,7 +566,7 @@ export default function MainnetTestLabPage() {
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-200">
-              Gate 1 · Dual-Layer Cooldown ({verdict.networkMode})
+              {lab.gate1Title} ({verdict.networkMode})
             </span>
             <span
               className={`text-[10px] font-bold uppercase ${
@@ -575,7 +577,7 @@ export default function MainnetTestLabPage() {
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
-            Mainnet Base: {formatDurationMs(cooldown.mainnetBaseMs)} · Academy Base:{" "}
+            {lab.mainnetBase}: {formatDurationMs(cooldown.mainnetBaseMs)} · {lab.academyBase}:{" "}
             {formatDurationMs(cooldown.testnetBaseMs)}
           </div>
           {!cooldown.active.allowed && cooldown.active.reason && (
@@ -587,7 +589,7 @@ export default function MainnetTestLabPage() {
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-200">
-              Gate 2 · Layer 1 Semantic Firewall
+              {lab.gate2Title}
             </span>
             <span
               className={`text-[10px] font-bold uppercase ${
@@ -608,7 +610,7 @@ export default function MainnetTestLabPage() {
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-200">
-              Gate 3 · Articles I–V Constitutional Adjudicator
+              {lab.gate3Title}
             </span>
             <span
               className={`text-[10px] font-bold uppercase ${
@@ -668,7 +670,7 @@ export default function MainnetTestLabPage() {
         {/* Gate 4: Cryptographic Seal / VRF Jury */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 space-y-1.5">
           <div className="text-[11px] font-semibold text-slate-200">
-            Gate 4 · Cryptographic Seal &amp; Routing
+            {lab.gate4Title}
           </div>
           {triStateAdjudicator.adjudicatorSealHash ? (
             <>
@@ -676,7 +678,7 @@ export default function MainnetTestLabPage() {
                 SHA-256 Seal: {triStateAdjudicator.adjudicatorSealHash}
               </div>
               <div className="text-[11px] text-slate-400">
-                Required Chambers:{" "}
+                {lab.requiredChambers}:{" "}
                 <span className="text-slate-200">
                   {triStateAdjudicator.requiredChambers.join(", ")}
                 </span>
@@ -688,27 +690,27 @@ export default function MainnetTestLabPage() {
                     onClick={() => setBallotSimState("VOTING")}
                     className="min-h-9 px-2.5 rounded-lg bg-cyan-500/20 border border-cyan-600/70 text-cyan-200 text-[11px] font-semibold cursor-pointer"
                   >
-                    1. Open Ballot
+                    {lab.openBallotBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => setBallotSimState("SOFT_VETOED")}
                     className="min-h-9 px-2.5 rounded-lg bg-amber-500/20 border border-amber-600/70 text-amber-200 text-[11px] font-semibold cursor-pointer"
                   >
-                    2. Founder 72h Soft Veto
+                    {lab.softVetoBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => setBallotSimState("RATIFIED")}
                     className="min-h-9 px-2.5 rounded-lg bg-emerald-500/20 border border-emerald-600/70 text-emerald-200 text-[11px] font-semibold cursor-pointer"
                   >
-                    3. Ratify &amp; Execute
+                    {lab.ratifyBtn}
                   </button>
                 </div>
               )}
               {ballotSimState !== "IDLE" && (
                 <div className="text-[11px] text-cyan-300 pt-1">
-                  Simulated Lifecycle:{" "}
+                  {lab.simLifecycle}:{" "}
                   <strong>
                     {ballotSimState === "VOTING"
                       ? "ACTIVE BALLOT — Quadratic VP voting open across required chambers"
@@ -826,10 +828,10 @@ export default function MainnetTestLabPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                   <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>1. Buyer (Pi Browser) · Select Mainnet Demo Listing</span>
+                  <span>{lab.marketStep1Title}</span>
                 </h2>
                 <span className="font-mono text-[10px] text-slate-400">
-                  Simulated 48h Native Pi Escrow
+                  {lab.marketStep1Badge}
                 </span>
               </div>
 
@@ -862,7 +864,7 @@ export default function MainnetTestLabPage() {
                       onClick={() => handleLockDemoEscrow(item)}
                       className="w-full min-h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-[11px] font-bold uppercase cursor-pointer transition-colors"
                     >
-                      Lock {item.pricePi} Pi Escrow
+                      {lab.lockEscrowPrefix} {item.pricePi} {lab.lockEscrowSuffix}
                     </button>
                   </div>
                 ))}
@@ -895,7 +897,9 @@ export default function MainnetTestLabPage() {
                   <div className="rounded-xl border border-cyan-800/60 bg-slate-950 p-3 space-y-2">
                     <div className="font-mono text-[11px] font-bold uppercase text-cyan-300 flex items-center gap-1.5">
                       <Store className="w-3.5 h-3.5" />
-                      <span>2. SoloHost Seller Fulfillment ({escrowOrder.listing.sellerNodeId})</span>
+                      <span>
+                        {lab.sellerStep2Title} ({escrowOrder.listing.sellerNodeId})
+                      </span>
                     </div>
                     <input
                       type="text"
@@ -908,7 +912,7 @@ export default function MainnetTestLabPage() {
                       onClick={handleSellerDeliver}
                       className="w-full min-h-11 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono text-xs font-bold uppercase cursor-pointer"
                     >
-                      Mark Delivered / Fulfilled
+                      {lab.markDeliveredBtn}
                     </button>
                   </div>
                 )}
@@ -917,14 +921,14 @@ export default function MainnetTestLabPage() {
                 {(escrowOrder.status === "LOCKED" || escrowOrder.status === "DELIVERED") && (
                   <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
                     <div className="font-mono text-[11px] font-bold uppercase text-emerald-300">
-                      3. Buyer Confirmation or Dispute Escalation
+                      {lab.buyerStep3Title}
                     </div>
                     <button
                       type="button"
                       onClick={handleBuyerRelease}
                       className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold uppercase cursor-pointer"
                     >
-                      Confirm Delivery &amp; Release {escrowOrder.listing.pricePi} Pi to Seller
+                      {lab.confirmReleasePrefix} {escrowOrder.listing.pricePi} {lab.confirmReleaseSuffix}
                     </button>
                     <div className="pt-2 border-t border-slate-800 space-y-2">
                       <input
@@ -938,7 +942,7 @@ export default function MainnetTestLabPage() {
                         onClick={handleOpenDispute}
                         className="w-full min-h-10 rounded-xl border border-rose-700/80 bg-rose-950/40 hover:bg-rose-900/40 text-rose-200 font-mono text-xs font-semibold uppercase cursor-pointer"
                       >
-                        Or Open 5-Elder Dispute
+                        {lab.openDisputeBtn}
                       </button>
                     </div>
                   </div>
@@ -949,7 +953,7 @@ export default function MainnetTestLabPage() {
                   <div className="rounded-xl border border-rose-800/70 bg-rose-950/20 p-3 space-y-2.5">
                     <div className="font-mono text-[11px] font-bold uppercase text-rose-300 flex items-center gap-1.5">
                       <Gavel className="w-3.5 h-3.5" />
-                      <span>5-Elder VRF Dispute Resolution (Native Pi Only)</span>
+                      <span>{lab.disputePanelTitle}</span>
                     </div>
                     {!escrowOrder.sellerResponse && (
                       <div className="space-y-2">
@@ -964,7 +968,7 @@ export default function MainnetTestLabPage() {
                           onClick={handleSellerDisputeRespond}
                           className="w-full min-h-10 rounded-lg border border-cyan-700/70 bg-cyan-950/40 text-cyan-200 font-mono text-xs font-semibold uppercase cursor-pointer"
                         >
-                          Seller: Submit Dispute Response
+                          {lab.sellerRespondBtn}
                         </button>
                       </div>
                     )}
@@ -974,14 +978,14 @@ export default function MainnetTestLabPage() {
                         onClick={() => handleElderResolve("BUYER")}
                         className="min-h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-bold uppercase cursor-pointer"
                       >
-                        Rule 4–1 Buyer (Refund Pi)
+                        {lab.ruleBuyerBtn}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleElderResolve("SELLER")}
                         className="min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold uppercase cursor-pointer"
                       >
-                        Rule 4–1 Seller (Release Pi)
+                        {lab.ruleSellerBtn}
                       </button>
                     </div>
                   </div>
@@ -990,7 +994,7 @@ export default function MainnetTestLabPage() {
                 {/* Timeline */}
                 <div className="space-y-1.5 pt-1">
                   <div className="font-mono text-[10px] uppercase text-slate-400">
-                    Escrow Audit Trace
+                    {lab.auditTraceHeading}
                   </div>
                   {escrowOrder.timeline.map((ev, i) => (
                     <div
@@ -1019,7 +1023,7 @@ export default function MainnetTestLabPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                   <Coins className="w-4 h-4 shrink-0" />
-                  <span>Genesis LP Vault · 1,000 Pi Cap Simulator</span>
+                  <span>{lab.stakingHeading}</span>
                 </h2>
                 <span className="font-mono text-[11px] text-slate-300 tabular-nums">
                   Epoch #{epochNumber} · {totalPoolStakedPi.toFixed(1)} / 1,000 Pi
@@ -1028,11 +1032,11 @@ export default function MainnetTestLabPage() {
 
               <div className="grid grid-cols-2 gap-2 font-mono text-xs">
                 <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <div className="text-[10px] text-slate-400 uppercase">Fee Split</div>
-                  <div className="text-emerald-300 font-bold mt-0.5">70% Stakers / 30% POL</div>
+                  <div className="text-[10px] text-slate-400 uppercase">{lab.feeSplitLabel}</div>
+                  <div className="text-emerald-300 font-bold mt-0.5">{lab.feeSplitValue}</div>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <div className="text-[10px] text-slate-400 uppercase">POL Reserve</div>
+                  <div className="text-[10px] text-slate-400 uppercase">{lab.polReserveLabel}</div>
                   <div className="text-amber-300 font-bold tabular-nums mt-0.5">
                     {polTreasuryPiEq.toFixed(4)} Pi eq.
                   </div>
@@ -1043,7 +1047,7 @@ export default function MainnetTestLabPage() {
               <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
                   <label htmlFor="lab-uptime-slider" className="text-slate-300">
-                    Node Uptime Shield: <strong className="text-cyan-300">{stakeUptimePct}%</strong>
+                    {lab.uptimeShieldLabel}: <strong className="text-cyan-300">{stakeUptimePct}%</strong>
                   </label>
                   <span
                     className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -1068,7 +1072,7 @@ export default function MainnetTestLabPage() {
                   className="w-full accent-cyan-400"
                 />
                 <div className="text-[10px] font-mono text-slate-400">
-                  &lt; 90% = 0x Suspended · 90–91.9% = Linear Ramp · ≥ 92% = Full 1.00x Weight
+                  {lab.uptimeLegend}
                 </div>
               </div>
 
@@ -1089,7 +1093,7 @@ export default function MainnetTestLabPage() {
                     type="submit"
                     className="min-h-11 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono text-xs font-bold uppercase cursor-pointer shrink-0"
                   >
-                    Simulate Stake
+                    {lab.simulateStakeBtn}
                   </button>
                 </div>
 
@@ -1118,7 +1122,9 @@ export default function MainnetTestLabPage() {
                 className="w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold uppercase flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Simulate Epoch #{epochNumber} Settlement (+1.00 Pi Fee Pool)</span>
+                <span>
+                  {lab.simulateEpochPrefix} #{epochNumber} {lab.simulateEpochSuffix}
+                </span>
               </button>
 
               {/* Positions */}
@@ -1143,7 +1149,7 @@ export default function MainnetTestLabPage() {
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-400 tabular-nums">
-                      Accrued Real Yield: <strong className="text-emerald-300">{pos.accruedPiEq.toFixed(6)} Pi eq.</strong> · Claimed: {pos.claimedPiEq.toFixed(6)} Pi eq.
+                      {lab.accruedYieldLabel}: <strong className="text-emerald-300">{pos.accruedPiEq.toFixed(6)} Pi eq.</strong> · {lab.claimedLabel}: {pos.claimedPiEq.toFixed(6)} Pi eq.
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -1152,7 +1158,7 @@ export default function MainnetTestLabPage() {
                         onClick={() => handleClaimSimYield(pos.stakeId)}
                         className="min-h-9 px-3 rounded-lg bg-emerald-500/20 border border-emerald-700 text-emerald-200 text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                       >
-                        Claim Yield
+                        {lab.claimYieldBtn}
                       </button>
                       {pos.status === "ACTIVE" && (
                         <button
@@ -1160,7 +1166,7 @@ export default function MainnetTestLabPage() {
                           onClick={() => handleUnbondSimStake(pos.stakeId)}
                           className="min-h-9 px-3 rounded-lg border border-amber-700/70 bg-amber-950/30 text-amber-200 text-[11px] font-semibold cursor-pointer"
                         >
-                          Request 7d Unbond
+                          {lab.requestUnbondBtn}
                         </button>
                       )}
                     </div>
@@ -1179,17 +1185,17 @@ export default function MainnetTestLabPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
                 <Server className="w-4 h-4 shrink-0" />
-                <span>SoloHost DePIN Node Registration &amp; SLA Shield</span>
+                <span>{lab.nodeHeading}</span>
               </h2>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                Step {nodeStep + 1} of 3
+                {lab.nodeStepPrefix} {nodeStep + 1} {lab.nodeStepOf} 3
               </span>
             </div>
 
             <div className="space-y-2.5 font-mono text-xs">
               <div className="space-y-1">
                 <label htmlFor="lab-node-name" className="text-[11px] text-slate-400">
-                  Hardware Node Label
+                  {lab.nodeLabelField}
                 </label>
                 <input
                   id="lab-node-name"
@@ -1201,7 +1207,7 @@ export default function MainnetTestLabPage() {
               </div>
               <div className="space-y-1">
                 <label htmlFor="lab-node-wallet" className="text-[11px] text-slate-400">
-                  Operator Pi Public Wallet (G…)
+                  {lab.nodeWalletField}
                 </label>
                 <input
                   id="lab-node-wallet"
@@ -1218,7 +1224,7 @@ export default function MainnetTestLabPage() {
                   onClick={handleRegisterSimNode}
                   className="w-full min-h-11 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold uppercase cursor-pointer"
                 >
-                  Step 1: Register Operator Identity (BZR-USR-*)
+                  {lab.nodeStep1Btn}
                 </button>
               )}
 
@@ -1236,7 +1242,7 @@ export default function MainnetTestLabPage() {
                       onClick={handleBindSimNode}
                       className="mt-2 w-full min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold uppercase cursor-pointer"
                     >
-                      Step 2: Verify Hardware Binding &amp; Activate Uptime Shield
+                      {lab.nodeStep2Btn}
                     </button>
                   )}
                 </div>
@@ -1246,7 +1252,7 @@ export default function MainnetTestLabPage() {
                 <div className="space-y-3">
                   <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-[10px] text-slate-400 uppercase">Rolling 30d Uptime</div>
+                      <div className="text-[10px] text-slate-400 uppercase">{lab.rollingUptimeLabel}</div>
                       <div
                         className={`text-lg font-bold tabular-nums ${
                           simNodeUptime >= 92
@@ -1266,7 +1272,7 @@ export default function MainnetTestLabPage() {
                           : "border-rose-700 bg-rose-950 text-rose-300"
                       }`}
                     >
-                      {simNodeUptime >= 90 ? "PAYOUT ELIGIBLE" : "QUARANTINED · 0x"}
+                      {simNodeUptime >= 90 ? lab.payoutEligibleBadge : lab.quarantinedBadge}
                     </span>
                   </div>
 
@@ -1276,27 +1282,27 @@ export default function MainnetTestLabPage() {
                       onClick={() => triggerNodeTelemetry(96.8)}
                       className="min-h-11 rounded-xl bg-emerald-500/20 border border-emerald-700 text-emerald-200 font-semibold uppercase cursor-pointer"
                     >
-                      Healthy Pulse (96.8%)
+                      {lab.healthyPulseBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerNodeTelemetry(87.2)}
                       className="min-h-11 rounded-xl bg-rose-500/20 border border-rose-700 text-rose-200 font-semibold uppercase cursor-pointer"
                     >
-                      Simulate Outage (87.2%)
+                      {lab.simOutageBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerNodeTelemetry(92.4)}
                       className="min-h-11 rounded-xl bg-cyan-500/20 border border-cyan-700 text-cyan-200 font-semibold uppercase cursor-pointer"
                     >
-                      Restore Shield (92.4%)
+                      {lab.restoreShieldBtn}
                     </button>
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="text-[10px] text-slate-400 uppercase">
-                      Telemetry Heartbeat Log
+                      {lab.heartbeatLogHeading}
                     </div>
                     {nodeHeartbeats.map((hb, idx) => (
                       <div
@@ -1325,7 +1331,7 @@ export default function MainnetTestLabPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
                   <Scale className="w-4 h-4 shrink-0" />
-                  <span>Tier Proposal Presets (T1–T5 + Founder)</span>
+                  <span>{lab.govHeading}</span>
                 </h2>
                 <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 font-mono text-[10px]">
                   <button
@@ -1354,7 +1360,7 @@ export default function MainnetTestLabPage() {
               </div>
 
               <p className="text-xs text-slate-400 leading-relaxed">
-                Tap any tier preset below to execute the <strong className="text-slate-200">real production MESH Adjudicator</strong> (read-only, zero DB writes) and inspect its constitutional clearance, cooldown schedule, and SHA-256 seal.
+                {lab.govIntro}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1364,7 +1370,7 @@ export default function MainnetTestLabPage() {
                     type="button"
                     disabled={adjudicating}
                     onClick={() => selectAndVerifyPreset(preset)}
-                    className={`text-left rounded-xl border p-3 space-y-1.5 transition-colors cursor-pointer ${
+                    className={`text-start rounded-xl border p-3 space-y-1.5 transition-colors cursor-pointer ${
                       activePreset.id === preset.id && verdict
                         ? "border-purple-500/80 bg-purple-950/25"
                         : "border-slate-800 bg-slate-950 hover:border-slate-700"
@@ -1392,7 +1398,7 @@ export default function MainnetTestLabPage() {
             {adjudicating && (
               <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 flex items-center justify-center gap-2 font-mono text-xs text-cyan-300">
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Executing live MESH Constitutional Adjudicator…</span>
+                <span>{lab.govRunning}</span>
               </div>
             )}
 
@@ -1409,10 +1415,10 @@ export default function MainnetTestLabPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>Unconstitutional Attack &amp; Escalation Presets</span>
+                  <span>{lab.guardrailsHeading}</span>
                 </h2>
                 <span className="font-mono text-[10px] text-slate-400">
-                  Live MESH Firewall Test
+                  {lab.guardrailsBadge}
                 </span>
               </div>
 
@@ -1423,7 +1429,7 @@ export default function MainnetTestLabPage() {
                     type="button"
                     disabled={adjudicating}
                     onClick={() => selectAndVerifyPreset(preset)}
-                    className={`text-left rounded-xl border p-3 space-y-1 transition-colors cursor-pointer ${
+                    className={`text-start rounded-xl border p-3 space-y-1 transition-colors cursor-pointer ${
                       activePreset.id === preset.id && verdict
                         ? preset.category === "BORDERLINE"
                           ? "border-amber-500/80 bg-amber-950/25"
@@ -1468,14 +1474,14 @@ export default function MainnetTestLabPage() {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                   <Activity className="w-4 h-4 shrink-0" />
-                  <span>Custom Proposal Live Verifier</span>
+                  <span>{lab.customVerifierHeading}</span>
                 </h3>
-                <span className="text-[10px] text-slate-400">Try breaking MESH</span>
+                <span className="text-[10px] text-slate-400">{lab.customVerifierHint}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">Proposer Tier</span>
+                  <span className="text-[10px] text-slate-400 block">{lab.proposerTierLabel}</span>
                   <select
                     value={customDraft.tier}
                     onChange={(e) =>
@@ -1497,7 +1503,7 @@ export default function MainnetTestLabPage() {
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">Chamber</span>
+                  <span className="text-[10px] text-slate-400 block">{lab.chamberLabel}</span>
                   <select
                     value={customDraft.chamber}
                     onChange={(e) =>
@@ -1517,7 +1523,7 @@ export default function MainnetTestLabPage() {
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">Target Parameter</span>
+                  <span className="text-[10px] text-slate-400 block">{lab.targetParamLabel}</span>
                   <input
                     type="text"
                     value={customDraft.targetParameter}
@@ -1529,7 +1535,7 @@ export default function MainnetTestLabPage() {
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">Proposed Value</span>
+                  <span className="text-[10px] text-slate-400 block">{lab.proposedValLabel}</span>
                   <input
                     type="text"
                     value={customDraft.proposedValue}
@@ -1542,7 +1548,7 @@ export default function MainnetTestLabPage() {
               </div>
 
               <label className="space-y-1 block">
-                <span className="text-[10px] text-slate-400 block">Proposal Title</span>
+                <span className="text-[10px] text-slate-400 block">{lab.titleLabel}</span>
                 <input
                   type="text"
                   value={customDraft.title}
@@ -1552,7 +1558,7 @@ export default function MainnetTestLabPage() {
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-[10px] text-slate-400 block">Proposal Description</span>
+                <span className="text-[10px] text-slate-400 block">{lab.descLabel}</span>
                 <textarea
                   rows={2}
                   value={customDraft.description}
@@ -1575,7 +1581,7 @@ export default function MainnetTestLabPage() {
                   }
                   className="accent-amber-400"
                 />
-                <span>Simulate active cooldown (submitted another proposal 30s ago)</span>
+                <span>{lab.simCooldownLabel}</span>
               </label>
 
               <button
@@ -1585,7 +1591,7 @@ export default function MainnetTestLabPage() {
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
-                  {adjudicating ? "Verifying via MESH..." : "Run Live MESH Verification"}
+                  {adjudicating ? lab.verifyingBtn : lab.runVerifyBtn}
                 </span>
               </button>
             </form>
@@ -1598,14 +1604,14 @@ export default function MainnetTestLabPage() {
         <footer className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5 text-[11px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>Test-Lab runs live MESH rules in memory with zero DB or Mainnet wallet impact.</span>
+            <span>{lab.footerNote}</span>
           </span>
           <div className="flex items-center gap-3 shrink-0">
             <Link href="/explorer" className="text-cyan-300 hover:underline">
-              Pi Explorer
+              {lab.piExplorerLink}
             </Link>
             <Link href="/dashboard" className="text-emerald-300 hover:underline">
-              Dashboard
+              {lab.dashboardLink}
             </Link>
           </div>
         </footer>
