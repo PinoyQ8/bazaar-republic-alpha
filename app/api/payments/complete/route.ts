@@ -14,12 +14,22 @@ import {
   hasHardSettlementPersistenceFailure,
   settleConfirmedPiPayment,
 } from "@/lib/pi/settlementHook";
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
+
+  const rateLimited = await enforceRateLimitResponse(
+    req,
+    RATE_LIMIT_POLICIES.paymentComplete
+  );
+  if (rateLimited) return rateLimited;
 
   try {
     const body = await req.json().catch(() => ({}));

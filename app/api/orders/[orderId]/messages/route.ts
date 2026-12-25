@@ -14,6 +14,10 @@ import {
 } from "@/lib/marketplace/commerceGuards";
 import { OrderMessage } from "@/models/OrderMessage";
 import { InAppNotification } from "@/models/InAppNotification";
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -153,6 +157,12 @@ export async function POST(
 ) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
+
+  const rateLimited = await enforceRateLimitResponse(
+    req,
+    RATE_LIMIT_POLICIES.orderMessages
+  );
+  if (rateLimited) return rateLimited;
 
   try {
     const { orderId } = await context.params;

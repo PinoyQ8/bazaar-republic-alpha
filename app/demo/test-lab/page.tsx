@@ -13,6 +13,7 @@ import {
   Cpu,
   FlaskConical,
   Gavel,
+  KeyRound,
   Lock,
   RefreshCw,
   Scale,
@@ -33,8 +34,18 @@ import {
 } from "@/lib/demo/testLabPresets";
 import { useLanguage } from "@/context/LanguageContext";
 import { getLocalizedTestLabCopy } from "@/lib/i18n/demo/demoI18n";
+import QuantumVaultLabPanel from "@/components/demo/QuantumVaultLabPanel";
 
-type LabTab = "market" | "staking" | "node" | "gov" | "guardrails";
+type LabTab = "market" | "staking" | "node" | "gov" | "guardrails" | "bqv";
+
+const BQV_TAB_LABELS: Record<string, string> = {
+  en: "BQV PQC",
+  tl: "BQV PQC",
+  ar: "خزنة BQV",
+  es: "BQV PQC",
+  id: "BQV PQC",
+  zh: "BQV 量子",
+};
 
 interface SimEscrowOrder {
   orderId: string;
@@ -784,10 +795,10 @@ export default function MainnetTestLabPage() {
           </div>
         </header>
 
-        {/* 5-Module Tab Switcher (384px S23 Ultra friendly) */}
+        {/* 6-Module Tab Switcher (384px S23 Ultra friendly) */}
         <nav
           aria-label="Mainnet Test-Lab Modules"
-          className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-5 gap-1.5"
+          className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-6 gap-1.5"
         >
           {(
             [
@@ -796,6 +807,11 @@ export default function MainnetTestLabPage() {
               { id: "node", label: t("testlab.tab.node"), icon: Server },
               { id: "gov", label: t("testlab.tab.gov"), icon: Scale },
               { id: "guardrails", label: t("testlab.tab.guardrails"), icon: ShieldAlert },
+              {
+                id: "bqv",
+                label: BQV_TAB_LABELS[locale] ?? "BQV PQC",
+                icon: KeyRound,
+              },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -1599,6 +1615,11 @@ export default function MainnetTestLabPage() {
             {!adjudicating && renderVerificationResult()}
           </section>
         )}
+
+        {/* ============================================================ */}
+        {/* TAB 6: BAZAAR QUANTUM VAULT (BQV) PHASE 0 PQC LAB            */}
+        {/* ============================================================ */}
+        {activeTab === "bqv" && <QuantumVaultLabPanel />}
 
         {/* Quick Architecture Legend */}
         <footer className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5 text-[11px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">

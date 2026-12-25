@@ -20,6 +20,10 @@ import {
 } from "@/lib/escrow/escrowAuth";
 import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -183,6 +187,12 @@ export async function POST(req: NextRequest) {
     }
 
     // 0. Verify authenticated, non-frozen/non-quarantined caller
+    const rateLimited = await enforceRateLimitResponse(
+      req,
+      RATE_LIMIT_POLICIES.escrowDispute
+    );
+    if (rateLimited) return rateLimited;
+
     const authRes = await verifyEscrowCaller(req, body);
     if (!authRes.ok) {
       return NextResponse.json(
