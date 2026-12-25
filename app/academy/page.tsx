@@ -27,6 +27,7 @@ import {
 } from '@/lib/governance/academyCurriculum';
 import { CANONICAL_TESTNET_PINET_ORIGIN } from '@/lib/pi/piClientEnv';
 import { useIsMainnet } from '@/context/RealmContext';
+import { useLanguage } from '@/context/LanguageContext';
 import {
   Loader2,
   AlertTriangle,
@@ -97,6 +98,7 @@ export default function AcademyPage() {
     useState<SortingEvaluationWithStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const isMainnet = useIsMainnet();
+  const { t } = useLanguage();
 
   const academySandboxUrl = `${CANONICAL_TESTNET_PINET_ORIGIN}/academy`;
 
@@ -402,19 +404,17 @@ export default function AcademyPage() {
             title="Back to Dashboard"
             className="shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center bg-slate-900 hover:border-slate-700 border border-slate-800 text-slate-300 hover:text-cyan-300 rounded-xl transition-colors duration-150"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
           </Link>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-semibold text-slate-50 flex items-center gap-1.5 truncate">
               <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="truncate">
-                {isMainnet ? 'Pioneer Academy (Read-Only)' : 'Pioneer Academy'}
+                {isMainnet ? t('academy.titleReadOnly') : t('academy.title')}
               </span>
             </h1>
             <p className="text-xs text-slate-400 truncate mt-0.5">
-              {isMainnet
-                ? 'Curriculum overview · Hands-on labs run in Academy Sandbox (1 Test-Pi)'
-                : '4 steps to unlock member, builder & steward tools'}
+              {isMainnet ? t('academy.subtitleMainnet') : t('academy.subtitleTestnet')}
             </p>
           </div>
         </div>
@@ -423,8 +423,8 @@ export default function AcademyPage() {
           type="button"
           onClick={syncAcademyAndSorting}
           disabled={isLoading}
-          aria-label="Refresh Academy Progress"
-          title="Refresh Academy Progress"
+          aria-label={t('academy.refresh')}
+          title={t('academy.refresh')}
           className="shrink-0 whitespace-nowrap min-h-11 min-w-11 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 disabled:opacity-50 transition-colors duration-150 cursor-pointer text-xs font-mono"
         >
           <RefreshCw
@@ -432,7 +432,7 @@ export default function AcademyPage() {
               isLoading ? 'animate-spin motion-reduce:animate-none' : ''
             }`}
           />
-          <span className="hidden sm:inline">Refresh</span>
+          <span className="hidden sm:inline">{t('academy.refresh')}</span>
         </button>
       </header>
 
@@ -446,28 +446,28 @@ export default function AcademyPage() {
             <div className="flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300 truncate">
-                Mainnet Read-Only Curriculum
+                {t('academy.mainnetBannerTitle')}
               </h2>
             </div>
             {allCompleted || (Boolean(activeUid) && completedCount > 0) || Boolean(isFounder) ? (
               <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-md border border-emerald-700/80 bg-emerald-950/70 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>{allCompleted ? 'Academy Graduate · Verified' : 'Trained in Academy'}</span>
+                <span>{allCompleted ? t('academy.gradVerified') : t('academy.trainedBadge')}</span>
               </span>
             ) : (
               <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-950 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-300">
-                Curriculum Overview
+                {t('academy.overviewBadge')}
               </span>
             )}
           </div>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            On Production Mainnet (0.1 Pi live microtransactions), Academy modules are read-only and Test-Pi / mBZR swap labs are disabled. Open the Academy Sandbox (1 Test-Pi) for hands-on module completions, swaps, and enhanced 1–5 min governance drills.
+            {t('academy.mainnetBannerBody')}
           </p>
           <a
             href={academySandboxUrl}
             className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/70 bg-amber-950/40 hover:bg-amber-900/40 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors duration-150"
           >
-            <span className="truncate">Open Academy Sandbox (Testnet · 1 Test-Pi)</span>
+            <span className="truncate">{t('academy.openSandboxCta')}</span>
             <ExternalLink className="w-4 h-4 shrink-0 text-amber-300" />
           </a>
         </section>
@@ -478,7 +478,7 @@ export default function AcademyPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <span className="block text-xs font-mono uppercase tracking-wider text-slate-400">
-              Your Current Level
+              {t('academy.currentLevel')}
             </span>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <span
@@ -493,7 +493,7 @@ export default function AcademyPage() {
               </span>
             </div>
             <p className="mt-1.5 text-xs sm:text-sm text-slate-300 truncate">
-              Role: <span className="text-slate-100 font-medium">{roleLabel}</span>
+              {t('academy.roleLabel')}: <span className="text-slate-100 font-medium">{roleLabel}</span>
               <span className="text-slate-600"> · </span>
               <span className="text-cyan-300">{chamberLabel}</span>
             </p>
@@ -504,7 +504,7 @@ export default function AcademyPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
             <span className="block text-xs font-mono text-slate-400 truncate">
-              STEPS DONE
+              {t('academy.stepsDone')}
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
               {isLoading && activeUid ? '…' : `${completedCount} / ${TOTAL_ACADEMY_PHASES}`}
@@ -512,7 +512,7 @@ export default function AcademyPage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
             <span className="block text-xs font-mono text-slate-400 truncate">
-              TRUST SCORE
+              {t('academy.trustScore')}
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
               {trustScore}
@@ -520,7 +520,7 @@ export default function AcademyPage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
             <span className="block text-xs font-mono text-slate-400 truncate">
-              NODE UPTIME
+              {t('academy.nodeUptime')}
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
               {uptimeShield}%
@@ -528,7 +528,7 @@ export default function AcademyPage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 min-w-0">
             <span className="block text-xs font-mono text-slate-400 truncate">
-              STAKED PI
+              {t('academy.stakedPi')}
             </span>
             <span className="mt-0.5 block text-base font-semibold text-slate-50 tabular-nums">
               {stakedPi} π
@@ -540,7 +540,7 @@ export default function AcademyPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
               <span className="text-xs font-mono text-slate-400 truncate">
-                mBZR BALANCE
+                {t('academy.mbzrBalance')}
               </span>
               <span className="text-sm font-mono font-semibold text-cyan-300 tabular-nums shrink-0 whitespace-nowrap">
                 {Number(progressRemote?.mbzrBalance ?? 0).toLocaleString(undefined, {
@@ -551,7 +551,7 @@ export default function AcademyPage() {
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 min-w-0 flex items-center justify-between gap-2">
               <span className="text-xs font-mono text-slate-400 truncate">
-                RETURNED TEST-PI
+                {t('academy.returnedTestPi')}
               </span>
               <span className="text-sm font-mono font-semibold text-amber-300 tabular-nums shrink-0 whitespace-nowrap">
                 {Number(progressRemote?.dormancyPiBalance ?? 0).toLocaleString(undefined, {
@@ -567,7 +567,7 @@ export default function AcademyPage() {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
             <span className="font-medium text-slate-200 truncate tabular-nums">
-              {completedCount} of {TOTAL_ACADEMY_PHASES} Steps Cleared
+              {completedCount} / {TOTAL_ACADEMY_PHASES} · {t('academy.stepsClearedOf')}
             </span>
             {activeUid ? (
               <span className="font-mono text-xs font-semibold text-emerald-300 tabular-nums shrink-0 whitespace-nowrap">
@@ -578,7 +578,7 @@ export default function AcademyPage() {
                 href="/scan"
                 className="shrink-0 whitespace-nowrap min-h-10 inline-flex items-center text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline"
               >
-                Sign In to Save
+                {t('academy.signInToSave')}
               </Link>
             )}
           </div>
@@ -620,10 +620,10 @@ export default function AcademyPage() {
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 truncate">
-            4-Step Progress Path
+            {t('academy.progressPath')}
           </h2>
           <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400 tabular-nums">
-            Step {activePhase.phaseNumber} of {TOTAL_ACADEMY_PHASES}
+            {t('academy.stepOf')} {activePhase.phaseNumber} / {TOTAL_ACADEMY_PHASES}
           </span>
         </div>
 
@@ -666,7 +666,7 @@ export default function AcademyPage() {
                   <span>S{phase.phaseNumber}</span>
                 </span>
                 <span className="text-xs truncate max-w-full">
-                  {isDone ? 'Done' : isCurrent ? 'Next' : 'Locked'}
+                  {isDone ? t('academy.stepDone') : isCurrent ? t('academy.stepNext') : t('academy.stepLocked')}
                 </span>
               </button>
             );

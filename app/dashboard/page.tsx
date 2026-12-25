@@ -280,10 +280,10 @@ export default function DashboardPage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 min-w-0 font-mono text-xs font-semibold uppercase tracking-wider text-slate-200">
               <Sliders className="w-4 h-4 shrink-0 text-cyan-400" strokeWidth={1.75} />
-              <span className="truncate">RBAC Tier Preview</span>
+              <span className="truncate">{t("dashboard.rbacPreview")}</span>
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400">
-              5-Tier Access Gate
+              {t("dashboard.fiveTierGate")}
             </span>
           </div>
 
@@ -323,12 +323,12 @@ export default function DashboardPage({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs text-slate-200 font-semibold uppercase tracking-wider font-mono flex items-center gap-1.5 min-w-0">
             <Server className="w-4 h-4 shrink-0 text-amber-400" strokeWidth={1.75} />
-            <span className="truncate">Validator Telemetry</span>
+            <span className="truncate">{t("dashboard.validatorTelemetry")}</span>
           </h2>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {!validatorSectionPerm.allowed && (
               <span className="shrink-0 whitespace-nowrap font-mono text-xs text-amber-300 font-semibold px-2 py-0.5 rounded-md bg-amber-950/60 border border-amber-800/70 inline-flex items-center gap-1">
-                <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> T4 Controls
+                <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} /> {t("dashboard.t4Controls")}
               </span>
             )}
             <span
@@ -349,14 +349,14 @@ export default function DashboardPage({
         <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="font-mono text-xs uppercase tracking-wider text-slate-400 block truncate tabular-nums">
-              92.0% Shield Indicator
+              {t("dashboard.shieldIndicator")}
             </span>
             <span
               className={`font-mono text-sm font-semibold block truncate mt-0.5 tabular-nums ${
                 shieldHealthy ? "text-emerald-300" : "text-amber-300"
               }`}
             >
-              {shieldHealthy ? "SHIELD LOCKED (≥92.0%)" : "BELOW 92.0% TARGET"}
+              {shieldHealthy ? t("dashboard.shieldLocked") : t("dashboard.shieldBelow")}
             </span>
           </div>
           <span
@@ -366,14 +366,14 @@ export default function DashboardPage({
                 : "text-amber-300 bg-amber-950/60 border-amber-800/70"
             }`}
           >
-            92.0% Target
+            {t("dashboard.shieldTarget")}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
             <span className="font-mono text-slate-400 block text-xs uppercase tracking-wider truncate">
-              Uptime Shield
+              {t("dashboard.uptimeShield")}
             </span>
             <span
               className={`font-mono tabular-nums text-base font-semibold block mt-1 ${
@@ -383,13 +383,13 @@ export default function DashboardPage({
               {effectiveShield.toFixed(1)}%
             </span>
             <span className="text-xs text-slate-500 block mt-0.5 truncate tabular-nums">
-              90.0% SLA Floor · 60s Ping
+              {t("dashboard.slaFloor")}
             </span>
           </div>
 
           <div className="min-w-0 bg-slate-950 p-3 rounded-xl border border-slate-800">
             <span className="font-mono text-slate-400 block text-xs uppercase tracking-wider truncate">
-              DB Latency
+              {t("dashboard.dbLatency")}
             </span>
             <span className="font-mono tabular-nums text-base font-semibold text-cyan-300 block mt-1">
               {healthData?.meshLedger?.dbLatencyMs !== undefined
@@ -444,19 +444,19 @@ export default function DashboardPage({
             <div className="min-w-0">
               <span className="font-semibold block text-sm text-slate-100 truncate">
                 {isFounder
-                  ? "Founder Oversight (Chamber 1)"
+                  ? t("dashboard.founderOversight")
                   : elderSectionPerm.allowed
-                  ? "Genesis / Elder Protocol Clearance Active"
-                  : "Genesis / Elder Controls Locked"}
+                  ? t("dashboard.elderClearanceActive")
+                  : t("dashboard.elderControlsLocked")}
               </span>
               <span className="text-xs text-slate-300 block leading-relaxed mt-0.5">
                 {isFounder
                   ? effectiveTier < 5
-                    ? `Previewing T${effectiveTier}. Chamber 1 has read-only dispute oversight (segregated from 5-Elder VRF jury voting).`
-                    : "Read-only dispute oversight, 72h Hold & Modify, and role testing (segregated from 5-Elder VRF jury voting)."
+                    ? `T${effectiveTier} · ${t("dashboard.founderOversightDesc")}`
+                    : t("dashboard.founderOversightDesc")
                   : elderSectionPerm.allowed
-                  ? "5-Elder VRF dispute adjudication, epoch settlement & core upgrades"
-                  : "Requires Tier 5 · Genesis / Elder clearance"}
+                  ? t("dashboard.elderClearanceDesc")
+                  : t("dashboard.elderLockedDesc")}
               </span>
             </div>
           </div>
@@ -481,15 +481,15 @@ export default function DashboardPage({
               href="/founder"
               className="min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
-              <span className="truncate">Founder Console</span>
-              <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">{t("dashboard.founderConsole")}</span>
+              <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" strokeWidth={1.75} />
             </Link>
             <Link
               href="/mesh/escrow"
               className="min-h-11 px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:border-cyan-600 text-cyan-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
             >
-              <span className="truncate">Dispute Oversight</span>
-              <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">{t("dashboard.disputeOversight")}</span>
+              <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" strokeWidth={1.75} />
             </Link>
             {effectiveTier < 5 && (
               <button
@@ -497,7 +497,7 @@ export default function DashboardPage({
                 onClick={() => setSelectedTier(5)}
                 className="sm:col-span-2 min-h-11 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs font-semibold shrink-0 whitespace-nowrap transition-colors cursor-pointer"
               >
-                Restore Preview to T5 / Founder
+                {t("dashboard.restoreT5Preview")}
               </button>
             )}
           </div>
@@ -506,16 +506,16 @@ export default function DashboardPage({
             href="/mesh/escrow"
             className="w-full min-h-11 px-3 py-2 rounded-xl border border-amber-700/80 bg-slate-950 hover:border-amber-500 text-amber-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
-            <span className="truncate">Open 5-Elder Dispute Portal</span>
-            <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">{t("dashboard.openElderPortal")}</span>
+            <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" strokeWidth={1.75} />
           </Link>
         ) : (
           <Link
             href="/academy"
             className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-slate-200 font-mono text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
           >
-            <span className="truncate">Progress Toward Tier 5 in Academy</span>
-            <ArrowRight className="w-4 h-4 shrink-0 text-slate-400" strokeWidth={1.75} />
+            <span className="truncate">{t("dashboard.progressToT5")}</span>
+            <ArrowRight className="w-4 h-4 shrink-0 text-slate-400 rtl:rotate-180" strokeWidth={1.75} />
           </Link>
         )}
       </section>

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Filter, RefreshCw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import ProposalSubmissionForm from "@/components/governance/ProposalSubmissionForm";
 import ProposalGovernanceCard, {
   GovernanceProposalRecord,
@@ -125,6 +126,7 @@ export default function GovernanceWorkspaceClient({
   hasRole = true,
 }: GovernanceWorkspaceClientProps) {
   const { pioneer } = useAuth();
+  const { t } = useLanguage();
   const [localSession, setLocalSession] = useState<LocalSessionFallback>({
     uid: "",
     isFounder: false,
@@ -229,7 +231,7 @@ export default function GovernanceWorkspaceClient({
   return (
     <div className="w-full min-w-0 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 font-mono text-[11px]">
-        <span className="shrink-0 text-slate-400 uppercase">Active Signer</span>
+        <span className="shrink-0 text-slate-400 uppercase">{t("gov.activeSigner")}</span>
         <span
           title={resolvedUid || undefined}
           className={`min-w-0 truncate font-semibold ${
@@ -242,9 +244,9 @@ export default function GovernanceWorkspaceClient({
         >
           {resolvedUid
             ? resolvedIsFounder
-              ? `Founder (${resolvedUid})`
+              ? `${t("menu.founder")} (${resolvedUid})`
               : resolvedUid
-            : "Observer (Sign In)"}
+            : t("gov.observerSignIn")}
         </span>
       </div>
 
@@ -264,7 +266,7 @@ export default function GovernanceWorkspaceClient({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-mono text-xs font-semibold text-slate-100 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
             <Filter size={13} className="shrink-0 text-cyan-400" />
-            <span className="truncate">Chamber &amp; Status Queue</span>
+            <span className="truncate">{t("gov.queueTitle")}</span>
           </h2>
           <button
             type="button"
@@ -280,15 +282,15 @@ export default function GovernanceWorkspaceClient({
             />
             <span>
               {isRefreshing
-                ? "Syncing..."
-                : `${filteredProposals.length} Shown`}
+                ? t("gov.syncing")
+                : `${filteredProposals.length} ${t("gov.shown")}`}
             </span>
           </button>
         </div>
 
         <div className="space-y-1.5">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400">
-            5 Chambers (20% Cap Each)
+            {t("gov.chambersHeading")}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {CHAMBER_FILTERS.map((ch) => (
@@ -303,7 +305,7 @@ export default function GovernanceWorkspaceClient({
                     : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
-                {ch.replaceAll("_", " ")}
+                {t(`gov.chamber.${ch}`)}
               </button>
             ))}
           </div>
@@ -311,7 +313,7 @@ export default function GovernanceWorkspaceClient({
 
         <div className="space-y-1.5">
           <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400">
-            Lifecycle State
+            {t("gov.lifecycleHeading")}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {STATUS_FILTERS.map((st) => (
@@ -326,7 +328,7 @@ export default function GovernanceWorkspaceClient({
                     : "bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
-                {st.replaceAll("_", " ")}
+                {t(`gov.status.${st}` as Parameters<typeof t>[0])}
               </button>
             ))}
           </div>
@@ -334,7 +336,7 @@ export default function GovernanceWorkspaceClient({
 
         {filteredProposals.length === 0 ? (
           <div className="p-5 bg-slate-950 border border-dashed border-slate-800 rounded-xl text-center text-xs text-slate-400">
-            No proposals match chamber {chamberFilter} and status {statusFilter}.
+            {t("gov.noMatching")}
           </div>
         ) : (
           <div className="flex flex-col gap-3 pt-1">

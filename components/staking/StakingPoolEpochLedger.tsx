@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface PoolSnapshot {
   poolId: string;
@@ -82,6 +83,7 @@ export default function StakingPoolEpochLedger({
   pioneerUid,
   pollIntervalMs = 15000,
 }: StakingPoolEpochLedgerProps) {
+  const { t } = useLanguage();
   const [pool, setPool] = useState<PoolSnapshot | null>(null);
   const [epoch, setEpoch] = useState<ActiveEpochSnapshot | null>(null);
   const [stakes, setStakes] = useState<StakePositionItem[]>([]);
@@ -210,7 +212,7 @@ export default function StakingPoolEpochLedger({
           <div className="flex flex-wrap items-center gap-2">
             <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
             <h2 className="text-sm font-semibold tracking-tight text-slate-100">
-              Staking Pool & Epoch Ledger
+              {t("staking.ledgerTitle")}
             </h2>
             <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-950 px-2 py-0.5 font-mono text-xs text-emerald-300 border border-slate-800">
               {pool?.poolId ?? poolId}
@@ -231,7 +233,7 @@ export default function StakingPoolEpochLedger({
             disabled={loading || busyAction !== null}
             className="shrink-0 whitespace-nowrap min-h-10 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
-            {loading ? "Syncing..." : "Refresh"}
+            {loading ? t("staking.syncing") : t("staking.refresh")}
           </button>
           <button
             type="button"
@@ -240,8 +242,8 @@ export default function StakingPoolEpochLedger({
             className="shrink-0 whitespace-nowrap min-h-10 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 tabular-nums hover:bg-emerald-400 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
           >
             {busyAction === "claim:all"
-              ? "Claiming..."
-              : `Claim All (${formatSubunitsToMbzr(totalClaimableSubunits.toString())} mBZR)`}
+              ? t("staking.claiming")
+              : `${t("staking.claimAll")} (${formatSubunitsToMbzr(totalClaimableSubunits.toString())} mBZR)`}
           </button>
         </div>
       </div>
@@ -260,31 +262,31 @@ export default function StakingPoolEpochLedger({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
-            Total Staked
+            {t("staking.totalStaked")}
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.totalStakedPiFormatted ?? "0.0000000"} Pi
           </div>
           <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums truncate">
-            Rem: {pool?.remainingGlobalCapPiFormatted ?? "1000.0000000"} Pi
+            {t("staking.remaining")}: {pool?.remainingGlobalCapPiFormatted ?? "1000.0000000"} Pi
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
-            Active mBZR
+            {t("staking.activeMbzr")}
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             {pool?.activeMbzrIssuedFormatted ?? "0.0000000"}
           </div>
           <div className="mt-0.5 font-mono text-xs text-emerald-300 tabular-nums truncate">
-            Backing: {pool?.collateralRatioPct ?? "100.00"}%
+            {t("staking.backing")}: {pool?.collateralRatioPct ?? "100.00"}%
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
-            POL Treasury
+            {t("staking.polTreasury")}
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-amber-300 tabular-nums truncate">
             {pool?.polReserveMbzrFormatted ?? "0.0000000"} mBZR
@@ -296,7 +298,7 @@ export default function StakingPoolEpochLedger({
 
         <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400 truncate">
-            Active Epoch
+            {t("staking.activeEpoch")}
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums truncate">
             #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1}{" "}
@@ -305,7 +307,7 @@ export default function StakingPoolEpochLedger({
             </span>
           </div>
           <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums truncate">
-            Stakers: {epoch?.activeStakerCount ?? stakes.length} · W:{" "}
+            {t("staking.stakers")}: {epoch?.activeStakerCount ?? stakes.length} · W:{" "}
             {epoch?.totalPoolEffectiveWeight ?? "0"}
           </div>
         </div>
@@ -314,34 +316,34 @@ export default function StakingPoolEpochLedger({
       <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300 tabular-nums">
-            Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} Fee Streams (70/30)
+            Epoch #{epoch?.epochNumber ?? pool?.currentEpochNumber ?? 1} · {t("staking.feeStreams")}
           </h3>
           <span className="font-mono text-xs text-slate-300 tabular-nums shrink-0 whitespace-nowrap">
-            Gross: {formatSubunitsToMbzr(epoch?.grossFeePoolMbzrSubunits)} mBZR
+            {t("staking.grossPool")}: {formatSubunitsToMbzr(epoch?.grossFeePoolMbzrSubunits)} mBZR
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono tabular-nums">
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-xs text-slate-400 truncate">Swap Fees (0.30%)</div>
+            <div className="text-xs text-slate-400 truncate">{t("staking.swapFees")}</div>
             <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.swapFeesCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-xs text-slate-400 truncate">Marketplace Escrow</div>
+            <div className="text-xs text-slate-400 truncate">{t("staking.escrowFees")}</div>
             <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.marketplaceFeesCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-xs text-slate-400 truncate">Melt Tariffs (0.50%)</div>
+            <div className="text-xs text-slate-400 truncate">{t("staking.meltTariffs")}</div>
             <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.meltTariffsCollectedMbzrSubunits)}
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-2">
-            <div className="text-xs text-slate-400 truncate">Slashed Penalties</div>
+            <div className="text-xs text-slate-400 truncate">{t("staking.slashedSla")}</div>
             <div className="mt-0.5 text-sm font-semibold text-slate-100 truncate">
               {formatSubunitsToMbzr(epoch?.slashedPenaltiesMbzrSubunits)}
             </div>
@@ -350,10 +352,10 @@ export default function StakingPoolEpochLedger({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs font-mono tabular-nums border-t border-slate-800">
           <span className="text-emerald-300">
-            70% Stakers: {formatSubunitsToMbzr(epoch?.stakerPool70MbzrSubunits)} mBZR
+            {t("staking.stakerShare70")}: {formatSubunitsToMbzr(epoch?.stakerPool70MbzrSubunits)} mBZR
           </span>
           <span className="text-amber-300">
-            30% POL: {formatSubunitsToMbzr(epoch?.polTreasury30MbzrSubunits)} mBZR
+            {t("staking.polShare30")}: {formatSubunitsToMbzr(epoch?.polTreasury30MbzrSubunits)} mBZR
           </span>
         </div>
       </div>
@@ -361,18 +363,18 @@ export default function StakingPoolEpochLedger({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300 tabular-nums">
-            Stake Positions ({stakes.length})
+            {t("staking.positionsHeading")} ({stakes.length})
           </h3>
           {pool?.totalUnbondingPiFormatted && (
             <span className="font-mono text-xs text-slate-400 tabular-nums">
-              Unbonding: {pool.totalUnbondingPiFormatted} Pi
+              {t("staking.unbonding")}: {pool.totalUnbondingPiFormatted} Pi
             </span>
           )}
         </div>
 
         {stakes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-800 p-5 text-center text-xs text-slate-400">
-            No stake positions found for this filter.
+            {t("staking.noFilteredPositions")}
           </div>
         ) : (
           <div className="space-y-2">
@@ -399,7 +401,7 @@ export default function StakingPoolEpochLedger({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs tabular-nums">
                     <div className="min-w-0">
-                      <span className="text-slate-500 block">Principal</span>
+                      <span className="text-slate-500 block">{t("staking.principal")}</span>
                       <span className="text-slate-100 font-semibold block truncate">
                         {s.principalPiFormatted} Pi
                       </span>
@@ -408,7 +410,7 @@ export default function StakingPoolEpochLedger({
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <span className="text-slate-500 block">Tier / Weight</span>
+                      <span className="text-slate-500 block">{t("staking.tier")}</span>
                       <span className="text-slate-200 block truncate">
                         {s.lockTierDays}d · {s.uptimeShieldPct}%
                       </span>
@@ -424,7 +426,7 @@ export default function StakingPoolEpochLedger({
                         +{formatSubunitsToMbzr(s.accruedMbzrSubunits)} mBZR
                       </div>
                       <div className="text-xs text-slate-500">
-                        Claimed: {formatSubunitsToMbzr(s.claimedMbzrSubunits)}
+                        {t("staking.claimed")}: {formatSubunitsToMbzr(s.claimedMbzrSubunits)}
                       </div>
                     </div>
 
@@ -435,7 +437,7 @@ export default function StakingPoolEpochLedger({
                         onClick={() => void handleClaimRewards(s.stakeId)}
                         className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                       >
-                        Claim
+                        {t("staking.claim")}
                       </button>
                       {s.status === "ACTIVE" ? (
                         <button
@@ -444,7 +446,7 @@ export default function StakingPoolEpochLedger({
                           onClick={() => void handleUnbondAction(s, "REQUEST_UNBOND")}
                           className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                         >
-                          Unbond
+                          {t("staking.unbond")}
                         </button>
                       ) : (
                         <button
@@ -453,7 +455,7 @@ export default function StakingPoolEpochLedger({
                           onClick={() => void handleUnbondAction(s, "COMPLETE_UNBOND")}
                           className="shrink-0 whitespace-nowrap min-h-10 rounded-lg border border-amber-700/70 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-40 transition-colors duration-150 cursor-pointer"
                         >
-                          Complete Unbond
+                          {t("staking.completeUnbond")}
                         </button>
                       )}
                     </div>

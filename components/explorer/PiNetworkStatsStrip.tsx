@@ -90,7 +90,7 @@ export default function PiNetworkStatsStrip() {
         <div className="rounded-xl bg-slate-950 border border-slate-800/80 px-2.5 py-2 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-mono uppercase text-slate-400">
             <Layers className="w-3 h-3 shrink-0 text-amber-400" />
-            <span className="truncate">Ledger</span>
+            <span className="truncate">{t("dashboard.ledgerLabel")}</span>
           </div>
           <div className="font-mono text-xs sm:text-sm font-bold text-slate-100 tabular-nums truncate mt-0.5">
             {loading && !stats
@@ -104,7 +104,7 @@ export default function PiNetworkStatsStrip() {
         <div className="rounded-xl bg-slate-950 border border-slate-800/80 px-2.5 py-2 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-mono uppercase text-slate-400">
             <Zap className="w-3 h-3 shrink-0 text-emerald-400" />
-            <span className="truncate">Live TPS</span>
+            <span className="truncate">{t("dashboard.liveTps")}</span>
           </div>
           <div className="font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums truncate mt-0.5">
             {loading && !stats
@@ -118,7 +118,7 @@ export default function PiNetworkStatsStrip() {
         <div className="rounded-xl bg-slate-950 border border-slate-800/80 px-2.5 py-2 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-mono uppercase text-slate-400">
             <Activity className="w-3 h-3 shrink-0 text-cyan-400" />
-            <span className="truncate">Block / Cap</span>
+            <span className="truncate">{t("dashboard.blockCap")}</span>
           </div>
           <div className="font-mono text-xs sm:text-sm font-bold text-slate-100 tabular-nums truncate mt-0.5">
             {loading && !stats

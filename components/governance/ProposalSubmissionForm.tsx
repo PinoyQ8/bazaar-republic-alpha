@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Clock, FilePlus2, Lock, Send } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   canPerformGovernanceAction,
   GOVERNANCE_TIER_META,
@@ -126,6 +127,7 @@ export default function ProposalSubmissionForm({
   hasRole = true,
   onSubmitted,
 }: ProposalSubmissionFormProps) {
+  const { t } = useLanguage();
   const tier = normalizeTierLevel(governanceTier);
   const tierMeta = GOVERNANCE_TIER_META[tier];
 
@@ -313,13 +315,13 @@ export default function ProposalSubmissionForm({
         <div className="flex items-center gap-1.5 min-w-0">
           <FilePlus2 size={14} className="shrink-0 text-cyan-400" />
           <h2 className="font-mono text-xs font-semibold uppercase tracking-wider truncate">
-            Submit DAO Proposal
+            {t("gov.submitHeading")}
           </h2>
         </div>
         <span
           className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${tierMeta.badgeClass}`}
         >
-          {isFounder ? "FOUNDER" : tierMeta.shortLabel}
+          {isFounder ? t("menu.founder").toUpperCase() : tierMeta.shortLabel}
         </span>
       </div>
 
@@ -328,7 +330,7 @@ export default function ProposalSubmissionForm({
           htmlFor="proposal-domain-scope"
           className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
         >
-          Chamber &amp; Domain Scope
+          {t("gov.domainScopeLabel")}
         </label>
         <select
           id="proposal-domain-scope"
@@ -362,14 +364,14 @@ export default function ProposalSubmissionForm({
           htmlFor="proposal-title"
           className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
         >
-          Proposal Title
+          {t("gov.titleLabel")}
         </label>
         <input
           id="proposal-title"
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g., Mutual Aid Cap or 72h Hold Review"
+          placeholder={t("gov.titlePlaceholder")}
           disabled={!permission.allowed || submitting}
           className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
         />
@@ -380,14 +382,14 @@ export default function ProposalSubmissionForm({
           htmlFor="proposal-description"
           className="block font-mono text-[10px] uppercase tracking-wider text-slate-400"
         >
-          Rationale &amp; Scope
+          {t("gov.rationaleLabel")}
         </label>
         <textarea
           id="proposal-description"
           rows={3}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe parameter impact, chamber quorum, and constitutional safeguards..."
+          placeholder={t("gov.rationalePlaceholder")}
           disabled={!permission.allowed || submitting}
           className="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:opacity-50 transition-colors duration-150"
         />
@@ -399,7 +401,7 @@ export default function ProposalSubmissionForm({
             htmlFor="proposal-target-param"
             className="block font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate"
           >
-            Target Parameter
+            {t("gov.targetParamLabel")}
           </label>
           <input
             id="proposal-target-param"
@@ -415,7 +417,7 @@ export default function ProposalSubmissionForm({
             htmlFor="proposal-proposed-val"
             className="block font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate"
           >
-            Proposed Value (Opt.)
+            {t("gov.proposedValLabel")}
           </label>
           <input
             id="proposal-proposed-val"
@@ -440,12 +442,12 @@ export default function ProposalSubmissionForm({
             <div className="min-w-0 space-y-0.5">
               <div className="font-semibold uppercase text-[11px] text-amber-300">
                 {cooldownCode === "PARAMETER_COOLDOWN_ACTIVE"
-                  ? "Parameter Cooldown Active"
-                  : "Proposal Cooldown Active"}
+                  ? t("gov.paramCooldownActive")
+                  : t("gov.proposalCooldownActive")}
               </div>
               {cooldownEndsAtMs && (
                 <div className="text-[10px] text-amber-100/80 break-all">
-                  Next eligible: {new Date(cooldownEndsAtMs).toLocaleTimeString()}
+                  {t("gov.nextEligible")}: {new Date(cooldownEndsAtMs).toLocaleTimeString()}
                 </div>
               )}
             </div>
@@ -482,12 +484,12 @@ export default function ProposalSubmissionForm({
         )}
         <span className="truncate">
           {submitting
-            ? "Submitting Proposal..."
+            ? t("gov.submitting")
             : cooldownRemainingSec > 0
-              ? `Cooldown (${formatCountdown(cooldownRemainingSec)})`
+              ? `${t("gov.cooldownBtn")} (${formatCountdown(cooldownRemainingSec)})`
               : permission.allowed
-                ? `Submit [${selectedDomain.chamber}] Proposal`
-                : `Locked (${selectedDomain.chamber})`}
+                ? `${t("gov.submitProposal")} [${t(`gov.chamber.${selectedDomain.chamber}`)}]`
+                : `${t("gov.locked")} (${t(`gov.chamber.${selectedDomain.chamber}`)})`}
         </span>
       </button>
     </form>

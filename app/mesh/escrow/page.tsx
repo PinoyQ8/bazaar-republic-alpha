@@ -19,6 +19,7 @@ import { EscrowCard } from '@/components/vault/EscrowCard';
 import LivePiCheckout from '@/components/vault/LivePiCheckout';
 import { isMainnetHost, isTestnetHost } from '@/lib/pi/piClientEnv';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import {
   canAccessSubSection,
   canPerformGovernanceAction,
@@ -76,6 +77,7 @@ type StatusFilter = 'ALL' | 'LOCKED' | 'DISPUTED' | 'RELEASED' | 'REFUNDED';
 
 export default function MeshEscrowPage() {
   const { pioneer, hasActiveRole, isFounder } = useAuth();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'vaults' | 'create'>('vaults');
 
   // Filter State
@@ -421,8 +423,8 @@ export default function MeshEscrowPage() {
             href="/mesh"
             className="shrink-0 whitespace-nowrap min-h-11 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors duration-150 inline-flex items-center gap-1.5 text-xs font-mono"
           >
-            <ArrowLeft size={15} className="shrink-0" />
-            <span>Hub</span>
+            <ArrowLeft size={15} className="shrink-0 rtl:rotate-180" />
+            <span>{t('escrow.backHub')}</span>
           </Link>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -442,10 +444,10 @@ export default function MeshEscrowPage() {
         <div className="bg-slate-900 border border-emerald-800/60 px-3.5 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-emerald-300">
           <span className="flex items-center gap-1.5 min-w-0 font-semibold">
             <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
-            <span className="truncate">Pi Browser · Buyer Escrow &amp; Delivery</span>
+            <span className="truncate">{t('escrow.complianceBanner')}</span>
           </span>
           <span className="shrink-0 whitespace-nowrap bg-emerald-950/70 text-emerald-200 px-2 py-0.5 rounded-md text-xs font-semibold uppercase border border-emerald-800/70">
-            Native Pi (PI) Only
+            {t('escrow.nativePiOnly')}
           </span>
         </div>
 
@@ -453,31 +455,31 @@ export default function MeshEscrowPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div className="rounded-2xl border border-cyan-800/60 bg-cyan-950/20 p-3 space-y-1">
             <div className="font-mono font-semibold text-cyan-300 uppercase tracking-wider">
-              Buyer (Pi Browser)
+              {t('escrow.buyerCardTitle')}
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Pay native Pi into a 48h LOCKED escrow, confirm delivery to RELEASE funds, or open a 5-Elder DISPUTE.
+              {t('escrow.buyerCardDesc')}
             </p>
           </div>
           <div className="rounded-2xl border border-emerald-800/60 bg-emerald-950/20 p-3 space-y-1.5">
             <div className="font-mono font-semibold text-emerald-300 uppercase tracking-wider">
-              Seller / Merchant (SoloHost Node)
+              {t('escrow.sellerCardTitle')}
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Fulfill incoming LOCKED orders and track settlement from your SoloHost node console.
+              {t('escrow.sellerCardDesc')}
             </p>
             <div className="flex flex-wrap gap-2 pt-0.5 font-mono">
               <Link
                 href="/mesh/node"
                 className="text-emerald-300 hover:text-emerald-200 underline"
               >
-                SoloHost Node Queue
+                {t('escrow.soloHostQueueLink')}
               </Link>
               <Link
                 href="/pos/orders"
                 className="text-slate-300 hover:text-slate-100 underline"
               >
-                POS Orders
+                {t('escrow.posOrdersLink')}
               </Link>
             </div>
           </div>
@@ -543,10 +545,10 @@ export default function MeshEscrowPage() {
             <div className="min-w-0">
               <h1 className="text-base font-semibold text-slate-50 flex items-center gap-2 tracking-tight">
                 <ShieldCheck size={17} className="shrink-0 text-cyan-400" />
-                <span className="truncate">E-Network Merchant Escrow</span>
+                <span className="truncate">{t('escrow.heroTitle')}</span>
               </h1>
               <p className="text-xs text-slate-400 font-mono mt-0.5">
-                48-Hour Timelock · Passkey Vaults · 5-Elder Council
+                {t('escrow.heroSubtitle')}
               </p>
             </div>
             <button
@@ -582,7 +584,7 @@ export default function MeshEscrowPage() {
             >
               <Lock size={13} className="shrink-0" />
               <span className="truncate tabular-nums">
-                Vaults ({filteredVaults.length}/{vaults.length})
+                {t('escrow.tabVaults')} ({filteredVaults.length}/{vaults.length})
               </span>
             </button>
 
@@ -596,7 +598,7 @@ export default function MeshEscrowPage() {
               }}
               title={
                 executeAccess.allowed
-                  ? 'Lock a new escrow vault'
+                  ? t('escrow.tabLockNew')
                   : executeAccess.reason
               }
               className={`min-h-11 min-w-0 px-2 rounded-lg transition-colors duration-150 font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -612,7 +614,7 @@ export default function MeshEscrowPage() {
               ) : (
                 <Lock size={13} className="shrink-0 text-amber-400" />
               )}
-              <span className="truncate">Lock New Vault</span>
+              <span className="truncate">{t('escrow.tabLockNew')}</span>
             </button>
           </div>
         </section>
@@ -636,7 +638,7 @@ export default function MeshEscrowPage() {
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                       }`}
                     >
-                      {st}
+                      {t(`escrow.filter.${st}`)}
                     </button>
                   )
                 )}
@@ -651,7 +653,7 @@ export default function MeshEscrowPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by escrow ID or address..."
+                  placeholder={t('escrow.searchPlaceholder')}
                   className="w-full min-w-0 min-h-11 bg-slate-950 border border-slate-800 rounded-xl pl-8.5 pr-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 transition-colors duration-150"
                 />
               </div>
@@ -668,11 +670,14 @@ export default function MeshEscrowPage() {
               <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl text-xs text-slate-400 text-center space-y-2.5">
                 <p>
                   {vaults.length === 0
-                    ? 'No escrow vaults found in the live ledger yet. Create a new escrow lock or place an order in the Marketplace.'
+                    ? t('escrow.emptyLedger')
                     : (
                       <>
-                        No vaults match <strong className="text-slate-200 font-mono">{statusFilter}</strong>
-                        {searchQuery.trim() ? ` for "${searchQuery.trim()}"` : ''}.
+                        {t('escrow.emptyFiltered')}{' '}
+                        <strong className="text-slate-200 font-mono">
+                          {t(`escrow.filter.${statusFilter}`)}
+                        </strong>
+                        {searchQuery.trim() ? ` "${searchQuery.trim()}"` : ''}.
                       </>
                     )}
                 </p>
@@ -682,7 +687,7 @@ export default function MeshEscrowPage() {
                     onClick={() => setStatusFilter('ALL')}
                     className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs tabular-nums text-cyan-300 hover:border-cyan-700 transition-colors duration-150 cursor-pointer"
                   >
-                    Show All ({vaults.length})
+                    {t('escrow.showAll')} ({vaults.length})
                   </button>
                 )}
               </div>
@@ -741,17 +746,15 @@ export default function MeshEscrowPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xs font-mono font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
                 <ShieldCheck size={14} className="shrink-0 text-emerald-400" />
-                <span>Mainnet Native Pi Escrow Checkout</span>
+                <span>{t('escrow.mainnetCheckoutTitle')}</span>
               </h2>
               <span className="shrink-0 whitespace-nowrap text-xs font-mono text-emerald-200 bg-emerald-950/60 border border-emerald-800/70 px-2 py-0.5 rounded-md">
-                0.1 Pi Live
+                {t('banner.mainnet.badge')}
               </span>
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              On Pi Mainnet, escrow locks are created through verified{' '}
-              <strong className="text-emerald-300">Native Pi SDK Buyer Checkout</strong>{' '}
-              in the Marketplace (48-hour escrow protection backed by a live Pi Mainnet TXID — no Soroban relayer secret required).
+              {t('escrow.mainnetCheckoutDesc')}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -760,14 +763,14 @@ export default function MeshEscrowPage() {
                 className="min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono text-xs font-bold px-3.5 py-2.5 flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Plus size={14} className="shrink-0" />
-                <span>Open Marketplace (0.1 Pi)</span>
+                <span>{t('escrow.openMarketplace01')}</span>
               </Link>
               <Link
                 href="/mesh/node"
                 className="min-h-11 rounded-xl border border-cyan-700/70 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-200 font-mono text-xs font-semibold px-3.5 py-2.5 flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Lock size={14} className="shrink-0" />
-                <span>SoloHost Seller Orders</span>
+                <span>{t('escrow.soloHostSellerOrders')}</span>
               </Link>
             </div>
           </section>
@@ -780,7 +783,7 @@ export default function MeshEscrowPage() {
           >
             <div className="flex flex-wrap justify-between items-center gap-2">
               <h2 className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider">
-                Create Merchant Escrow Lock
+                {t('escrow.createLockTitle')}
               </h2>
               <span className="shrink-0 whitespace-nowrap text-xs font-mono text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md">
                 {executeAccess.allowed ? 'T2+ Cleared' : executeAccess.requiredTierLabel}
@@ -809,7 +812,7 @@ export default function MeshEscrowPage() {
                 htmlFor="escrow-provider-address"
                 className="text-xs font-mono text-slate-400 block"
               >
-                Service Provider Wallet / UID
+                {t('escrow.providerLabel')}
               </label>
               <input
                 id="escrow-provider-address"
@@ -829,7 +832,7 @@ export default function MeshEscrowPage() {
                   htmlFor="escrow-amount-pi"
                   className="text-xs font-mono text-slate-400 block"
                 >
-                  Escrow Amount (PI)
+                  {t('escrow.amountLabel')}
                 </label>
                 <input
                   id="escrow-amount-pi"
@@ -844,18 +847,18 @@ export default function MeshEscrowPage() {
               </div>
               <div className="min-w-0 space-y-1.5">
                 <span className="text-xs font-mono text-slate-400 block truncate">
-                  Settlement
+                  {t('escrow.settlementLabel')}
                 </span>
                 <div className="w-full min-h-11 bg-emerald-950/50 border border-emerald-800/70 rounded-xl px-2 py-2.5 text-xs font-mono text-emerald-300 font-semibold flex items-center justify-center gap-1 whitespace-nowrap">
                   <ShieldCheck size={13} className="shrink-0 text-emerald-400" />
-                  <span>PI Only</span>
+                  <span>{t('escrow.piOnly')}</span>
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
               <span className="text-xs font-mono text-slate-400 block">
-                Auto-Release Timelock
+                {t('escrow.timelockLabel')}
               </span>
               <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 font-mono text-xs tabular-nums">
                 {['24', '48', '72'].map((hrs) => (
@@ -871,7 +874,7 @@ export default function MeshEscrowPage() {
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
-                    {hrs} Hours
+                    {hrs} {t('escrow.hours')}
                   </button>
                 ))}
               </div>
@@ -882,13 +885,13 @@ export default function MeshEscrowPage() {
                 htmlFor="escrow-service-scope"
                 className="text-xs font-mono text-slate-400 block"
               >
-                Service Scope Reference
+                {t('escrow.scopeLabel')}
               </label>
               <textarea
                 id="escrow-service-scope"
                 rows={2}
                 disabled={!executeAccess.allowed || isCreating}
-                placeholder="Describe service deliverables or order scope..."
+                placeholder={t('escrow.scopePlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50 transition-colors duration-150"
@@ -904,17 +907,17 @@ export default function MeshEscrowPage() {
               {isCreating ? (
                 <>
                   <RefreshCw size={14} className="shrink-0 animate-spin motion-reduce:animate-none" />
-                  <span>Locking Vault Contract...</span>
+                  <span>{t('escrow.lockingVaultBtn')}</span>
                 </>
               ) : !executeAccess.allowed ? (
                 <>
                   <Lock size={14} className="shrink-0" />
-                  <span>Requires {executeAccess.requiredTierLabel}</span>
+                  <span>{executeAccess.requiredTierLabel}</span>
                 </>
               ) : (
                 <>
                   <Lock size={14} className="shrink-0" />
-                  <span>Deposit & Lock Escrow (PI)</span>
+                  <span>{t('escrow.depositLockBtn')}</span>
                 </>
               )}
             </button>
@@ -926,7 +929,7 @@ export default function MeshEscrowPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-xs font-semibold flex items-center gap-1.5 text-amber-300 min-w-0">
               <Scale size={14} className="shrink-0 text-amber-400" />
-              <span className="truncate">Dispute Governance (5-Elder Panel)</span>
+              <span className="truncate">{t('escrow.disputeGovTitle')}</span>
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono text-xs text-cyan-300 bg-cyan-950/60 border border-cyan-800/70 px-2 py-0.5 rounded-md font-semibold">
               {isFounder ? 'Chamber 1 · Oversight' : GOVERNANCE_TIER_META[5].shortLabel}
