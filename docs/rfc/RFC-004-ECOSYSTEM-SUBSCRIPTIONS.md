@@ -110,3 +110,17 @@ Most Pi App Studio and Hackathon apps have authentication and basic payments, bu
 1. **Initial Pricing Denominations:** Set final Pi/tier pricing only after observing live post-audit Mainnet usage and Horizon fee conditions (avoid hardcoded fiat-pegged promises).
 2. **B2B Pilot Partner:** Select 1–2 friendly Pi Hackathon / App Studio apps to test **Escrow + 5-Elder API** on Academy Testnet first.
 3. **`.pi` Domain Budget:** Confirm whether to reserve/bid on a primary `.pi` domain on `domains.pinet.com` prior to Phase 1 launch.
+
+---
+
+## 7. Official Pi Developers References
+- **Subscriptions (Testnet):**
+  - Overview: https://developers.minepi.com/docs/subscriptions/Overview
+  - Implementation: https://developers.minepi.com/docs/subscriptions/Implementation
+  - Additional Methods: https://developers.minepi.com/docs/subscriptions/AdditionalMethods
+- **In-App Notifications (Notification Center):**
+  - Platform API (`POST /v2/in_app_notifications/notify`): https://developers.minepi.com/docs/api-reference/PlatformAPI#in-app-notifications
+  - SDK Reference: https://developers.minepi.com/docs/api-reference/SdkReference
+  - Authentication: https://developers.minepi.com/docs/authenticate-user/Authentication
+- **Custom Tokens / `pi.toml`:**
+  - Tokens Guide: https://developers.minepi.com/docs/use-native-features/Tokens
