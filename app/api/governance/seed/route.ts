@@ -1,8 +1,19 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { connectToLedger } from '@/lib/mongodb';
-import { Proposal } from '@/models/proposal'; 
+import { Proposal } from '@/models/proposal';
+import { rejectIfUnauthenticatedDevSeedRoute } from '@/lib/devSeedRouteGuard';
+import { authorizeMutatingRoute } from '@/lib/auth/route-guards';
 
-export async function GET() {
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function GET(req: NextRequest) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
+  const guard = await authorizeMutatingRoute(req, 'ADMIN_MUTATION');
+  if (!guard.ok) return guard.response;
+
   try {
     await connectToLedger();
     

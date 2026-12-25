@@ -1,8 +1,19 @@
 // Location: app/api/admin/seed/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma"; // 🛡️ Schema v2.7.2 singleton
+import { rejectIfUnauthenticatedDevSeedRoute } from "@/lib/devSeedRouteGuard";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 
-export async function POST() {
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function POST(req: NextRequest) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
+  const guard = await authorizeMutatingRoute(req, "ADMIN_MUTATION");
+  if (!guard.ok) return guard.response;
+
   try {
     const db = prisma as any;
 

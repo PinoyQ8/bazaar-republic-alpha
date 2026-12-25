@@ -1,10 +1,15 @@
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { ServiceProvider } from '@/lib/models/ServiceProvider';
 import dbConnect from '@/lib/dbConnect';
+import { rejectIfUnauthenticatedDevSeedRoute } from '@/lib/devSeedRouteGuard';
 
-export const GET = async (request: Request) => {
+export const GET = async (request: NextRequest) => {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(request);
+  if (locked) return locked;
+
   try {
     await dbConnect();
     const allNodes = await ServiceProvider.find({}).lean();

@@ -1,8 +1,15 @@
 // Location: app/api/admin/mesh-scan/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma"; // 🛡️ Binds directly to bzr-db Schema v2.7.2 singleton
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export async function GET(req: NextRequest) {
+  const guard = await authorizeMutatingRoute(req, "ADMIN_MUTATION");
+  if (!guard.ok) return guard.response;
+
   try {
     // Query active node telemetry across the MESH network
     const nodes = await prisma.pioneerNode.findMany({

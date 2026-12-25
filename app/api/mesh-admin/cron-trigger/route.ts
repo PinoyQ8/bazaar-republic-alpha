@@ -1,10 +1,19 @@
 import { NextResponse } from 'next/server';
+import { safeEqualSecret } from '@/lib/auth/route-guards';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function GET(request: Request) {
   try {
-    // 🛡️ SECURITY SHIELD: Vercel Native Auth
-    const authHeader = request.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    // 🛡️ SECURITY SHIELD: Constant-time Vercel Cron Auth (fail-closed if CRON_SECRET unset)
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    const authHeader = (request.headers.get('authorization') || '').trim();
+    const bearer = /^Bearer\s+/i.test(authHeader)
+      ? authHeader.replace(/^Bearer\s+/i, '').trim()
+      : '';
+
+    if (!cronSecret || !safeEqualSecret(bearer, cronSecret)) {
       return NextResponse.json({ error: "UNAUTHORIZED: Cron Shield Active." }, { status: 403 });
     }
 
@@ -14,16 +23,18 @@ export async function GET(request: Request) {
     const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const targetEpochMonth = `${previousMonth.getFullYear()}-${String(previousMonth.getMonth() + 1).padStart(2, '0')}`;
 
-    // 🚀 FIRE THE MASTER POST ROUTE INTERNALLY
+    // 🚀 FIRE THE MASTER POST ROUTE INTERNALLY (authenticated via dedicated x-cron-secret header)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    
+
     const sweepResponse = await fetch(`${baseUrl}/api/mesh-admin/epoch-sweep`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-cron-secret': cronSecret,
+      },
       body: JSON.stringify({
-        adminKey: process.env.PI_API_KEY, // Injecting the Vault Key internally
-        targetEpochMonth: targetEpochMonth
-      })
+        targetEpochMonth: targetEpochMonth,
+      }),
     });
 
     const sweepData = await sweepResponse.json();

@@ -1,8 +1,36 @@
 // Location: app/api/mesh-admin/epoch-sweep/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  authorizeMutatingRoute,
+  safeEqualSecret,
+} from "@/lib/auth/route-guards";
 
-export async function POST() {
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+function hasValidCronSecret(req: NextRequest): boolean {
+  const expectedCron = (process.env.CRON_SECRET || "").trim();
+  if (!expectedCron) return false;
+
+  const headerCron = (req.headers.get("x-cron-secret") || "").trim();
+  const authHeader = (req.headers.get("authorization") || "").trim();
+  const bearer = /^Bearer\s+/i.test(authHeader)
+    ? authHeader.replace(/^Bearer\s+/i, "").trim()
+    : "";
+
+  return (
+    (Boolean(headerCron) && safeEqualSecret(headerCron, expectedCron)) ||
+    (Boolean(bearer) && safeEqualSecret(bearer, expectedCron))
+  );
+}
+
+export async function POST(req: NextRequest) {
+  if (!hasValidCronSecret(req)) {
+    const guard = await authorizeMutatingRoute(req, "ADMIN_MUTATION");
+    if (!guard.ok) return guard.response;
+  }
+
   try {
     const db: any = prisma;
 
