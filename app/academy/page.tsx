@@ -47,6 +47,7 @@ import {
   CheckSquare,
   Clock,
   FlaskConical,
+  ShoppingBag,
 } from 'lucide-react';
 import AdvancedProtectionDrawer from '@/components/academy/AdvancedProtectionDrawer';
 
@@ -1298,6 +1299,28 @@ export default function AcademyPage() {
           className="w-full min-h-11 px-3 py-2 rounded-xl border border-cyan-800/70 bg-slate-950 hover:border-cyan-600 text-cyan-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
         >
           <span className="truncate">{curriculum.ui.openSimulators}</span>
+          <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
+        </Link>
+        <Link
+          href="/academy/marketplace"
+          className="w-full min-h-11 px-3 py-2 rounded-xl border border-emerald-800/70 bg-slate-950 hover:border-emerald-600 text-emerald-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <ShoppingBag className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span className="truncate">
+              {locale === 'ar'
+                ? 'مختبر السوق الافتراضي (100 Test-Pi)'
+                : locale === 'tl'
+                ? 'Virtual Marketplace Lab (100 Test-Pi)'
+                : locale === 'es'
+                ? 'Laboratorio de Mercado Virtual (100 Test-Pi)'
+                : locale === 'id'
+                ? 'Lab Marketplace Virtual (100 Test-Pi)'
+                : locale === 'zh'
+                ? '虚拟市场实验室 (100 测试币)'
+                : 'Virtual Marketplace Lab (100 Test-Pi)'}
+            </span>
+          </span>
           <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
         </Link>
       </section>

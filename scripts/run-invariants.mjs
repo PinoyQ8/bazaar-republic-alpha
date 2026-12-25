@@ -67,6 +67,10 @@ const SUITES = [
     name: "P4 Sovereign V2 (Soroban DAO, BQV PQC & 384px Global 6 Spec)",
     script: "scripts/verify-p4-sovereign-v2.ts",
   },
+  {
+    name: "Academy Virtual Marketplace Lab (48h Escrow, Chat, 5-Elder & Review)",
+    script: "scripts/verify-virtual-marketplace-lab.ts",
+  },
 ];
 
 let passed = 0;
