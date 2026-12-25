@@ -10,17 +10,9 @@ import {
 } from '@/lib/governance/sortingHat';
 import { normalizeTierLevel } from '@/app/lib/governance/tierRbac';
 import {
-  ACADEMY_PHASES,
   getAcademyStepStatuses,
-  getLaymanChamberLabel,
-  getLaymanGateGuidance,
-  getLaymanRoleLabel,
-  getLaymanSortingStatusLabel,
-  getLaymanStepStatusLabel,
   getLaymanTierMeta,
-  NEW_AND_NON_PIONEER_MODULE,
   normalizeCompletedModuleList,
-  PI_NETWORK_CURRICULUM,
   TOTAL_ACADEMY_PHASES,
   type AcademyModuleKey,
   type PiCurriculumTopicId,
@@ -28,6 +20,7 @@ import {
 import { CANONICAL_TESTNET_PINET_ORIGIN } from '@/lib/pi/piClientEnv';
 import { useIsMainnet } from '@/context/RealmContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { getLocalizedAcademyCurriculum } from '@/lib/i18n/academyCurriculumI18n';
 import {
   Loader2,
   AlertTriangle,
@@ -98,7 +91,11 @@ export default function AcademyPage() {
     useState<SortingEvaluationWithStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const isMainnet = useIsMainnet();
-  const { t } = useLanguage();
+  const { locale, t } = useLanguage();
+  const curriculum = useMemo(
+    () => getLocalizedAcademyCurriculum(locale),
+    [locale]
+  );
 
   const academySandboxUrl = `${CANONICAL_TESTNET_PINET_ORIGIN}/academy`;
 
@@ -269,17 +266,17 @@ export default function AcademyPage() {
   ]);
 
   const tierMeta = getLaymanTierMeta(effectiveTierLevel);
-  const roleLabel = getLaymanRoleLabel(sortingState.assignedRole);
-  const chamberLabel = getLaymanChamberLabel(
+  const roleLabel = curriculum.getRoleLabel(sortingState.assignedRole);
+  const chamberLabel = curriculum.getChamberLabel(
     progressRemote?.assignedChamber || sortingRemote?.storedChamber || pioneer?.role
   );
   const sortingBadgeLabel = activeUid
-    ? getLaymanSortingStatusLabel(sortingState.sortingStatus)
-    : 'Guest Mode';
+    ? curriculum.getSortingStatusLabel(sortingState.sortingStatus)
+    : curriculum.getSortingStatusLabel('UNSORTED');
 
   const guidance = useMemo(
     () =>
-      getLaymanGateGuidance({
+      curriculum.getGateGuidance({
         sortingStatus: sortingState.sortingStatus,
         completedCount,
         trustScore,
@@ -288,6 +285,7 @@ export default function AcademyPage() {
         isAuthenticated: Boolean(activeUid),
       }),
     [
+      curriculum,
       activeUid,
       completedCount,
       sortingState.sortingStatus,
@@ -299,18 +297,18 @@ export default function AcademyPage() {
 
   const activePhase = useMemo(
     () =>
-      ACADEMY_PHASES.find((phase) => phase.phaseNumber === selectedPhaseNum) ??
-      ACADEMY_PHASES[0],
-    [selectedPhaseNum]
+      curriculum.phases.find((phase) => phase.phaseNumber === selectedPhaseNum) ??
+      curriculum.phases[0],
+    [curriculum.phases, selectedPhaseNum]
   );
   const activeStepStatus = statuses[activePhase.moduleKey];
   const progressPct = Math.round((completedCount / TOTAL_ACADEMY_PHASES) * 100);
   const activeCurriculumLesson = useMemo(
     () =>
-      PI_NETWORK_CURRICULUM.find(
+      curriculum.curriculumLessons.find(
         (lesson) => lesson.id === selectedCurriculumId
-      ) ?? PI_NETWORK_CURRICULUM[0],
-    [selectedCurriculumId]
+      ) ?? curriculum.curriculumLessons[0],
+    [curriculum.curriculumLessons, selectedCurriculumId]
   );
 
   const renderCurriculumIcon = (id: PiCurriculumTopicId) => {
@@ -484,7 +482,7 @@ export default function AcademyPage() {
               <span
                 className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${tierMeta.badgeClass}`}
               >
-                {activeUid ? tierMeta.badgeLabel : 'Lvl 1 · Getting Started'}
+                {activeUid ? tierMeta.badgeLabel : curriculum.ui.gettingStartedBadge}
               </span>
               <span
                 className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-mono font-semibold ${statusBadgeClass}`}
@@ -629,7 +627,7 @@ export default function AcademyPage() {
 
         {/* 4-Phase Stepper Buttons */}
         <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Academy Steps">
-          {ACADEMY_PHASES.map((phase) => {
+          {curriculum.phases.map((phase) => {
             const stepStatus = statuses[phase.moduleKey];
             const isSelected = activePhase.phaseNumber === phase.phaseNumber;
             const isDone = stepStatus === 'COMPLETED';
@@ -678,7 +676,7 @@ export default function AcademyPage() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="text-xs font-mono font-semibold text-emerald-300 uppercase tracking-wider tabular-nums">
-                {activePhase.shortStepLabel} of {TOTAL_ACADEMY_PHASES}
+                {activePhase.shortStepLabel} / {TOTAL_ACADEMY_PHASES}
               </div>
               <h3 className="mt-0.5 text-base font-semibold text-slate-50 leading-snug">
                 {activePhase.title}
@@ -690,7 +688,7 @@ export default function AcademyPage() {
             <span
               className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-mono font-semibold ${activeStepBadgeClass}`}
             >
-              {getLaymanStepStatusLabel(activeStepStatus)}
+              {curriculum.getStepStatusLabel(activeStepStatus)}
             </span>
           </div>
 
@@ -703,7 +701,7 @@ export default function AcademyPage() {
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                Unlocks
+                {curriculum.ui.unlocks}
               </span>
               <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-cyan-300 tabular-nums">
                 Lvl {activePhase.unlocksTierLevel} · {activePhase.unlocksTierLabel}
@@ -728,13 +726,13 @@ export default function AcademyPage() {
           {isMainnet ? (
             <div className="space-y-2 pt-0.5">
               <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2.5 text-xs text-slate-300 leading-relaxed">
-                Read-only overview on Mainnet. Interactive module completions, Test-Pi swaps, and tier upgrades execute in the Academy Sandbox.
+                {curriculum.ui.readOnlyOverviewNote}
               </div>
               <a
                 href={academySandboxUrl}
                 className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-amber-700/70 bg-amber-950/35 hover:bg-amber-900/40 text-amber-200 font-semibold text-xs font-mono flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
               >
-                <span>Run Hands-On Lab in Academy Sandbox</span>
+                <span className="truncate">{curriculum.ui.runHandsOnLab}</span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             </div>
@@ -746,7 +744,7 @@ export default function AcademyPage() {
                   className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-emerald-700/70 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Completed — Review Step</span>
+                  <span>{curriculum.ui.completedReviewStep}</span>
                 </Link>
               ) : activeStepStatus === 'LOCKED' ? (
                 <button
@@ -757,16 +755,16 @@ export default function AcademyPage() {
                   }}
                   className="w-full min-h-11 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:border-slate-600 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                 >
-                  <span>Go to Current Step (Step {currentPhaseNumber})</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <span>{curriculum.ui.goToCurrentStep} ({t('academy.stepOf')} {currentPhaseNumber})</span>
+                  <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
                 </button>
               ) : !activeUid ? (
                 <Link
                   href="/scan"
                   className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
-                  <span>Sign In to Start Step</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <span>{curriculum.ui.signInToStartStep}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
                 </Link>
               ) : activePhase.phaseNumber === 1 && !isQuarantined ? (
                 <button
@@ -778,12 +776,12 @@ export default function AcademyPage() {
                   {isUpgrading ? (
                     <>
                       <Loader2 className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                      <span>Saving Progress...</span>
+                      <span>{curriculum.ui.savingProgress}</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>Complete &amp; Level Up</span>
+                      <span>{curriculum.ui.completeLevelUp}</span>
                     </>
                   )}
                 </button>
@@ -792,8 +790,8 @@ export default function AcademyPage() {
                   href={activePhase.primaryRoute}
                   className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
-                  <span>Start Step</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <span>{curriculum.ui.startStep}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
                 </Link>
               )}
 
@@ -804,7 +802,7 @@ export default function AcademyPage() {
                     href={activePhase.primaryRoute}
                     className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-slate-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
                   >
-                    <span>Full Step Guide</span>
+                    <span>{curriculum.ui.fullStepGuide}</span>
                   </Link>
                 ) : null}
 
@@ -813,7 +811,7 @@ export default function AcademyPage() {
                   className="min-h-11 flex-1 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-cyan-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-150 shrink-0 whitespace-nowrap"
                 >
                   <Wrench className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-                  <span>Practice Tool · {activePhase.practiceLabel}</span>
+                  <span>{curriculum.ui.practiceTool} · {activePhase.practiceLabel}</span>
                 </Link>
               </div>
             </div>
@@ -825,17 +823,17 @@ export default function AcademyPage() {
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
-            All 4 Academy Steps
+            {curriculum.ui.allFourSteps}
           </h2>
           {allCompleted && (
             <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-300">
-              All Steps Cleared
+              {curriculum.ui.allStepsCleared}
             </span>
           )}
         </div>
 
         <div className="space-y-2">
-          {ACADEMY_PHASES.map((phase) => {
+          {curriculum.phases.map((phase) => {
             const stepStatus = statuses[phase.moduleKey];
             const isSelected = activePhase.phaseNumber === phase.phaseNumber;
             const isDone = stepStatus === 'COMPLETED';
@@ -855,7 +853,7 @@ export default function AcademyPage() {
                   setHasUserPickedStep(true);
                   setSelectedPhaseNum(phase.phaseNumber);
                 }}
-                className={`w-full min-h-14 rounded-2xl border p-3 text-left flex items-center justify-between gap-2.5 transition-colors duration-150 cursor-pointer ${
+                className={`w-full min-h-14 rounded-2xl border p-3 text-start flex items-center justify-between gap-2.5 transition-colors duration-150 cursor-pointer ${
                   isSelected
                     ? 'border-emerald-700/70 bg-slate-900'
                     : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'
@@ -884,7 +882,7 @@ export default function AcademyPage() {
                       {phase.shortStepLabel}: {phase.title}
                     </div>
                     <div className="text-xs text-slate-400 truncate">
-                      Unlocks {phase.unlocksTierLabel}
+                      {curriculum.ui.unlocks}: {phase.unlocksTierLabel}
                     </div>
                   </div>
                 </div>
@@ -892,7 +890,7 @@ export default function AcademyPage() {
                 <span
                   className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-mono font-semibold ${badgeClass}`}
                 >
-                  {getLaymanStepStatusLabel(stepStatus)}
+                  {curriculum.getStepStatusLabel(stepStatus)}
                 </span>
               </button>
             );
@@ -909,23 +907,23 @@ export default function AcademyPage() {
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300">
               <Compass className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-              <span>{NEW_AND_NON_PIONEER_MODULE.badge}</span>
+              <span>{curriculum.newPioneerModule.badge}</span>
             </span>
             <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
-              {NEW_AND_NON_PIONEER_MODULE.title}
+              {curriculum.newPioneerModule.title}
             </h2>
             <p className="mt-0.5 text-sm text-slate-400 leading-relaxed">
-              {NEW_AND_NON_PIONEER_MODULE.intro}
+              {curriculum.newPioneerModule.intro}
             </p>
           </div>
           <span className="shrink-0 whitespace-nowrap rounded-md border border-cyan-800/70 bg-cyan-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-cyan-300">
-            Start Here
+            {curriculum.ui.startHere}
           </span>
         </div>
 
         {/* Newcomer Onboarding Steps */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {NEW_AND_NON_PIONEER_MODULE.onboardingSteps.map((item) => (
+          {curriculum.newPioneerModule.onboardingSteps.map((item) => (
             <div
               key={item.id}
               className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-1 min-w-0"
@@ -949,16 +947,16 @@ export default function AcademyPage() {
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-emerald-200 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.title}</span>
+                <span>{curriculum.newPioneerModule.kycMigrationSummary.title}</span>
               </h3>
               <p className="mt-1 text-sm text-slate-300 leading-relaxed">
-                {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.summary}
+                {curriculum.newPioneerModule.kycMigrationSummary.summary}
               </p>
             </div>
           </div>
 
           <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
-            {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.highlights.map(
+            {curriculum.newPioneerModule.kycMigrationSummary.highlights.map(
               (highlight) => (
                 <li key={highlight} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
@@ -971,7 +969,7 @@ export default function AcademyPage() {
           <div className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 flex items-start gap-2 text-xs text-rose-200">
             <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span className="min-w-0 leading-snug font-medium">
-              {NEW_AND_NON_PIONEER_MODULE.kycMigrationSummary.antiScamNote}
+              {curriculum.newPioneerModule.kycMigrationSummary.antiScamNote}
             </span>
           </div>
 
@@ -984,8 +982,8 @@ export default function AcademyPage() {
             }}
             className="w-full min-h-11 px-3 py-2 rounded-xl border border-emerald-700/70 bg-slate-950 hover:bg-emerald-950/60 text-emerald-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 text-center transition-colors duration-150 cursor-pointer"
           >
-            <span>Read Full KYC &amp; Mainnet Migration Lesson</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            <span>{curriculum.ui.readFullKycLesson}</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" />
           </button>
         </div>
       </section>
@@ -1000,17 +998,17 @@ export default function AcademyPage() {
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-300">
               <BookOpen className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-              <span>Pi Network Curriculum</span>
+              <span>{curriculum.ui.piCurriculumEyebrow}</span>
             </span>
             <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-50 leading-snug">
-              Core Ecosystem Pillars &amp; Mainnet Readiness
+              {curriculum.ui.piCurriculumHeading}
             </h2>
             <p className="mt-0.5 text-sm text-slate-400 leading-relaxed">
-              Explore Mining, Security Circles, KYC &amp; Mainnet Migration, Pi Node, Fireside, and DataLab.
+              {curriculum.ui.piCurriculumSubheading}
             </p>
           </div>
           <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 text-xs font-mono font-semibold text-slate-300 tabular-nums">
-            {PI_NETWORK_CURRICULUM.length} Lessons
+            {curriculum.curriculumLessons.length} {curriculum.ui.lessonsLabel}
           </span>
         </div>
 
@@ -1020,7 +1018,7 @@ export default function AcademyPage() {
           role="tablist"
           aria-label="Pi Network Curriculum Topics"
         >
-          {PI_NETWORK_CURRICULUM.map((lesson) => {
+          {curriculum.curriculumLessons.map((lesson) => {
             const isSelected = lesson.id === activeCurriculumLesson.id;
             const isKyc = lesson.id === 'kyc-mainnet-migration';
 
@@ -1069,7 +1067,7 @@ export default function AcademyPage() {
             </div>
             {activeCurriculumLesson.featured && (
               <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-800/70 bg-emerald-950/60 px-2 py-0.5 text-xs font-mono font-semibold text-emerald-300">
-                Priority Track
+                {curriculum.ui.priorityTrack}
               </span>
             )}
           </div>
@@ -1083,14 +1081,14 @@ export default function AcademyPage() {
             <div className="space-y-2">
               <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span>Off-Chain Mining vs. Migrated Mainnet Wallet</span>
+                <span>{curriculum.ui.balanceCompHeading}</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-amber-800/50 bg-amber-950/20 p-3 space-y-1.5">
                   <div className="text-sm font-semibold text-amber-200">
                     {activeCurriculumLesson.balanceComparison.offChainTitle}
                   </div>
-                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc ps-4">
                     {activeCurriculumLesson.balanceComparison.offChainPoints.map(
                       (point) => (
                         <li key={point}>{point}</li>
@@ -1102,7 +1100,7 @@ export default function AcademyPage() {
                   <div className="text-sm font-semibold text-emerald-200">
                     {activeCurriculumLesson.balanceComparison.mainnetTitle}
                   </div>
-                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+                  <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc ps-4">
                     {activeCurriculumLesson.balanceComparison.mainnetPoints.map(
                       (point) => (
                         <li key={point}>{point}</li>
@@ -1119,7 +1117,7 @@ export default function AcademyPage() {
             <div className="space-y-2">
               <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Standard KYC vs. Fast Track KYC</span>
+                <span>{curriculum.ui.kycPathwaysHeading}</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {activeCurriculumLesson.kycPathways.map((pathway) => (
@@ -1139,7 +1137,7 @@ export default function AcademyPage() {
                       {pathway.summary}
                     </p>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      <span className="font-semibold text-slate-200">Best for:</span>{' '}
+                      <span className="font-semibold text-slate-200">{curriculum.ui.bestFor}:</span>{' '}
                       {pathway.bestFor}
                     </p>
                   </div>
@@ -1153,7 +1151,7 @@ export default function AcademyPage() {
             <div className="space-y-2">
               <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Understanding Your KYC Status</span>
+                <span>{curriculum.ui.kycStatusHeading}</span>
               </h4>
               <div className="space-y-2">
                 {activeCurriculumLesson.kycStatuses.map((item) => {
@@ -1180,7 +1178,7 @@ export default function AcademyPage() {
                         {item.meaning}
                       </p>
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        <span className="font-semibold text-slate-200">Next step:</span>{' '}
+                        <span className="font-semibold text-slate-200">{curriculum.ui.nextStep}:</span>{' '}
                         {item.nextStep}
                       </p>
                     </div>
@@ -1195,7 +1193,7 @@ export default function AcademyPage() {
             <div className="space-y-2">
               <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Mainnet Checklist Essentials</span>
+                <span>{curriculum.ui.mainnetChecklistHeading}</span>
               </h4>
               <ol className="space-y-1.5">
                 {activeCurriculumLesson.mainnetChecklist.map((step, index) => (
@@ -1223,7 +1221,7 @@ export default function AcademyPage() {
                 <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300">
                   {section.heading}
                 </h4>
-                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc pl-4">
+                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed list-disc ps-4">
                   {section.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -1234,7 +1232,7 @@ export default function AcademyPage() {
           {/* Key Takeaways */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
             <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
-              Key Takeaways
+              {curriculum.ui.keyTakeaways}
             </h4>
             <ul className="space-y-1 text-xs text-slate-200 leading-relaxed">
               {activeCurriculumLesson.keyTakeaways.map((takeaway) => (
@@ -1256,7 +1254,7 @@ export default function AcademyPage() {
                 <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>{activeCurriculumLesson.antiScamWarning.title}</span>
               </div>
-              <ul className="space-y-1.5 text-xs text-rose-100 leading-relaxed list-disc pl-4">
+              <ul className="space-y-1.5 text-xs text-rose-100 leading-relaxed list-disc ps-4">
                 {activeCurriculumLesson.antiScamWarning.points.map((point) => (
                   <li key={point}>{point}</li>
                 ))}
@@ -1286,21 +1284,21 @@ export default function AcademyPage() {
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold flex items-center gap-1.5 text-cyan-300 min-w-0 truncate">
             <FlaskConical className="w-4 h-4 shrink-0 text-cyan-400" />
-            <span className="truncate">Community Simulators Lab</span>
+            <span className="truncate">{curriculum.ui.simulatorsTitle}</span>
           </span>
           <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-400">
-            Optional · Read-Only
+            {curriculum.ui.simulatorsBadge}
           </span>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Stress-test tokenomics presets, Pi-Compute Basket shifts, and DAO proposal parameters locally without altering live balances. Not required for Academy phase completion.
+          {curriculum.ui.simulatorsBody}
         </p>
         <Link
           href="/academy/simulators"
           className="w-full min-h-11 px-3 py-2 rounded-xl border border-cyan-800/70 bg-slate-950 hover:border-cyan-600 text-cyan-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
         >
-          <span className="truncate">Open Community Simulators Lab</span>
-          <ArrowRight className="w-4 h-4 shrink-0" />
+          <span className="truncate">{curriculum.ui.openSimulators}</span>
+          <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
         </Link>
       </section>
 
@@ -1309,14 +1307,14 @@ export default function AcademyPage() {
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold flex items-center gap-1.5 text-emerald-300 min-w-0 truncate">
             <HeartHandshake className="w-4 h-4 shrink-0 text-emerald-400" />
-            <span className="truncate">Community Support &amp; Open Guides</span>
+            <span className="truncate">{curriculum.ui.supportTitle}</span>
           </span>
           <span className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400">
-            Open Access
+            {curriculum.ui.supportBadge}
           </span>
         </div>
         <p className="text-sm text-slate-400 leading-relaxed">
-          All learning guides stay free for every Pioneer. Completing steps saves your progress and upgrades your level automatically.
+          {curriculum.ui.supportBody}
         </p>
       </section>
     </div>
