@@ -1,12 +1,16 @@
 // Location: models/MarketListing.ts
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import {
+  MARKETPLACE_CATEGORY_CODES,
+  type MarketplaceCategory,
+} from '@/lib/marketplace/categories';
 
 export interface IMarketListing extends Document {
   listingId: string;
   providerId: string; // The Pioneer UID offering the service
   title: string;
   description: string;
-  serviceCategory: 'COMPUTE' | 'DIGITAL_ASSET' | 'NODE_HOSTING' | 'CONSULTING';
+  serviceCategory: MarketplaceCategory;
   pricePi: number; // Cost in Pi or mBZR
   requiredCollateral: number; // Minimum stake provider must maintain to list this
   status: 'ACTIVE' | 'PAUSED' | 'DELISTED';
@@ -21,7 +25,7 @@ const MarketListingSchema = new Schema<IMarketListing>(
     description: { type: String, required: true },
     serviceCategory: {
       type: String,
-      enum: ['COMPUTE', 'DIGITAL_ASSET', 'NODE_HOSTING', 'CONSULTING'],
+      enum: [...MARKETPLACE_CATEGORY_CODES],
       required: true
     },
     pricePi: { type: Number, required: true, min: 0 },

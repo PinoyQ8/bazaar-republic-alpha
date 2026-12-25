@@ -41,6 +41,13 @@ import {
 } from "@/hooks/useMarketplaceMode";
 import PiShareButton from "@/components/pi/PiShareButton";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  MARKETPLACE_CATEGORIES,
+  MARKETPLACE_CATEGORY_GROUPS,
+  formatMarketplaceCategoryFallback,
+  getMarketplaceCategoryMeta,
+  type MarketplaceCategory,
+} from "@/lib/marketplace/categories";
 
 export interface MarketplaceConsoleProps {
   governanceTier?: GovernanceTierLevel | string;
@@ -50,7 +57,6 @@ export interface MarketplaceConsoleProps {
 }
 
 type CatalogSortOption = "DEFAULT" | "PRICE_ASC" | "PRICE_DESC";
-type ServiceCategory = "COMPUTE" | "DIGITAL_ASSET" | "NODE_HOSTING" | "CONSULTING";
 
 interface SelectedCheckoutListing {
   listingId: string;
@@ -91,7 +97,7 @@ export default function MarketplaceConsole({
   // Seller Create Listing form state
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [newCategory, setNewCategory] = useState<ServiceCategory>("DIGITAL_ASSET");
+  const [newCategory, setNewCategory] = useState<MarketplaceCategory>("LOCAL_RETAIL");
   const [newPricePi, setNewPricePi] = useState("10");
   const [isCreatingListing, setIsCreatingListing] = useState(false);
 
@@ -132,31 +138,52 @@ export default function MarketplaceConsole({
     );
   };
 
-  const categoryOptions = useMemo(() => {
-    const unique = Array.from(
-      new Set(
-        listings
-          .map((item) => item?.serviceCategory)
-          .filter(
-            (cat): cat is string => typeof cat === "string" && cat.trim().length > 0
-          )
-      )
-    );
-    return ["ALL", ...unique];
+  const getCategoryLabel = useCallback(
+    (code: string) => {
+      if (code === "ALL") return t("market.categoryAll");
+      const meta = getMarketplaceCategoryMeta(code);
+      return meta ? t(meta.i18nKey) : formatMarketplaceCategoryFallback(code);
+    },
+    [t]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of listings) {
+      const cat =
+        typeof item?.serviceCategory === "string"
+          ? item.serviceCategory.trim().toUpperCase()
+          : "";
+      if (cat) {
+        counts[cat] = (counts[cat] ?? 0) + 1;
+      }
+    }
+    return counts;
   }, [listings]);
+
+  const extraLegacyCategories = useMemo(() => {
+    const standardSet = new Set<string>(MARKETPLACE_CATEGORIES.map((c) => c.code));
+    return Object.keys(categoryCounts).filter((code) => !standardSet.has(code));
+  }, [categoryCounts]);
 
   const filteredListings = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = listings.filter((item) => {
+      const itemCat =
+        typeof item?.serviceCategory === "string"
+          ? item.serviceCategory.trim().toUpperCase()
+          : "";
       const matchesCategory =
-        selectedCategory === "ALL" || item.serviceCategory === selectedCategory;
+        selectedCategory === "ALL" || itemCat === selectedCategory;
+      const categoryLabel = getCategoryLabel(itemCat).toLowerCase();
       const matchesQuery =
         !query ||
         item.title?.toLowerCase().includes(query) ||
         item.description?.toLowerCase().includes(query) ||
         item.listingId?.toLowerCase().includes(query) ||
-        item.providerId?.toLowerCase().includes(query);
+        item.providerId?.toLowerCase().includes(query) ||
+        categoryLabel.includes(query);
       return matchesCategory && matchesQuery;
     });
 
@@ -168,7 +195,7 @@ export default function MarketplaceConsole({
     }
 
     return filtered;
-  }, [listings, selectedCategory, searchQuery, sortBy]);
+  }, [listings, selectedCategory, searchQuery, sortBy, getCategoryLabel]);
 
   const myListings = useMemo(() => {
     if (!activeBuyerUid) return [];
@@ -449,13 +476,55 @@ export default function MarketplaceConsole({
 
       {activeTab === "MARKET" ? (
         <div className="space-y-3.5">
-          {/* Category & Sort Controls */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
+          {/* Category Quick-Filter Chips & Sort Controls */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 space-y-3">
+            {/* Scrollable Standard Category Pills (mobile-first, accessible aria-pressed) */}
+            <div
+              role="group"
+              aria-label={t("market.category")}
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={selectedCategory === "ALL"}
+                onClick={() => setSelectedCategory("ALL")}
+                className={`shrink-0 whitespace-nowrap min-h-9 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition-colors duration-150 cursor-pointer ${
+                  selectedCategory === "ALL"
+                    ? "border-emerald-500/80 bg-emerald-500/15 text-emerald-200"
+                    : "border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                }`}
+              >
+                {t("market.categoryAll")} ({listings.length})
+              </button>
+              {MARKETPLACE_CATEGORIES.map((cat) => {
+                const count = categoryCounts[cat.code] ?? 0;
+                const active = selectedCategory === cat.code;
+                return (
+                  <button
+                    key={cat.code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedCategory(cat.code)}
+                    className={`shrink-0 whitespace-nowrap min-h-9 rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "border-emerald-500/80 bg-emerald-500/15 text-emerald-200 font-semibold"
+                        : count > 0
+                        ? "border-slate-700 bg-slate-950 text-slate-200 hover:border-emerald-600/60"
+                        : "border-slate-800/80 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                    }`}
+                  >
+                    {t(cat.i18nKey)}
+                    {count > 0 ? ` (${count})` : ""}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5">
               <label className="flex flex-col gap-1 min-w-0">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
                   <Filter className="h-3 w-3 shrink-0 text-emerald-400" />
-                  <span className="truncate">Category</span>
+                  <span className="truncate">{t("market.category")}</span>
                 </span>
                 <div className="relative min-w-0">
                   <select
@@ -463,15 +532,30 @@ export default function MarketplaceConsole({
                     onChange={(e) => setSelectedCategory(e.target.value)}
                     className="w-full min-w-0 min-h-11 appearance-none rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 pr-8 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none transition-colors duration-150 cursor-pointer"
                   >
-                    {categoryOptions.map((category) => (
-                      <option key={category} value={category}>
-                        {category === "ALL"
-                          ? `All Categories (${listings.length})`
-                          : `${category} (${
-                              listings.filter((l) => l.serviceCategory === category).length
-                            })`}
-                      </option>
+                    <option value="ALL">
+                      {t("market.categoryAll")} ({listings.length})
+                    </option>
+                    {MARKETPLACE_CATEGORY_GROUPS.map((group) => (
+                      <optgroup key={group.id} label={t(group.i18nKey)}>
+                        {group.categories.map((cat) => {
+                          const count = categoryCounts[cat.code] ?? 0;
+                          return (
+                            <option key={cat.code} value={cat.code}>
+                              {t(cat.i18nKey)} ({count})
+                            </option>
+                          );
+                        })}
+                      </optgroup>
                     ))}
+                    {extraLegacyCategories.length > 0 && (
+                      <optgroup label={t("market.catGroup.other")}>
+                        {extraLegacyCategories.map((code) => (
+                          <option key={code} value={code}>
+                            {getCategoryLabel(code)} ({categoryCounts[code] ?? 0})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 </div>
@@ -550,9 +634,11 @@ export default function MarketplaceConsole({
                   <div className="min-w-0 space-y-1">
                     <div
                       className="font-mono text-[10px] text-slate-400 tracking-wider uppercase truncate"
-                      title={`${item.serviceCategory} · ${item.listingId}`}
+                      title={`${getCategoryLabel(item.serviceCategory)} · ${item.listingId}`}
                     >
-                      <span className="text-emerald-400">{item.serviceCategory}</span>{" "}
+                      <span className="text-emerald-400">
+                        {getCategoryLabel(item.serviceCategory)}
+                      </span>{" "}
                       · {item.listingId}
                     </div>
                     <h2 className="text-sm sm:text-base font-semibold text-slate-50 leading-snug">
@@ -676,16 +762,22 @@ export default function MarketplaceConsole({
                 placeholder="Describe what the buyer receives and delivery timeframe..."
                 className="w-full min-w-0 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                 <select
+                  aria-label={t("market.category")}
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as ServiceCategory)}
+                  onChange={(e) => setNewCategory(e.target.value as MarketplaceCategory)}
                   className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
                 >
-                  <option value="DIGITAL_ASSET">Digital Asset</option>
-                  <option value="COMPUTE">Compute</option>
-                  <option value="NODE_HOSTING">Node Hosting</option>
-                  <option value="CONSULTING">Consulting</option>
+                  {MARKETPLACE_CATEGORY_GROUPS.map((group) => (
+                    <optgroup key={group.id} label={t(group.i18nKey)}>
+                      {group.categories.map((cat) => (
+                        <option key={cat.code} value={cat.code}>
+                          {t(cat.i18nKey)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
                 <input
                   type="number"
@@ -725,8 +817,8 @@ export default function MarketplaceConsole({
                       <div className="text-xs font-semibold text-slate-100 truncate">
                         {item.title}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                        {item.pricePi} Pi · {item.listingId}
+                      <div className="text-[11px] font-mono text-slate-400 tabular-nums truncate">
+                        {item.pricePi} Pi · {getCategoryLabel(item.serviceCategory)} · {item.listingId}
                       </div>
                     </div>
                     <button
