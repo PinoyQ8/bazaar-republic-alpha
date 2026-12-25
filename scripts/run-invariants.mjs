@@ -39,6 +39,10 @@ const SUITES = [
     name: "Marketplace Standard Categories & Schema Alignment",
     script: "scripts/verify-marketplace-categories.ts",
   },
+  {
+    name: "Global 6 Academy Curriculum & 6-Lesson Parity",
+    script: "scripts/verify-academy-curriculum-i18n.ts",
+  },
 ];
 
 let passed = 0;
