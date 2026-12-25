@@ -43,6 +43,10 @@ const SUITES = [
     name: "Global 6 Academy Curriculum & 6-Lesson Parity",
     script: "scripts/verify-academy-curriculum-i18n.ts",
   },
+  {
+    name: "Global 6 Demo, Test-Lab, Privacy & Terms Parity",
+    script: "scripts/verify-demo-legal-i18n.ts",
+  },
 ];
 
 let passed = 0;

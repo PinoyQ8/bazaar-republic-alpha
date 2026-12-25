@@ -22,6 +22,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { getLocalizedDemoCopy } from "@/lib/i18n/demo/demoI18n";
 import {
   GOVERNANCE_TIER_META,
   normalizeTierLevel,
@@ -89,6 +91,8 @@ const STORAGE_KEY = "bazaar_demo_step";
 export default function DemoShowcaseHomepage() {
   const router = useRouter();
   const { pioneer, isFounder } = useAuth();
+  const { locale } = useLanguage();
+  const demo = getLocalizedDemoCopy(locale);
   const tierLevel = normalizeTierLevel(pioneer?.tier ?? 1);
   const tierMeta = GOVERNANCE_TIER_META[tierLevel];
 
@@ -124,6 +128,7 @@ export default function DemoShowcaseHomepage() {
   };
 
   const currentSector = DEMO_SECTORS[activeIndex];
+  const currentSectorCopy = demo.sectors[activeIndex];
 
   return (
     <main className="w-full max-w-[384px] mx-auto min-h-dvh bg-[#020617] text-slate-100 p-4 pb-24 font-mono space-y-4 overflow-x-hidden">
@@ -136,7 +141,7 @@ export default function DemoShowcaseHomepage() {
               Bazaar Republic
             </div>
             <div className="text-[10px] text-slate-400">
-              Guided Demo Flow • {activeIndex + 1}/{DEMO_SECTORS.length}
+              {demo.guidedFlowLabel} • {activeIndex + 1}/{DEMO_SECTORS.length}
             </div>
           </div>
         </div>
@@ -151,17 +156,15 @@ export default function DemoShowcaseHomepage() {
       <section className="rounded-2xl border border-cyan-900/60 bg-linear-to-b from-slate-900/90 to-slate-950 p-4 space-y-3 shadow-xl">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-700/60 bg-amber-950/40 px-2.5 py-0.5 text-[10px] font-bold text-amber-300">
           <Sparkles className="h-3 w-3" />
-          <span>PI NETWORK + SOROBAN L2 MESH</span>
+          <span>{demo.eyebrowBadge}</span>
         </div>
 
         <h1 className="text-base font-bold leading-snug text-white">
-          Non-Custodial P2P Commerce, Escrow & Sovereign DAO Governance
+          {demo.heroTitle}
         </h1>
 
         <p className="text-[11px] leading-relaxed text-slate-400">
-          Controlled walkthrough controller linking marketplace commerce, 48h
-          escrow, staking vaults, open Academy modules, DAO governance, and
-          SoloHost telemetry.
+          {demo.heroBody}
         </p>
 
         {/* Direct Interactive Mainnet Test-Lab Launch Banner */}
@@ -171,16 +174,16 @@ export default function DemoShowcaseHomepage() {
         >
           <span className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
-            <span className="truncate">Launch Interactive Mainnet Test-Lab (Zero Pi Risk)</span>
+            <span className="truncate">{demo.launchTestLabCta}</span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-amber-300" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-amber-300 rtl:rotate-180" />
         </Link>
 
         {/* Active Step Controller */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
           <div className="flex items-center justify-between text-[10px]">
             <span className="text-cyan-400 font-bold">
-              ACTIVE STAGE: {currentSector.code}
+              {demo.activeStageLabel}: {currentSector.code}
             </span>
             <button
               type="button"
@@ -188,15 +191,15 @@ export default function DemoShowcaseHomepage() {
               className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
             >
               <RotateCcw className="h-3 w-3" />
-              <span>Reset</span>
+              <span>{demo.resetBtn}</span>
             </button>
           </div>
 
           <div className="text-xs font-bold text-white">
-            {currentSector.title}
+            {currentSectorCopy.title}
           </div>
           <div className="text-[10px] text-slate-400">
-            {currentSector.subtitle}
+            {currentSectorCopy.subtitle}
           </div>
 
           <div className="flex items-center gap-2 pt-1">
@@ -206,8 +209,8 @@ export default function DemoShowcaseHomepage() {
               disabled={activeIndex === 0}
               className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[10px] text-slate-300 disabled:opacity-40 flex items-center gap-1"
             >
-              <ArrowLeft className="h-3 w-3" />
-              <span>Prev</span>
+              <ArrowLeft className="h-3 w-3 rtl:rotate-180" />
+              <span>{demo.prevBtn}</span>
             </button>
 
             <button
@@ -218,8 +221,10 @@ export default function DemoShowcaseHomepage() {
               }}
               className="flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-2 px-3 text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
             >
-              <span>Open {currentSector.code}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <span>
+                {demo.openBtnPrefix} {currentSector.code}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
             </button>
 
             <button
@@ -228,8 +233,8 @@ export default function DemoShowcaseHomepage() {
               disabled={activeIndex === DEMO_SECTORS.length - 1}
               className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[10px] text-slate-300 disabled:opacity-40 flex items-center gap-1"
             >
-              <span>Next</span>
-              <ArrowRight className="h-3 w-3" />
+              <span>{demo.nextBtn}</span>
+              <ArrowRight className="h-3 w-3 rtl:rotate-180" />
             </button>
           </div>
         </div>
@@ -241,14 +246,15 @@ export default function DemoShowcaseHomepage() {
           <div className="text-slate-400 flex items-center gap-1">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             <span>
-              Pioneer:{" "}
+              {demo.pioneerLabel}:{" "}
               <strong className="text-slate-200">
-                {pioneer?.username || "Guest Observer"}
+                {pioneer?.username || demo.guestObserver}
               </strong>
             </span>
           </div>
           <div className="text-slate-500 truncate">
-            Role: {pioneer?.role || "NONE"} • Status: {pioneer?.status || "SYNCING"}
+            {demo.roleLabel}: {pioneer?.role || "NONE"} • {demo.statusLabel}:{" "}
+            {pioneer?.status || "SYNCING"}
           </div>
         </div>
 
@@ -257,7 +263,7 @@ export default function DemoShowcaseHomepage() {
             href="/menu"
             className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[10px] text-slate-300"
           >
-            Menu
+            {demo.menuBtn}
           </Link>
           {isFounder && (
             <Link
@@ -265,7 +271,7 @@ export default function DemoShowcaseHomepage() {
               className="rounded-lg border border-amber-700/70 bg-amber-950/40 px-2 py-1.5 text-[10px] font-bold text-amber-300 flex items-center gap-1"
             >
               <Crown className="h-3 w-3 text-amber-400" />
-              <span>Founder</span>
+              <span>{demo.founderBtn}</span>
             </Link>
           )}
         </div>
@@ -276,20 +282,21 @@ export default function DemoShowcaseHomepage() {
         <div className="flex items-center justify-between">
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5 text-cyan-400" />
-            <span>Walkthrough Sequence</span>
+            <span>{demo.walkthroughHeading}</span>
           </h2>
           <Link
             href="/academy"
             className="text-[10px] text-cyan-400 flex items-center gap-1"
           >
             <BookOpen className="h-3 w-3" />
-            <span>Academy</span>
+            <span>{demo.academyLink}</span>
           </Link>
         </div>
 
         <div className="space-y-2">
           {DEMO_SECTORS.map((sector) => {
             const Icon = sector.icon;
+            const sectorCopy = demo.sectors[sector.step];
             const isCurrent = sector.step === activeIndex;
             const isVisited = visitedSteps.includes(sector.step);
 
@@ -306,7 +313,7 @@ export default function DemoShowcaseHomepage() {
                   <button
                     type="button"
                     onClick={() => selectStep(sector.step)}
-                    className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+                    className="flex items-center gap-2.5 min-w-0 text-start flex-1"
                   >
                     <div
                       className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 ${sector.accent}`}
@@ -315,16 +322,18 @@ export default function DemoShowcaseHomepage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-[9px] font-bold text-slate-400">
-                        <span>STEP {sector.code}</span>
+                        <span>
+                          {demo.stepPrefix} {sector.code}
+                        </span>
                         {isVisited && (
                           <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                         )}
                       </div>
                       <div className="text-xs font-bold text-slate-100 truncate">
-                        {sector.title}
+                        {sectorCopy.title}
                       </div>
                       <div className="text-[10px] text-slate-400 truncate">
-                        {sector.subtitle}
+                        {sectorCopy.subtitle}
                       </div>
                     </div>
                   </button>
@@ -332,9 +341,10 @@ export default function DemoShowcaseHomepage() {
                   <Link
                     href={sector.href}
                     onClick={() => selectStep(sector.step)}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[10px] font-bold text-cyan-300 hover:border-cyan-600 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[10px] font-bold text-cyan-300 hover:border-cyan-600 shrink-0"
                   >
-                    Go →
+                    <span>{demo.goBtn}</span>
+                    <ArrowRight className="h-3 w-3 rtl:rotate-180" />
                   </Link>
                 </div>
               </div>
@@ -348,10 +358,10 @@ export default function DemoShowcaseHomepage() {
         <span>PinoyQ8/bazaar-republic-alpha</span>
         <div className="flex items-center gap-3">
           <Link href="/privacy" className="text-emerald-400 underline">
-            Privacy
+            {demo.privacyLink}
           </Link>
           <Link href="/terms" className="text-emerald-400 underline">
-            Terms
+            {demo.termsLink}
           </Link>
         </div>
       </footer>
