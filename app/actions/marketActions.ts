@@ -13,6 +13,7 @@ import {
   isValidMarketplaceCategory,
   type MarketplaceCategory,
 } from "@/lib/marketplace/categories";
+import { validateMarketplaceMediaUrl } from "@/lib/marketplace/commerceGuards";
 
 function safeRevalidatePath(p: string) {
   try {
@@ -68,7 +69,8 @@ export async function createMarketListing(
   description: string,
   serviceCategory: MarketplaceCategory,
   pricePi: number,
-  requiredCollateral: number
+  requiredCollateral: number,
+  imageUrl?: string
 ) {
   try {
     const cleanProvider = String(providerId || "").trim();
@@ -77,6 +79,10 @@ export async function createMarketListing(
     const cleanCategory = String(serviceCategory || "").trim().toUpperCase();
     if (!isValidMarketplaceCategory(cleanCategory)) {
       return { success: false, message: "INVALID_CATEGORY: Choose a valid marketplace category." };
+    }
+    const mediaCheck = validateMarketplaceMediaUrl(imageUrl);
+    if (!mediaCheck.valid) {
+      return { success: false, message: mediaCheck.error || "INVALID_MEDIA: Provide a valid image." };
     }
     if (!cleanProvider || cleanTitle.length < 3 || cleanDesc.length < 6 || !Number.isFinite(pricePi) || pricePi <= 0) {
       return { success: false, message: "INVALID_LISTING: Provide title, description, and positive Pi price." };
@@ -119,6 +125,7 @@ export async function createMarketListing(
       serviceCategory: cleanCategory,
       pricePi: Number(pricePi.toFixed(4)),
       requiredCollateral: Math.max(0, Number(requiredCollateral) || 0),
+      imageUrl: mediaCheck.normalizedUrl,
       status: 'ACTIVE'
     });
 

@@ -13,6 +13,7 @@ export interface IMarketListing extends Document {
   serviceCategory: MarketplaceCategory;
   pricePi: number; // Cost in Pi or mBZR
   requiredCollateral: number; // Minimum stake provider must maintain to list this
+  imageUrl?: string; // Optional validated HTTPS or compressed raster data URI photo
   status: 'ACTIVE' | 'PAUSED' | 'DELISTED';
   createdAt: number;
 }
@@ -30,6 +31,7 @@ const MarketListingSchema = new Schema<IMarketListing>(
     },
     pricePi: { type: Number, required: true, min: 0 },
     requiredCollateral: { type: Number, default: 0 },
+    imageUrl: { type: String, default: '' },
     status: {
       type: String,
       enum: ['ACTIVE', 'PAUSED', 'DELISTED'],

@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Camera,
   ChevronDown,
   Filter,
   Globe,
@@ -40,6 +41,8 @@ import {
   type MarketplaceMode,
 } from "@/hooks/useMarketplaceMode";
 import PiShareButton from "@/components/pi/PiShareButton";
+import NotificationBellDrawer from "@/components/notifications/NotificationBellDrawer";
+import { compressImageFileToDataUri } from "@/lib/marketplace/clientImageCompress";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   MARKETPLACE_CATEGORIES,
@@ -99,6 +102,7 @@ export default function MarketplaceConsole({
   const [newDescription, setNewDescription] = useState("");
   const [newCategory, setNewCategory] = useState<MarketplaceCategory>("LOCAL_RETAIL");
   const [newPricePi, setNewPricePi] = useState("10");
+  const [newImageUrl, setNewImageUrl] = useState("");
   const [isCreatingListing, setIsCreatingListing] = useState(false);
 
   const effectiveTier = normalizeTierLevel(governanceTier ?? pioneer?.tier ?? 1);
@@ -220,6 +224,18 @@ export default function MarketplaceConsole({
     );
   };
 
+  const handleListingPhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await compressImageFileToDataUri(file);
+    if (!compressed.ok) {
+      setStatusMsg(compressed.error);
+      return;
+    }
+    setNewImageUrl(compressed.dataUri);
+    setStatusMsg("Listing photo compressed & ready to publish.");
+  };
+
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBuyerUid || !inventoryAccess.allowed) return;
@@ -236,13 +252,15 @@ export default function MarketplaceConsole({
       newDescription.trim(),
       newCategory,
       parsedPrice,
-      0
+      0,
+      newImageUrl.trim()
     );
     setStatusMsg(res.message);
     if (res.success) {
       setNewTitle("");
       setNewDescription("");
       setNewPricePi("10");
+      setNewImageUrl("");
       await fetchMarketData();
     }
     setIsCreatingListing(false);
@@ -269,13 +287,16 @@ export default function MarketplaceConsole({
             >
               {laymanTier.badgeLabel}
             </span>
-            <PiShareButton
-              variant="compact"
-              path="/dashboard/marketplace"
-              title="Bazaar Republic Marketplace"
-              message="Browse native Pi listings with 48-hour escrow protection on Bazaar Republic."
-              label={t("share.buttonCompact")}
-            />
+            <div className="flex items-center gap-2">
+              <PiShareButton
+                variant="compact"
+                path="/dashboard/marketplace"
+                title="Bazaar Republic Marketplace"
+                message="Browse native Pi listings with 48-hour escrow protection on Bazaar Republic."
+                label={t("share.buttonCompact")}
+              />
+              <NotificationBellDrawer />
+            </div>
           </div>
 
           <div className="w-full min-w-0">
@@ -631,6 +652,14 @@ export default function MarketplaceConsole({
                   key={item.listingId}
                   className="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between gap-3 hover:border-slate-700 transition-colors duration-150"
                 >
+                  {item.imageUrl && (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      loading="lazy"
+                      className="w-full h-40 object-cover rounded-xl border border-slate-800 bg-slate-950"
+                    />
+                  )}
                   <div className="min-w-0 space-y-1">
                     <div
                       className="font-mono text-[10px] text-slate-400 tracking-wider uppercase truncate"
@@ -788,6 +817,44 @@ export default function MarketplaceConsole({
                   placeholder={t("market.pricePlaceholder")}
                   className="w-full min-w-0 min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100 focus:border-cyan-500 focus:outline-none"
                 />
+              </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="min-h-10 px-3 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-cyan-600 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <Camera className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Upload Photo</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleListingPhotoPick}
+                      className="hidden"
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    value={newImageUrl.startsWith("data:") ? "" : newImageUrl}
+                    onChange={(e) => setNewImageUrl(e.target.value)}
+                    placeholder="Or paste https:// product photo URL (optional)"
+                    className="flex-1 min-w-[160px] min-h-10 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                {newImageUrl && (
+                  <div className="relative inline-block">
+                    <img
+                      src={newImageUrl}
+                      alt="Listing photo preview"
+                      className="h-24 w-auto rounded-xl border border-cyan-700/70 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewImageUrl("")}
+                      aria-label="Remove listing photo"
+                      className="absolute -top-2 -end-2 h-6 w-6 rounded-full bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

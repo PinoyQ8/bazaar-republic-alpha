@@ -3,6 +3,14 @@
     {
       "path": "/api/mesh-admin/cron-trigger",
       "schedule": "0 0 1 * *"
+    },
+    {
+      "path": "/api/cron/escrow-timelock",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/reconcile-ledger",
+      "schedule": "0 3 * * *"
     }
   ]
 }

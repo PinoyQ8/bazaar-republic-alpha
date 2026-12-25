@@ -51,6 +51,14 @@ const SUITES = [
     name: "Admin, Seed, Diag & Cron Route Auth Guards",
     script: "scripts/verify-admin-seed-route-guards.ts",
   },
+  {
+    name: "Escrow 48h Timelock, Dispute SLA & Ledger Reconciliation",
+    script: "scripts/verify-escrow-timelock-reconciliation.ts",
+  },
+  {
+    name: "P2 Marketplace Media, Order Chat & Verified Reviews",
+    script: "scripts/verify-marketplace-commerce-p2.ts",
+  },
 ];
 
 let passed = 0;
