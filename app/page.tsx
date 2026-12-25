@@ -21,7 +21,10 @@ import {
 } from "@/app/context/AuthContext";
 import { safePiAuthenticate } from "@/app/utils/safePi";
 import { sanitizeClientBearerToken } from "@/lib/auth/client-token";
-import { startPiOAuthSignIn } from "@/lib/pi/piOAuth";
+import {
+  PI_OAUTH_HANDOFF_PARAM,
+  startPiOAuthSignIn,
+} from "@/lib/pi/piOAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { type ApprovedChallengeResult } from "@/components/auth/SoloHostQrModal";
 import { SoloHostLoginGate } from "@/components/auth/SoloHostLoginGate";
@@ -66,6 +69,7 @@ function HomePageContent() {
 
   const gateParam = searchParams.get("gate")?.trim() || "";
   const nextParam = searchParams.get("next")?.trim() || "";
+  const isOAuthHandoffStart = searchParams.get(PI_OAUTH_HANDOFF_PARAM) === "1";
   const isPassportGateRequired = gateParam === "passport_required";
   const safeNextPath =
     nextParam &&
@@ -73,7 +77,7 @@ function HomePageContent() {
     !nextParam.startsWith("//") &&
     nextParam !== "/" &&
     !nextParam.startsWith("/login") &&
-    !nextParam.startsWith("/scan")
+    (isOAuthHandoffStart || !nextParam.startsWith("/scan"))
       ? nextParam
       : "/dashboard";
 
@@ -88,6 +92,7 @@ function HomePageContent() {
   const [oauthRedirecting, setOauthRedirecting] = useState(false);
 
   const autoAttemptedRef = useRef(false);
+  const oauthHandoffAttemptedRef = useRef(false);
   const passportRefreshAttemptedRef = useRef(false);
   const signingInRef = useRef(false);
   const qrRedirectingRef = useRef(false);
@@ -327,6 +332,29 @@ function HomePageContent() {
     isPiBrowserEnv,
     piSdkReady,
     handlePiSignIn,
+  ]);
+
+  // Complete origin handoff when redirected from a *.pinet.com proxy domain to
+  // the verified frontend_url so sessionStorage.pi_oauth_state matches /signin/callback.
+  useEffect(() => {
+    if (!deepLinkChecked || !isHydrated || isAuthenticated) return;
+    if (!isOAuthHandoffStart || isPiBrowserEnv) return;
+    if (oauthHandoffAttemptedRef.current) return;
+
+    oauthHandoffAttemptedRef.current = true;
+    setOauthRedirecting(true);
+    const res = startPiOAuthSignIn({ nextPath: safeNextPath });
+    if (!res.ok) {
+      setOauthRedirecting(false);
+      setOauthNotice(res.error || "Pi Sign-In could not start.");
+    }
+  }, [
+    deepLinkChecked,
+    isHydrated,
+    isAuthenticated,
+    isOAuthHandoffStart,
+    isPiBrowserEnv,
+    safeNextPath,
   ]);
 
   // SoloHost QR login callback: prefers authoritative server standing from GET /api/auth/challenge + /api/auth/session

@@ -13,6 +13,7 @@ import {
   resolvePiClientId,
 } from '@/lib/pi/piClientEnv';
 import { recoverIncompletePaymentOnServer } from '@/app/utils/safePi';
+import { startPiOAuthSignIn } from '@/lib/pi/piOAuth';
 
 function createOAuthState(): string {
   const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
@@ -159,27 +160,13 @@ export function usePiAuth() {
         router.push('/dashboard');
       } else {
         // --- PATH B: Standard Web Browser OAuth 2.0 Implicit Flow ---
-        if (!clientId) {
-          const expectedVar = isMainnetHost()
-            ? 'NEXT_PUBLIC_PI_MAINNET_CLIENT_ID'
-            : 'NEXT_PUBLIC_PI_TESTNET_CLIENT_ID';
+        const res = startPiOAuthSignIn({ nextPath: '/dashboard' });
+        if (!res.ok) {
           throw new Error(
-            `PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and ${expectedVar} is not configured. Open inside Pi Browser.`
+            res.error ||
+              'PI_SIGNIN_UNAVAILABLE: Could not start Pi Sign-In.'
           );
         }
-
-        const state = createOAuthState();
-        sessionStorage.setItem('pi_oauth_state', state);
-
-        const redirectUri = `${window.location.origin}/signin/callback`;
-        const authUrl = new URL('https://accounts.pinet.com/oauth/authorize');
-        authUrl.searchParams.set('response_type', 'token');
-        authUrl.searchParams.set('client_id', clientId);
-        authUrl.searchParams.set('redirect_uri', redirectUri);
-        authUrl.searchParams.set('scope', 'username wallet_address');
-        authUrl.searchParams.set('state', state);
-
-        window.location.assign(authUrl.toString());
       }
     } catch (err: any) {
       console.error('[AUTH_ERROR]', err?.message || 'Authentication failed');
