@@ -1,10 +1,15 @@
 // Location: lib/pi/piOAuth.ts
 "use client";
 
-import { isMainnetHost, resolvePiClientId } from "@/lib/pi/piClientEnv";
+import {
+  isMainnetHost,
+  resolvePiClientId,
+  resolvePiOAuthHandoff,
+} from "@/lib/pi/piClientEnv";
 
 export const PI_OAUTH_AUTHORIZE_URL = "https://accounts.pinet.com/oauth/authorize";
 export const PI_OAUTH_DEFAULT_SCOPES = ["username", "wallet_address"] as const;
+export const PI_OAUTH_HANDOFF_PARAM = "pi_oauth_start";
 
 function createCryptographicState(): string {
   if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
@@ -51,7 +56,6 @@ export function startPiOAuthSignIn(
     };
   }
 
-  const state = createCryptographicState();
   const nextPath =
     options?.nextPath &&
     options.nextPath.startsWith("/") &&
@@ -59,6 +63,19 @@ export function startPiOAuthSignIn(
       ? options.nextPath
       : "/dashboard";
 
+  // Pi Developer Portal only allows the verified frontend_url (not *.pinet.com)
+  // as an OAuth redirect_uri. Hand off to the verified origin BEFORE storing
+  // sessionStorage.pi_oauth_state so CSRF state matches on /signin/callback.
+  const handoff = resolvePiOAuthHandoff(window.location.origin);
+  if (handoff.needsHandoff) {
+    const handoffUrl = new URL("/", handoff.targetOrigin);
+    handoffUrl.searchParams.set(PI_OAUTH_HANDOFF_PARAM, "1");
+    handoffUrl.searchParams.set("next", nextPath);
+    window.location.assign(handoffUrl.toString());
+    return { ok: true };
+  }
+
+  const state = createCryptographicState();
   sessionStorage.setItem("pi_oauth_state", state);
   sessionStorage.setItem("pi_oauth_next", nextPath);
 
@@ -66,7 +83,7 @@ export function startPiOAuthSignIn(
     options?.scopes && options.scopes.length > 0
       ? options.scopes
       : PI_OAUTH_DEFAULT_SCOPES;
-  const redirectUri = `${window.location.origin}/signin/callback`;
+  const redirectUri = handoff.redirectUri;
 
   const params = new URLSearchParams({
     client_id: clientId,

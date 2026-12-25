@@ -3,6 +3,8 @@
 
 export const CANONICAL_MAINNET_PINET_ORIGIN = "https://bazaardao6650.pinet.com";
 export const CANONICAL_TESTNET_PINET_ORIGIN = "https://bazaarrepublic3496.pinet.com";
+export const CANONICAL_MAINNET_FRONTEND_ORIGIN = "https://project-bazaar-mainnet.vercel.app";
+export const CANONICAL_TESTNET_FRONTEND_ORIGIN = "https://mesh-academy-alpha.vercel.app";
 
 const MAINNET_EXACT_HOSTS = new Set([
   "bazaardao6650.pinet.com",
@@ -189,4 +191,54 @@ export function ensurePiSdkInitialized(
   }
   win.__PI_INITIALIZED__ = true;
   return true;
+}
+
+/**
+ * Resolves the verified Pi Sign-in OAuth origin for a given browser origin.
+ * Pi Developer Portal rejects `.pinet.com` proxy hosts as OAuth redirect URIs,
+ * so Web OAuth initiated on a `.pinet.com` host must hand off to the verified
+ * `frontend_url` origin before writing `sessionStorage.pi_oauth_state`.
+ */
+export function resolvePiOAuthOrigin(rawOrigin?: string | null): string {
+  const fallbackOrigin =
+    rawOrigin && rawOrigin.trim()
+      ? rawOrigin.trim().replace(/\/+$/, "")
+      : typeof window !== "undefined"
+      ? window.location.origin
+      : CANONICAL_MAINNET_FRONTEND_ORIGIN;
+
+  const host = normalizeHostname(fallbackOrigin);
+  if (
+    host === "bazaardao6650.pinet.com" ||
+    host.endsWith(".bazaardao6650.pinet.com")
+  ) {
+    return CANONICAL_MAINNET_FRONTEND_ORIGIN;
+  }
+  if (
+    host === "bazaarrepublic3496.pinet.com" ||
+    host.endsWith(".bazaarrepublic3496.pinet.com")
+  ) {
+    return CANONICAL_TESTNET_FRONTEND_ORIGIN;
+  }
+  return fallbackOrigin;
+}
+
+export function resolvePiOAuthHandoff(rawOrigin?: string | null): {
+  needsHandoff: boolean;
+  targetOrigin: string;
+  redirectUri: string;
+} {
+  const currentOrigin =
+    rawOrigin && rawOrigin.trim()
+      ? rawOrigin.trim().replace(/\/+$/, "")
+      : typeof window !== "undefined"
+      ? window.location.origin
+      : CANONICAL_MAINNET_FRONTEND_ORIGIN;
+
+  const targetOrigin = resolvePiOAuthOrigin(currentOrigin);
+  return {
+    needsHandoff: targetOrigin !== currentOrigin,
+    targetOrigin,
+    redirectUri: `${targetOrigin}/signin/callback`,
+  };
 }

@@ -6,6 +6,7 @@ import {
   isMainnetHost,
   resolvePiClientId,
 } from '@/app/utils/safePi';
+import { startPiOAuthSignIn } from '@/lib/pi/piOAuth';
 
 import React, { useEffect, useRef, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -342,27 +343,14 @@ function ScanBridgeContent() {
         return;
       }
 
-      const resolvedPiClientId = resolvePiClientId();
-      if (!resolvedPiClientId) {
-        const expectedEnv = isMainnetHost()
-          ? 'NEXT_PUBLIC_PI_MAINNET_CLIENT_ID'
-          : 'NEXT_PUBLIC_PI_TESTNET_CLIENT_ID';
+      const res = startPiOAuthSignIn({
+        nextPath: window.location.pathname + window.location.search,
+      });
+      if (!res.ok) {
         throw new Error(
-          `PI_SIGNIN_UNAVAILABLE: Pi SDK not detected and ${expectedEnv} is empty.`
+          res.error || 'PI_SIGNIN_UNAVAILABLE: Could not start Pi Sign-In.'
         );
       }
-
-      const state = createOAuthState();
-      sessionStorage.setItem('pi_oauth_state', state);
-      sessionStorage.setItem('pi_oauth_next', window.location.pathname + window.location.search);
-
-      const redirectUri = `${window.location.origin}/signin/callback`;
-      const authUrl =
-        `https://accounts.pinet.com/oauth/authorize?client_id=${encodeURIComponent(resolvedPiClientId)}` +
-        `&response_type=token&scope=username%20wallet_address` +
-        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-        `&state=${encodeURIComponent(state)}`;
-      window.location.href = authUrl;
     } catch (err: any) {
       setStatusMsg('');
       setErrorMsg(err?.message || 'Pi Sign-In failed');
