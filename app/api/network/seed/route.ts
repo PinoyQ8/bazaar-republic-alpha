@@ -1,5 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '../../../../lib/db'; // 🛡️ Relative path to root lib/db
+import { rejectIfUnauthenticatedDevSeedRoute } from '@/lib/devSeedRouteGuard';
+import { authorizeMutatingRoute } from '@/lib/auth/route-guards';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 const MOCK_MERCHANTS = [
   {
@@ -52,7 +57,13 @@ const MOCK_MERCHANTS = [
   },
 ];
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const locked = rejectIfUnauthenticatedDevSeedRoute(req);
+  if (locked) return locked;
+
+  const guard = await authorizeMutatingRoute(req, 'ADMIN_MUTATION');
+  if (!guard.ok) return guard.response;
+
   try {
     const seededProviders = [];
 
@@ -110,6 +121,6 @@ export async function POST() {
   }
 }
 
-export async function GET() {
-  return POST();
+export async function GET(req: NextRequest) {
+  return POST(req);
 }

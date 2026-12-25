@@ -47,6 +47,10 @@ const SUITES = [
     name: "Global 6 Demo, Test-Lab, Privacy & Terms Parity",
     script: "scripts/verify-demo-legal-i18n.ts",
   },
+  {
+    name: "Admin, Seed, Diag & Cron Route Auth Guards",
+    script: "scripts/verify-admin-seed-route-guards.ts",
+  },
 ];
 
 let passed = 0;

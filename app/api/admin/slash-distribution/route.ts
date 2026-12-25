@@ -1,12 +1,16 @@
 import { rejectIfMainnetDemoReadOnly } from "@/lib/demoReadOnlyGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { authorizeMutatingRoute } from "@/lib/auth/route-guards";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
+
+  const guard = await authorizeMutatingRoute(req, "ADMIN_MUTATION");
+  if (!guard.ok) return guard.response;
 
   try {
     const { slashedUid, penaltyAmount, reason } = await req.json();
