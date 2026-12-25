@@ -17,6 +17,10 @@ import {
   deriveSoloHostUserId,
   separateSoloHostIdentities,
 } from '@/lib/solohost-identity';
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +51,12 @@ function parsePaymentMetadata(raw: unknown): Record<string, unknown> | null {
 }
 
 export async function POST(req: NextRequest) {
+  const rateLimited = await enforceRateLimitResponse(
+    req,
+    RATE_LIMIT_POLICIES.authChallenge
+  );
+  if (rateLimited) return rateLimited;
+
   try {
     const body = await req.json().catch(() => ({}));
     const rawPurpose =

@@ -15,6 +15,7 @@ import {
   evaluateChamberQuorumAndApproval,
   normalizeGovernanceChamber,
 } from "@/lib/governance/quorumConfig";
+import { prepareSorobanDaoExecution } from "@/lib/governance/sorobanDaoExecutor";
 
 export const dynamic = "force-dynamic";
 
@@ -428,6 +429,16 @@ export async function POST(
 
     await recordGovernanceCycleMilestone(proposal.authorUid, "GOV_CYCLE_APPROVE");
 
+    const sorobanExecution = prepareSorobanDaoExecution({
+      proposalId: id,
+      targetParameter: proposal.targetParameter || vision.handler.configKey,
+      configKey: vision.handler.configKey,
+      proposedValue: proposal.proposedValue,
+      executionSealHash,
+      executedAtIso: now.toISOString(),
+      network: networkMode === "MAINNET" ? "mainnet" : "testnet",
+    });
+
     return NextResponse.json(
       {
         success: true,
@@ -435,6 +446,7 @@ export async function POST(
         networkMode,
         visionAlignmentPct: 100,
         executionSealHash,
+        sorobanExecution,
         protocolConfig: configRecord,
         proposal: executedProposal,
       },

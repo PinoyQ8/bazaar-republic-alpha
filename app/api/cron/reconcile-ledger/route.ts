@@ -20,6 +20,15 @@ import {
   type ReconciliationResult,
 } from "@/lib/escrow/timelockEngine";
 import { runCentralSoloHostEpochPayout } from "@/lib/solohost-epoch-payout";
+import {
+  dispatchAlertWebhook,
+  evaluateOutgoingBalanceAlert,
+  logStructuredEvent,
+} from "@/lib/observability/alerts";
+import {
+  evaluateMainnetReadiness,
+  probeOutgoingWalletBalancePi,
+} from "@/lib/mainnet/readinessChecks";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -203,6 +212,56 @@ async function runReconciliation(
   const driftItems = results.filter((r) => r.driftDetected);
   const reconciledCount = results.length - driftItems.length;
 
+  const readiness = evaluateMainnetReadiness({
+    ...process.env,
+    NEXT_PUBLIC_PI_SANDBOX: network === "mainnet" ? "false" : "true",
+  });
+
+  let walletAlert: Record<string, unknown> | null = null;
+  if (!options.skipHorizon) {
+    const balanceProbe = await probeOutgoingWalletBalancePi(
+      horizonBaseUrl,
+      network
+    );
+    if (balanceProbe.ok && typeof balanceProbe.balancePi === "number") {
+      const evaluation = evaluateOutgoingBalanceAlert({
+        network,
+        balancePi: balanceProbe.balancePi,
+      });
+      walletAlert = {
+        ...evaluation,
+        publicKey: balanceProbe.publicKey,
+      };
+      if (evaluation.severity === "WARN" || evaluation.severity === "CRITICAL") {
+        logStructuredEvent(evaluation.severity, "A2U_WALLET_LOW_BALANCE", {
+          network,
+          publicKey: balanceProbe.publicKey,
+          balancePi: evaluation.balancePi,
+          warningThresholdPi: evaluation.warningThresholdPi,
+          criticalThresholdPi: evaluation.criticalThresholdPi,
+        });
+        if (!options.dryRun) {
+          await dispatchAlertWebhook({
+            severity: evaluation.severity,
+            event: "A2U_WALLET_LOW_BALANCE",
+            message: evaluation.message,
+            metadata: {
+              network,
+              publicKey: balanceProbe.publicKey,
+              balancePi: evaluation.balancePi,
+            },
+          });
+        }
+      }
+    } else if (!balanceProbe.skipped) {
+      walletAlert = {
+        severity: "WARN",
+        network,
+        error: balanceProbe.error || "BALANCE_PROBE_FAILED",
+      };
+    }
+  }
+
   if (!options.dryRun && driftItems.length > 0) {
     await recordEscrowAuditLog({
       action: "LEDGER_RECONCILIATION_DRIFT_REPORT",
@@ -214,6 +273,21 @@ async function runReconciliation(
         reconciledCount,
         driftCount: driftItems.length,
         driftSample: driftItems.slice(0, 10),
+      },
+    });
+    logStructuredEvent("WARN", "LEDGER_RECONCILIATION_DRIFT", {
+      network,
+      checkedCount: results.length,
+      driftCount: driftItems.length,
+    });
+    await dispatchAlertWebhook({
+      severity: "WARN",
+      event: "LEDGER_RECONCILIATION_DRIFT",
+      message: `Detected ${driftItems.length} escrow ledger drift item(s) on ${network.toUpperCase()}.`,
+      metadata: {
+        network,
+        checkedCount: results.length,
+        driftCount: driftItems.length,
       },
     });
   }
@@ -259,6 +333,12 @@ async function runReconciliation(
       reconciledCount,
       driftCount: driftItems.length,
     },
+    readiness: {
+      status: readiness.status,
+      network: readiness.network,
+      summary: readiness.summary,
+    },
+    ...(walletAlert ? { walletAlert } : {}),
     driftItems,
     ...(epochDispatch ? { epochDispatch } : {}),
   });

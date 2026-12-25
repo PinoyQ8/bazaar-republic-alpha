@@ -15,6 +15,10 @@ import {
 } from "@/lib/marketplace/commerceGuards";
 import { VerifiedReview } from "@/models/VerifiedReview";
 import { InAppNotification } from "@/models/InAppNotification";
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/security/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -76,6 +80,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
+
+  const rateLimited = await enforceRateLimitResponse(
+    req,
+    RATE_LIMIT_POLICIES.verifiedReview
+  );
+  if (rateLimited) return rateLimited;
 
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

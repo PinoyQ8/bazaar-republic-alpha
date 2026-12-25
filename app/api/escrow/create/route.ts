@@ -8,11 +8,21 @@ import { evaluateCheckoutRailGuard } from "@/lib/compliance/openStandardGuard";
 import { normalizeEscrowSymbol, resolveVaultContractId } from "@/lib/soroban-config";
 import { verifyEscrowCallerOrWorker } from "@/lib/escrow/escrowAuth";
 import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
+import {
+  enforceRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/security/rateLimit";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
   const demoBlock = await rejectIfMainnetDemoReadOnly(req);
   if (demoBlock) return demoBlock;
+
+  const rateLimited = await enforceRateLimitResponse(
+    req,
+    RATE_LIMIT_POLICIES.escrowCreate
+  );
+  if (rateLimited) return rateLimited;
 
   try {
     const body = await req.json().catch(() => null);

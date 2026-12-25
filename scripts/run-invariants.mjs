@@ -59,6 +59,14 @@ const SUITES = [
     name: "P2 Marketplace Media, Order Chat & Verified Reviews",
     script: "scripts/verify-marketplace-commerce-p2.ts",
   },
+  {
+    name: "P3 Rate Limiting, Observability & Mainnet Readiness Gates",
+    script: "scripts/verify-p3-security-readiness.ts",
+  },
+  {
+    name: "P4 Sovereign V2 (Soroban DAO, BQV PQC & 384px Global 6 Spec)",
+    script: "scripts/verify-p4-sovereign-v2.ts",
+  },
 ];
 
 let passed = 0;

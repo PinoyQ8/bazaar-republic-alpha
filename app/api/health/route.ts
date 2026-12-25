@@ -23,6 +23,7 @@ import {
   findCentralSoloHostBindingByNodeId,
   findCentralSoloHostBindingByOperatorUid,
 } from '@/lib/solohost-registry';
+import { evaluateMainnetReadiness } from '@/lib/mainnet/readinessChecks';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -233,6 +234,10 @@ export async function GET(req?: NextRequest) {
     ...process.env,
     NEXT_PUBLIC_PI_SANDBOX: isMainnet ? 'false' : 'true',
   });
+  const readinessReport = evaluateMainnetReadiness({
+    ...process.env,
+    NEXT_PUBLIC_PI_SANDBOX: isMainnet ? 'false' : 'true',
+  });
   const vaultContract = resolvedVaultContract || null;
   const realmIsolation = buildRuntimeRealmDiagnostics(meshEnv);
 
@@ -263,6 +268,11 @@ export async function GET(req?: NextRequest) {
       piSandbox,
       vaultContract,
       realmIsolation,
+      readiness: {
+        status: readinessReport.status,
+        network: readinessReport.network,
+        summary: readinessReport.summary,
+      },
       runtime,
       runtimeType,
       isSoloHost,
