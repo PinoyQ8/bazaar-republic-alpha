@@ -21,6 +21,7 @@ import {
 } from "@/lib/i18n/translations";
 
 const STORAGE_KEY = "bzr_locale";
+const LEGACY_STORAGE_KEY = "bazaar_locale";
 const AUTO_STORAGE_KEY = "bzr_locale_auto";
 
 interface LanguageContextValue {
@@ -60,25 +61,28 @@ export function LanguageProvider({
   const [detectedLocale, setDetectedLocale] = useState<LocaleCode>(DEFAULT_LOCALE);
 
   useEffect(() => {
-    const phoneLocale = detectBrowserLocale();
-    setDetectedLocale(phoneLocale);
+  const phoneLocale = detectBrowserLocale();
+  setDetectedLocale(phoneLocale);
 
-    try {
-      const savedAuto = window.localStorage.getItem(AUTO_STORAGE_KEY) === "true";
-      if (savedAuto) {
-        setAutoDetectState(true);
-        setLocaleState(phoneLocale);
-        return;
-      }
-
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved && isSupportedLocale(saved)) {
-        setLocaleState(saved);
-      }
-    } catch {
-      // Ignore storage access errors in restricted WebViews
+  try {
+    const savedAuto = window.localStorage.getItem(AUTO_STORAGE_KEY) === "true";
+    if (savedAuto) {
+      setAutoDetectState(true);
+      setLocaleState(phoneLocale);
+      return;
     }
-  }, []);
+
+    const saved =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
+
+    if (saved && isSupportedLocale(saved)) {
+      setLocaleState(saved);
+    }
+  } catch {
+    // Ignore storage access errors in restricted WebViews
+  }
+}, []);
 
   const meta = useMemo(() => getLocaleMeta(locale), [locale]);
 
@@ -88,17 +92,18 @@ export function LanguageProvider({
     document.documentElement.dir = meta.dir;
   }, [meta]);
 
-  const setLocale = useCallback((next: LocaleCode) => {
-    if (!isSupportedLocale(next)) return;
-    setAutoDetectState(false);
-    setLocaleState(next);
-    try {
-      window.localStorage.setItem(AUTO_STORAGE_KEY, "false");
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Ignore storage access errors
-    }
-  }, []);
+ const setLocale = useCallback((next: LocaleCode) => {
+  if (!isSupportedLocale(next)) return;
+  setAutoDetectState(false);
+  setLocaleState(next);
+  try {
+    window.localStorage.setItem(AUTO_STORAGE_KEY, "false");
+    window.localStorage.setItem(STORAGE_KEY, next);
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, next); // optional mirror
+  } catch {
+    // Ignore storage access errors
+  }
+}, []);
 
   const setAutoDetect = useCallback((enabled: boolean) => {
     setAutoDetectState(enabled);
