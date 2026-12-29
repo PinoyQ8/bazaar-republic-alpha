@@ -1,11 +1,15 @@
 // Location: app/pos/settings/page.tsx
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Globe, QrCode, Settings, ShieldAlert, Wifi, WifiOff } from "lucide-react";
 import { usePos } from "@/components/pos/PosContext";
 import { useMarketplaceMode } from "@/hooks/useMarketplaceMode";
+import {
+  evaluateCountryAdaptiveTax,
+  listSupportedCountryTaxProfiles,
+} from "@/lib/fiscal/countryAdaptiveTaxEngine";
 
 const CURRENCIES = ["PI", "USD", "PHP", "KWD", "EUR"] as const;
 
@@ -23,8 +27,12 @@ export default function PosSettingsPage() {
     refreshMode,
   } = useMarketplaceMode();
 
+  const uid = useId();
+  const countryProfiles = useMemo(() => listSupportedCountryTaxProfiles(), []);
   const [storeName, setStoreName] = useState("My Bazaar Store");
   const [fiatCurrency, setFiatCurrency] = useState("PI");
+  const [countryPreset, setCountryPreset] = useState("CUSTOM");
+  const [smeExempt, setSmeExempt] = useState(false);
   const [taxRateBps, setTaxRateBps] = useState("0");
   const [piFiatRate, setPiFiatRate] = useState("1");
   const [defaultSaleMode, setDefaultSaleMode] = useState<"INSTANT_POS" | "ESCROW_48H">(
@@ -67,6 +75,14 @@ export default function PosSettingsPage() {
         if (!c) return;
         setStoreName(c.storeName || "My Bazaar Store");
         setFiatCurrency(c.fiatCurrency || "PI");
+        const loadedCountry =
+          typeof c.storeCountryCode === "string" &&
+          c.storeCountryCode !== "UNSPECIFIED" &&
+          c.merchantTaxStatus !== "CUSTOM_OVERRIDE"
+            ? c.storeCountryCode
+            : "CUSTOM";
+        setCountryPreset(loadedCountry);
+        setSmeExempt(c.merchantTaxStatus === "SME_EXEMPT");
         setTaxRateBps(String(c.taxRateBps ?? 0));
         setPiFiatRate(String(c.piFiatRate ?? 1));
         setDefaultSaleMode(
@@ -88,6 +104,43 @@ export default function PosSettingsPage() {
       .catch(() => {});
   }, [guestMenuUrl]);
 
+  const activeTaxPreview = useMemo(() => {
+    if (countryPreset === "CUSTOM") return null;
+    return evaluateCountryAdaptiveTax({
+      amountPi: 10,
+      merchantCountry: countryPreset,
+      supplyChannel: "COUNTER_POS",
+      merchantTaxStatus: smeExempt ? "SME_EXEMPT" : "REGISTERED",
+      trustScore: 85,
+    });
+  }, [countryPreset, smeExempt]);
+
+  const handleCountryPresetChange = (nextCode: string) => {
+    setCountryPreset(nextCode);
+    if (nextCode === "CUSTOM") return;
+    const q = evaluateCountryAdaptiveTax({
+      amountPi: 10,
+      merchantCountry: nextCode,
+      supplyChannel: "COUNTER_POS",
+      merchantTaxStatus: smeExempt ? "SME_EXEMPT" : "REGISTERED",
+      trustScore: 85,
+    });
+    setTaxRateBps(String(q.effectiveCountryTaxBps));
+  };
+
+  const handleSmeToggle = (checked: boolean) => {
+    setSmeExempt(checked);
+    if (countryPreset === "CUSTOM") return;
+    const q = evaluateCountryAdaptiveTax({
+      amountPi: 10,
+      merchantCountry: countryPreset,
+      supplyChannel: "COUNTER_POS",
+      merchantTaxStatus: checked ? "SME_EXEMPT" : "REGISTERED",
+      trustScore: 85,
+    });
+    setTaxRateBps(String(q.effectiveCountryTaxBps));
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) return;
@@ -101,6 +154,13 @@ export default function PosSettingsPage() {
         body: JSON.stringify({
           storeName,
           fiatCurrency,
+          storeCountryCode: countryPreset === "CUSTOM" ? "UNSPECIFIED" : countryPreset,
+          merchantTaxStatus:
+            countryPreset === "CUSTOM"
+              ? "CUSTOM_OVERRIDE"
+              : smeExempt
+              ? "SME_EXEMPT"
+              : "REGISTERED",
           taxRateBps: Number.parseInt(taxRateBps, 10) || 0,
           piFiatRate: Number.parseFloat(piFiatRate) || 1,
           defaultSaleMode,
@@ -211,19 +271,101 @@ export default function PosSettingsPage() {
             </select>
           </label>
 
-          <label className="space-y-1">
-            <span className="font-mono text-[10px] uppercase text-slate-400">
+          <div className="space-y-1">
+            <label
+              htmlFor={`${uid}-country-tax`}
+              className="block font-mono text-[10px] uppercase text-emerald-300"
+            >
+              Adaptive Country Tax Preset
+            </label>
+            <select
+              id={`${uid}-country-tax`}
+              name="countryTaxPreset"
+              value={countryPreset}
+              onChange={(e) => handleCountryPresetChange(e.target.value)}
+              className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100"
+            >
+              <option value="CUSTOM">Manual / Custom Store Rate</option>
+              {countryProfiles.map((p) => (
+                <option key={p.countryCode} value={p.countryCode}>
+                  {p.countryCode} · {p.countryName} ({(p.standardRateBps / 100).toFixed(1)}% {p.regime})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor={`${uid}-tax-bps`}
+              className="block font-mono text-[10px] uppercase text-slate-400"
+            >
               Tax / VAT (Basis Points, 500 = 5%)
-            </span>
+            </label>
             <input
+              id={`${uid}-tax-bps`}
+              name="taxRateBps"
               type="number"
               min="0"
               max="5000"
+              aria-describedby={activeTaxPreview ? `${uid}-tax-preview` : undefined}
               value={taxRateBps}
-              onChange={(e) => setTaxRateBps(e.target.value)}
-              className="w-full min-h-[42px] rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
+              onChange={(e) => {
+                setCountryPreset("CUSTOM");
+                setTaxRateBps(e.target.value);
+              }}
+              className="w-full min-h-11 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
             />
-          </label>
+          </div>
+
+          {countryPreset !== "CUSTOM" && activeTaxPreview && (
+            <div
+              id={`${uid}-tax-preview`}
+              className="sm:col-span-2 rounded-xl border border-emerald-800/60 bg-slate-950 p-3 space-y-2 text-[11px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                <span className="text-emerald-300 font-semibold">
+                  {activeTaxPreview.profile.taxAuthorityLabel} ·{" "}
+                  {(activeTaxPreview.effectiveCountryTaxBps / 100).toFixed(2)}% (
+                  {activeTaxPreview.nexusRule})
+                </span>
+                <span className="text-cyan-300">
+                  Protocol Levy Cushion: -
+                  {(
+                    activeTaxPreview.protocolLevy.countryTaxCushionRebateBps / 100
+                  ).toFixed(2)}
+                  % → Net Levy{" "}
+                  {(
+                    activeTaxPreview.protocolLevy.effectiveProtocolLevyBps / 100
+                  ).toFixed(2)}
+                  %
+                </span>
+              </div>
+              {activeTaxPreview.profile.smeAnnualThresholdMajor > 0 && (
+                <div className="flex items-center gap-2">
+                  <input
+                    id={`${uid}-sme-exempt`}
+                    name="smeExempt"
+                    type="checkbox"
+                    checked={smeExempt}
+                    onChange={(e) => handleSmeToggle(e.target.checked)}
+                    className="accent-emerald-500 h-4 w-4 shrink-0"
+                  />
+                  <label
+                    htmlFor={`${uid}-sme-exempt`}
+                    className="text-slate-300 cursor-pointer"
+                  >
+                    Small Merchant below statutory{" "}
+                    {activeTaxPreview.profile.localCurrency}{" "}
+                    {activeTaxPreview.profile.smeAnnualThresholdMajor.toLocaleString()}{" "}
+                    threshold (0% SME VAT/GST exempt)
+                  </label>
+                </div>
+              )}
+              <p className="text-[10px] text-slate-400">
+                Non-custodial statutory reserve: 100% of collected country tax remains with your store settlement wallet for local remittance.
+              </p>
+            </div>
+          )}
 
           <label className="space-y-1">
             <span className="font-mono text-[10px] uppercase text-slate-400">

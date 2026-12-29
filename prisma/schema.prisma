@@ -999,19 +999,21 @@ enum PosOnChainStatus {
 }
 
 model StoreConfig {
-  id               String      @id @default(auto()) @map("_id") @db.ObjectId
-  storeName        String      @default("My Bazaar Store")
-  storeSlug        String      @unique @default("default")
-  fiatCurrency     String      @default("PI")
-  taxRateBps       Int         @default(0)
-  piFiatRate       Float       @default(1.0)
-  defaultSaleMode  PosSaleMode @default(INSTANT_POS)
-  allowOfflineCash Boolean     @default(true)
-  allowOfflineTab  Boolean     @default(false)
-  receiptHeader    String?
-  receiptFooter    String?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  id                String      @id @default(auto()) @map("_id") @db.ObjectId
+  storeName         String      @default("My Bazaar Store")
+  storeSlug         String      @unique @default("default")
+  fiatCurrency      String      @default("PI")
+  storeCountryCode  String      @default("UNSPECIFIED")
+  merchantTaxStatus String      @default("REGISTERED")
+  taxRateBps        Int         @default(0)
+  piFiatRate        Float       @default(1.0)
+  defaultSaleMode   PosSaleMode @default(INSTANT_POS)
+  allowOfflineCash  Boolean     @default(true)
+  allowOfflineTab   Boolean     @default(false)
+  receiptHeader     String?
+  receiptFooter     String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 }
 
 model StaffMember {
@@ -1133,8 +1135,11 @@ model PosOrder {
   qrChallengeId     String?
   piPaymentId       String?
   piTxid            String?
-  escrowId          String?
-  receiptToken      String           @unique
+  escrowId            String?
+  taxJurisdictionCode String?
+  taxNexusRule        String?
+  fiscalSealHash      String?
+  receiptToken        String           @unique
   receiptHash       String
   settlementBatchId String?          @db.ObjectId
   sweepAttemptCount Int              @default(0)

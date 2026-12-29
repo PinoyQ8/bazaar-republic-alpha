@@ -22,6 +22,10 @@ import {
   parseSoloHostMode,
   resolveChallengeOriginDetails,
 } from "@/lib/solohost-origin";
+import {
+  evaluateCountryAdaptiveTax,
+  type MerchantTaxStatus,
+} from "@/lib/fiscal/countryAdaptiveTaxEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -444,6 +448,30 @@ export async function POST(req: NextRequest) {
         onChainStatus = "PENDING_ONCHAIN";
       }
 
+      const storeCountryCode =
+        typeof storeConfig?.storeCountryCode === "string"
+          ? storeConfig.storeCountryCode
+          : process.env.STORE_COUNTRY_CODE || "UNSPECIFIED";
+      const storeTaxStatus: MerchantTaxStatus =
+        storeConfig?.merchantTaxStatus === "SME_EXEMPT" ||
+        storeConfig?.merchantTaxStatus === "CUSTOM_OVERRIDE"
+          ? storeConfig.merchantTaxStatus
+          : storeCountryCode === "UNSPECIFIED" && taxRateBps > 0
+          ? "CUSTOM_OVERRIDE"
+          : "REGISTERED";
+
+      const fiscalQuote = evaluateCountryAdaptiveTax({
+        subtotalPiStroops: subtotalPi,
+        subtotalFiatMinor: subtotalFiat,
+        discountBps,
+        merchantCountry: storeCountryCode,
+        supplyChannel: "COUNTER_POS",
+        merchantTaxStatus: storeTaxStatus,
+        customTaxRateBps:
+          storeTaxStatus === "CUSTOM_OVERRIDE" ? taxRateBps : undefined,
+        pricingMode: "TAX_EXCLUSIVE",
+      });
+
       const createdOrder = await tx.posOrder.create({
         data: {
           orderNumber,
@@ -462,6 +490,9 @@ export async function POST(req: NextRequest) {
           paymentStatus,
           onChainStatus,
           qrChallengeId: qrChallenge?.challengeId ?? null,
+          taxJurisdictionCode: fiscalQuote.taxingJurisdictionCode,
+          taxNexusRule: fiscalQuote.nexusRule,
+          fiscalSealHash: fiscalQuote.receipt.fiscalSealHash,
           receiptToken,
           receiptHash,
         },
