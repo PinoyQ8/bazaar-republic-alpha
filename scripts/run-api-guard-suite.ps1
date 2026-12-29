@@ -2,12 +2,37 @@
   [string]$BaseUrl = "http://127.0.0.1:3000",
   [string]$DbName = "bazaar_republic",
   [string]$QuotaTestUid = "5f747bc9-1302-4135-a40d-af7880174f16",
+  [switch]$UseAuth,
   [switch]$SkipCleanup
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 Set-Location "J:\Project-Bazaar\bazaar-republic\bazaar-republic-alpha"
+
+$GuardAuthHeaders = @{}
+if ($UseAuth) {
+  if (-not [string]::IsNullOrWhiteSpace($env:SYNC_WORKER_SECRET)) {
+    $workerSecret = $env:SYNC_WORKER_SECRET.Trim()
+    $GuardAuthHeaders["x-sync-worker-secret"] = $workerSecret
+    $GuardAuthHeaders["Authorization"] = "Bearer $workerSecret"
+  }
+  if (-not [string]::IsNullOrWhiteSpace($env:BZR_GUARD_BEARER_TOKEN)) {
+    $GuardAuthHeaders["Authorization"] = "Bearer $($env:BZR_GUARD_BEARER_TOKEN.Trim())"
+  }
+  if (-not [string]::IsNullOrWhiteSpace($env:ADMIN_SECRET)) {
+    $GuardAuthHeaders["x-admin-secret"] = $env:ADMIN_SECRET.Trim()
+  }
+  if (-not [string]::IsNullOrWhiteSpace($env:BZR_GUARD_COOKIE)) {
+    $GuardAuthHeaders["Cookie"] = $env:BZR_GUARD_COOKIE.Trim()
+  }
+  if ($env:BZR_GUARD_DEV_LOCAL -eq "1") {
+    $GuardAuthHeaders["x-pioneer-local"] = "1"
+  }
+  if ($GuardAuthHeaders.Count -eq 0) {
+    Write-Host "[WARN] -UseAuth specified, but no auth environment variables (SYNC_WORKER_SECRET, BZR_GUARD_BEARER_TOKEN, ADMIN_SECRET, BZR_GUARD_COOKIE, BZR_GUARD_DEV_LOCAL) are set." -ForegroundColor Yellow
+  }
+}
 
 $memoTag        = "Bazaar Republic testing"
 $runTag         = "bzr_auto_guard_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
@@ -96,6 +121,8 @@ function Assert-Check {
 Write-Host "=== BAZAAR REPUBLIC API + DB + GUARDRAIL RUNNER ($runTag) ===" -ForegroundColor Cyan
 Write-Host "Target API : $BaseUrl"
 Write-Host "DB Target  : $dbContainer ($DbName)"
+$authModeLabel = if ($UseAuth) { "OPT-IN (" + (($GuardAuthHeaders.Keys | Sort-Object) -join ", ") + ")" } else { "UNAUTHENTICATED" }
+Write-Host "Auth Mode  : $authModeLabel"
 
 try {
   Write-Host "`n[1/6] Seeding temporary PioneerNode, Elder & Dispute fixtures..." -ForegroundColor Yellow
@@ -323,7 +350,7 @@ try {
   Write-Host ($seedOut -join " ") -ForegroundColor Gray
 
   Write-Host "`n[2/6] Running /api/swap 403 and 422 security checks..." -ForegroundColor Yellow
-  Assert-Check -Name "SWAP: OBSERVER tier rejected (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/swap" -Body @{
+  Assert-Check -Name "SWAP: OBSERVER tier rejected (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/swap" -Headers $GuardAuthHeaders -Body @{
     pioneerUid  = $obsUid
     direction   = "PI_TO_MBZR"
     amount      = "1"
@@ -333,7 +360,7 @@ try {
     metadata    = @{ source = $memoTag; runTag = $runTag; scenario = "OBSERVER" }
   }
 
-  Assert-Check -Name "SWAP: Uptime < 85% rejected (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/swap" -Body @{
+  Assert-Check -Name "SWAP: Uptime < 85% rejected (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/swap" -Headers $GuardAuthHeaders -Body @{
     pioneerUid  = $lowUid
     direction   = "PI_TO_MBZR"
     amount      = "1"
@@ -343,7 +370,7 @@ try {
     metadata    = @{ source = $memoTag; runTag = $runTag; scenario = "UPTIME_SUSPENDED" }
   }
 
-  Assert-Check -Name "SWAP: Quota / lifetime cap exceeded rejected (422)" -ExpectedCodes @(422) -Method "POST" -Path "/api/swap" -Body @{
+  Assert-Check -Name "SWAP: Quota / lifetime cap exceeded rejected (422)" -ExpectedCodes @(422) -Method "POST" -Path "/api/swap" -Headers $GuardAuthHeaders -Body @{
     pioneerUid  = $QuotaTestUid
     direction   = "PI_TO_MBZR"
     amount      = "999999999"
@@ -354,31 +381,31 @@ try {
   }
 
   Write-Host "`n[3/6] Running vault, payment and base dispute guard checks..." -ForegroundColor Yellow
-  Assert-Check -Name "VAULT: Reject missing escrowId (400)" -ExpectedCodes @(400) -Method "GET" -Path "/api/vault"
-  Assert-Check -Name "VAULT: Reject secretKey in POST body (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/vault" -Body @{
+  Assert-Check -Name "VAULT: Reject missing escrowId (400)" -ExpectedCodes @(400) -Method "GET" -Path "/api/vault" -Headers $GuardAuthHeaders
+  Assert-Check -Name "VAULT: Reject secretKey in POST body (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/vault" -Headers $GuardAuthHeaders -Body @{
     action = "LOCK"; escrowId = "${runTag}_VAULT"; secretKey = "SBADSECRETKEY"; memo = $memoTag
   }
-  Assert-Check -Name "VAULT: Reject unsupported action (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/vault" -Body @{
+  Assert-Check -Name "VAULT: Reject unsupported action (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/vault" -Headers $GuardAuthHeaders -Body @{
     action = "INVALID_ACTION"; escrowId = "${runTag}_VAULT"; memo = $memoTag
   }
-  Assert-Check -Name "PAY_APPROVE: Reject empty payload (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/approve" -Body @{}
-  Assert-Check -Name "PAY_APPROVE: Reject missing paymentId (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/approve" -Body @{
+  Assert-Check -Name "PAY_APPROVE: Reject empty payload (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/approve" -Headers $GuardAuthHeaders -Body @{}
+  Assert-Check -Name "PAY_APPROVE: Reject missing paymentId (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/approve" -Headers $GuardAuthHeaders -Body @{
     metadata = @{ source = $memoTag; runTag = $runTag }
   }
-  Assert-Check -Name "PAY_COMPLETE: Reject missing paymentId and txid (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/complete" -Body @{}
-  Assert-Check -Name "PAY_COMPLETE: Reject missing txid (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/complete" -Body @{
+  Assert-Check -Name "PAY_COMPLETE: Reject missing paymentId and txid (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/complete" -Headers $GuardAuthHeaders -Body @{}
+  Assert-Check -Name "PAY_COMPLETE: Reject missing txid (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/payments/complete" -Headers $GuardAuthHeaders -Body @{
     paymentId = "${runTag}_pay_missing_txid"
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject secretKey in body (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject secretKey in body (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId = $dispEscrowId; ruling = "FAVOR_MERCHANT"; secretKey = "SBADSECRETKEY"
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject empty identifiers (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{}
-  Assert-Check -Name "DISPUTE_RESOLVE: Pending quorum vote returns 200/202" -ExpectedCodes @(200, 202) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject empty identifiers (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{}
+  Assert-Check -Name "DISPUTE_RESOLVE: Pending quorum vote returns 200/202" -ExpectedCodes @(200, 202) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId        = $dispEscrowId
     ruling          = "FAVOR_MERCHANT"
     payoutToAddress = "GAU5Y5UWUQ5ETIEI5HWVJR7VDMXUETTSKQ4UKOIIGIW6GVIMCR354UJ3"
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject invalid ruling (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject invalid ruling (400)" -ExpectedCodes @(400) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId = $dispEscrowId
     ruling   = "BOGUS_RULING"
   }
@@ -412,17 +439,17 @@ try {
     action = "EXECUTE"
     uid    = $citizenUid
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject conflicted party elderUid (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject conflicted party elderUid (403)" -ExpectedCodes @(403) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId = $conflictEscrow
     elderUid = $obsUid
     ruling   = "FAVOR_CONSUMER"
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject duplicate Elder vote (409)" -ExpectedCodes @(409) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject duplicate Elder vote (409)" -ExpectedCodes @(409) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId = $dupEscrow
     elderUid = $elder1Uid
     ruling   = "FAVOR_CONSUMER"
   }
-  Assert-Check -Name "DISPUTE_RESOLVE: Reject vote on already-settled dispute (409)" -ExpectedCodes @(409) -Method "POST" -Path "/api/escrow/dispute/resolve" -Body @{
+  Assert-Check -Name "DISPUTE_RESOLVE: Reject vote on already-settled dispute (409)" -ExpectedCodes @(409) -Method "POST" -Path "/api/escrow/dispute/resolve" -Headers $GuardAuthHeaders -Body @{
     escrowId = $settledEscrow
     elderUid = $elder2Uid
     ruling   = "FAVOR_CONSUMER"
