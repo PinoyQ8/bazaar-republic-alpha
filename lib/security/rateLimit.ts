@@ -46,6 +46,9 @@ export const RATE_LIMIT_POLICIES = {
   escrowDispute: { scope: "escrow_dispute", limit: 10, windowMs: 60_000 },
   orderMessages: { scope: "order_messages", limit: 30, windowMs: 60_000 },
   verifiedReview: { scope: "verified_review", limit: 10, windowMs: 60_000 },
+  b2bEscrowCreate: { scope: "b2b_escrow_create", limit: 30, windowMs: 60_000 },
+  b2bEscrowRead: { scope: "b2b_escrow_read", limit: 120, windowMs: 60_000 },
+  b2bEscrowTransition: { scope: "b2b_escrow_transition", limit: 45, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export function createMemoryRateLimiter(options: MemoryRateLimiterOptions = {}) {

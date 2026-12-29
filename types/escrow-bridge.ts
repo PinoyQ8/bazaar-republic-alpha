@@ -654,10 +654,137 @@ export interface BazaarEscrowBridgeClientConfig {
   meshSignature?: string;
   /** Optional server-only `ADMIN_SECRET` forwarded via `x-admin-secret` for A2U dispatch. */
   adminSecret?: string;
+  /** Optional multi-tenant B2B Partner credentials for `/api/b2b/v1/escrow*` server-to-server calls. */
+  b2bPartner?: B2bPartnerCredentials;
   /** Optional extra headers (for example, `Cookie: bzr_passport=...` on Mainnet server-to-server calls). */
   defaultHeaders?: Record<string, string>;
   /** Custom `fetch` implementation (defaults to global `fetch`). */
   fetchImpl?: typeof fetch;
   /** Request credentials mode (defaults to `"same-origin"` in browsers, omitted on server). */
   credentials?: RequestCredentials;
+}
+
+// ============================================================================
+// 7. Multi-Tenant B2B Partner Escrow-as-a-Service DTOs (/api/b2b/v1/escrow*)
+// ============================================================================
+
+export type B2bPartnerCustodyMode = "HOSTED_HANDOFF" | "ARBITRATION_ONLY";
+
+export type B2bPartnerTransitionAction =
+  | "MARK_DELIVERED"
+  | "BUYER_RELEASE"
+  | "OPEN_DISPUTE"
+  | "REFUND_EXPIRED_UNDELIVERED";
+
+export interface B2bPartnerCredentials {
+  partnerId: string;
+  hmacSecret: string;
+}
+
+export interface B2bPartnerPartyDto {
+  /** 56-character Pi Mainnet/Testnet Ed25519 public key (`G...`). */
+  walletAddress?: string | null;
+  /** Verified Pi `@username` handle. */
+  piUsername?: string | null;
+  /** Optional Partner App local user_uid for correlation. */
+  partnerScopedUid?: string | null;
+}
+
+export interface B2bPartnerEscrowCreateRequest {
+  partnerOrderId: string;
+  custodyMode?: B2bPartnerCustodyMode;
+  amountPi: number;
+  buyer: B2bPartnerPartyDto;
+  seller: B2bPartnerPartyDto;
+  /** Required in `ARBITRATION_ONLY` mode: 64-hex Pi Horizon TXID proving U2A lock in Partner App Wallet. */
+  txid?: string | null;
+  timelockHours?: number;
+  description?: string;
+  merchantCountry?: string;
+  buyerCountry?: string;
+  itemCategory?: string;
+  webhookUrl?: string | null;
+}
+
+export interface B2bPartnerEscrowCreateResponse {
+  success: true;
+  idempotentReplay: boolean;
+  network?: BridgeMeshNetwork;
+  partnerId: string;
+  escrowId: string;
+  partnerOrderId: string;
+  custodyMode: B2bPartnerCustodyMode;
+  status: DbEscrowStatus;
+  amountPi: number;
+  amountStroops?: string;
+  timelockExpiresAt: string;
+  hostedHandoffUrl?: string | null;
+  fiscalQuote?: {
+    jurisdictionCode: string;
+    taxLabel: string;
+    effectiveTaxRateBps: number;
+    merchantTaxReservePi: number;
+    effectiveProtocolFeeBps: number;
+  } | null;
+  webhook?: {
+    dispatched: boolean;
+    webhookId: string;
+  };
+}
+
+export interface B2bPartnerEscrowStatusResponse {
+  success: true;
+  partnerId: string;
+  escrow: {
+    escrowId: string;
+    partnerOrderId: string | null;
+    custodyMode: B2bPartnerCustodyMode;
+    status: DbEscrowStatus;
+    amountPi: number;
+    token: string;
+    txid: string | null;
+    buyerWalletAddress: string | null;
+    sellerWalletAddress: string | null;
+    timelockExpiresAt: string;
+    sellerDeliveredAt: string | null;
+    timelockDecision: string;
+    remainingInspectionMs: number;
+    dispute: {
+      status: DisputeRecordStatus;
+      votesForConsumer: number;
+      votesForMerchant: number;
+      reason: string;
+    } | null;
+  };
+}
+
+export interface B2bPartnerEscrowTransitionRequest {
+  escrowId?: string;
+  partnerOrderId?: string;
+  action: B2bPartnerTransitionAction;
+  deliveryProof?: string;
+  reason?: string;
+}
+
+export interface B2bPartnerSettlementVerdictDto {
+  escrowId: string;
+  partnerId: string;
+  partnerOrderId: string | null;
+  verdict: "RELEASE_TO_SELLER" | "REFUND_TO_BUYER";
+  amountPi: number;
+  recipientWalletAddress: string | null;
+  issuedAtIso: string;
+  signatureHex: string;
+}
+
+export interface B2bPartnerEscrowTransitionResponse {
+  success: true;
+  escrowId: string;
+  action: B2bPartnerTransitionAction;
+  status: DbEscrowStatus;
+  deliveredAt?: string;
+  autoReleaseEligibleAt?: string;
+  disputeStatus?: DisputeRecordStatus;
+  selectedElders?: string[];
+  settlementVerdict?: B2bPartnerSettlementVerdictDto;
 }

@@ -9,6 +9,12 @@ import type {
   A2UCompletePaymentResponse,
   A2UCreatePaymentRequest,
   A2UCreatePaymentResponse,
+  B2bPartnerCredentials,
+  B2bPartnerEscrowCreateRequest,
+  B2bPartnerEscrowCreateResponse,
+  B2bPartnerEscrowStatusResponse,
+  B2bPartnerEscrowTransitionRequest,
+  B2bPartnerEscrowTransitionResponse,
   BazaarEscrowBridgeClientConfig,
   EscrowCreateRequest,
   EscrowCreateResponse,
@@ -716,6 +722,153 @@ export class BazaarEscrowBridgeClient {
       opts
     );
   }
+
+  // ==========================================================================
+  // 7. Multi-Tenant B2B Partner Escrow-as-a-Service (/api/b2b/v1/escrow*)
+  // ==========================================================================
+
+  private resolveB2bPartner(override?: B2bPartnerCredentials): B2bPartnerCredentials {
+    const creds = override ?? this.config.b2bPartner;
+    if (!creds?.partnerId || !creds?.hmacSecret) {
+      throw new Error(
+        "Missing B2B Partner credentials (partnerId + hmacSecret) on BazaarEscrowBridgeClient."
+      );
+    }
+    return creds;
+  }
+
+  async createB2bPartnerEscrow(
+    input: B2bPartnerEscrowCreateRequest,
+    opts?: BridgeRequestOptions & { b2bPartner?: B2bPartnerCredentials }
+  ): Promise<B2bPartnerEscrowCreateResponse> {
+    const creds = this.resolveB2bPartner(opts?.b2bPartner);
+    const path = "/api/b2b/v1/escrow";
+    const rawBody = JSON.stringify(input);
+    const signedHeaders = await buildB2bPartnerSignedHeaders({
+      partnerId: creds.partnerId,
+      hmacSecret: creds.hmacSecret,
+      method: "POST",
+      pathname: path,
+      rawBody,
+    });
+    return this.request<B2bPartnerEscrowCreateResponse>("POST", path, input, {
+      ...opts,
+      headers: { ...(opts?.headers || {}), ...signedHeaders },
+    });
+  }
+
+  async getB2bPartnerEscrow(
+    query: { escrowId?: string; partnerOrderId?: string },
+    opts?: BridgeRequestOptions & { b2bPartner?: B2bPartnerCredentials }
+  ): Promise<B2bPartnerEscrowStatusResponse> {
+    const creds = this.resolveB2bPartner(opts?.b2bPartner);
+    const pathname = "/api/b2b/v1/escrow";
+    const qs = new URLSearchParams();
+    if (query.escrowId) qs.set("escrowId", query.escrowId);
+    if (query.partnerOrderId) qs.set("partnerOrderId", query.partnerOrderId);
+    const signedHeaders = await buildB2bPartnerSignedHeaders({
+      partnerId: creds.partnerId,
+      hmacSecret: creds.hmacSecret,
+      method: "GET",
+      pathname,
+      rawBody: "",
+    });
+    return this.request<B2bPartnerEscrowStatusResponse>(
+      "GET",
+      `${pathname}?${qs.toString()}`,
+      undefined,
+      {
+        ...opts,
+        headers: { ...(opts?.headers || {}), ...signedHeaders },
+      }
+    );
+  }
+
+  async transitionB2bPartnerEscrow(
+    input: B2bPartnerEscrowTransitionRequest,
+    opts?: BridgeRequestOptions & { b2bPartner?: B2bPartnerCredentials }
+  ): Promise<B2bPartnerEscrowTransitionResponse> {
+    const creds = this.resolveB2bPartner(opts?.b2bPartner);
+    const path = "/api/b2b/v1/escrow/transition";
+    const rawBody = JSON.stringify(input);
+    const signedHeaders = await buildB2bPartnerSignedHeaders({
+      partnerId: creds.partnerId,
+      hmacSecret: creds.hmacSecret,
+      method: "POST",
+      pathname: path,
+      rawBody,
+    });
+    return this.request<B2bPartnerEscrowTransitionResponse>("POST", path, input, {
+      ...opts,
+      headers: { ...(opts?.headers || {}), ...signedHeaders },
+    });
+  }
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+/**
+ * Isomorphic WebCrypto helper (Node 20+ & Edge/Browser) that generates the 4 cryptographic
+ * B2B Partner request headers (`x-bazaar-partner-id`, `x-bazaar-timestamp`, `x-bazaar-nonce`, `x-bazaar-signature`)
+ * matching `verifyB2bPartnerRequest` in `lib/b2b/partnerEscrowGateway.ts`.
+ */
+export async function buildB2bPartnerSignedHeaders(params: {
+  partnerId: string;
+  hmacSecret: string;
+  method: "GET" | "POST";
+  pathname: string;
+  rawBody: string;
+  timestampMs?: number;
+  nonce?: string;
+}): Promise<Record<string, string>> {
+  const enc = new TextEncoder();
+  const partnerId = params.partnerId.trim().toLowerCase();
+  const timestampMs = params.timestampMs ?? Date.now();
+  const nonce =
+    params.nonce ??
+    `n_${timestampMs}_${bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(8)))}`;
+
+  const bodyHashBuf = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    enc.encode(params.rawBody || "")
+  );
+  const bodyHashHex = bytesToHex(new Uint8Array(bodyHashBuf));
+
+  const canonical = [
+    "BZR_B2B_V1",
+    partnerId,
+    String(timestampMs),
+    nonce,
+    params.method.toUpperCase(),
+    params.pathname.trim(),
+    bodyHashHex,
+  ].join("\n");
+
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    enc.encode(params.hmacSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await globalThis.crypto.subtle.sign(
+    "HMAC",
+    key,
+    enc.encode(canonical)
+  );
+
+  return {
+    "x-bazaar-partner-id": partnerId,
+    "x-bazaar-timestamp": String(timestampMs),
+    "x-bazaar-nonce": nonce,
+    "x-bazaar-signature": bytesToHex(new Uint8Array(sigBuf)),
+  };
 }
 
 export function createEscrowBridgeClient(

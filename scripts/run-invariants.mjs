@@ -83,6 +83,10 @@ const SUITES = [
     name: "Pi Mainnet On-Chain Data Analytics & 100B Supply Audit",
     script: "scripts/verify-pi-mainnet-analytics.ts",
   },
+  {
+    name: "Multi-Tenant B2B Partner Escrow-as-a-Service Gateway",
+    script: "scripts/verify-b2b-partner-escrow-gateway.ts",
+  },
 ];
 
 let passed = 0;

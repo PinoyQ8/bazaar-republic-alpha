@@ -323,4 +323,18 @@ const verdict = await bridge.voteOrResolveDispute({
 2. **Inspection Auth Parity (`GET /api/escrow/list`):** Still accepts `mesh_session`, `pos_staff_session`, or `SYNC_WORKER_SECRET`, but not Pi OAuth `Authorization: Bearer` tokens. Adding Bearer support or a dedicated `GET /api/escrow/[escrowId]` route will simplify single-token inspection for external utilities.
 3. **Existing Client UI Callers of `/api/vault` & `/api/escrow/create`:** Legacy client helpers such as `app/utils/mesh-tx.ts`, `components/EscrowLockPanel.tsx`, and `BazaarVirtualMarketplace.tsx` should send `Authorization: Bearer <piAccessToken>` in production now that `POST /api/vault` and `POST /api/escrow/create` require verified caller auth (in non-production dev mode, `mesh_session` cookie fallback continues to work).
 4. **Silent Provider Fallback:** `POST /api/escrow/create` and `POST /api/escrow/lock` still fall back to `db.serviceProvider.findFirst()` when `providerId` is omitted/unmatched; consider failing closed with `404 PROVIDER_NOT_FOUND` once all marketplace listings pass canonical `ServiceProvider` ObjectIds.
-5. **Cross-Utility Mainnet Passport Gate:** `middleware.ts` enforces the `bzr_passport` cookie on Mainnet `/api/*` routes; if partner Pi utilities call Mainnet server-to-server without browser cookies, add an explicit allowlisted service-token bypass in `middleware.ts`.
+5. **Cross-Utility Mainnet Passport Gate (Resolved via `/api/b2b/v1/escrow*`):** `middleware.ts` enforces the `bzr_passport` cookie on first-party Mainnet `/api/*` routes, while `/api/b2b/v1/*` permits server-to-server calls carrying the 4 cryptographic Partner HMAC headers (`x-bazaar-partner-id`, `x-bazaar-timestamp`, `x-bazaar-nonce`, `x-bazaar-signature`).
+
+---
+
+## 8. Multi-Tenant B2B Partner Escrow-as-a-Service Gateway (`/api/b2b/v1/escrow*`)
+
+External Pi App Studio and Hackathon applications integrate via `lib/b2b/partnerEscrowGateway.ts` and `BazaarEscrowBridgeClient` (`createB2bPartnerEscrow`, `getB2bPartnerEscrow`, `transitionB2bPartnerEscrow`):
+
+- **Per-Tenant Scoped Credentials:** Configure tenants via `B2B_PARTNER_APPS_JSON` or `B2B_PARTNER_<PARTNER_ID>_SECRET` (`>= 16` chars). Every request signs `BZR_B2B_V1\n<partnerId>\n<timestampMs>\n<nonce>\n<METHOD>\n<pathname>\n<sha256Hex(rawBody)>` with HMAC-SHA256 (`±5m` replay window + bounded LRU nonce deduplication).
+- **Strict Tenant Isolation:** Order IDs deterministically map to Soroban-valid symbols (`B2B_<PARTNER>_<HASH14>`) and `assertPartnerOwnsEscrow()` blocks cross-tenant or internal-escrow access with `403 CROSS_TENANT_ACCESS_DENIED`.
+- **Cross-App Identity Anchoring:** Buyers and sellers anchor via 56-character Pi `G...` public keys and/or `@username` handles (never relying solely on app-scoped `user_uid`s).
+- **Dual Mainnet Custody Modes:**
+  1. `ARBITRATION_ONLY` *(Zero Cross-App Custody)*: Partner Pi App locks U2A Pi in its own Developer Wallet (supplying the 64-hex Horizon `txid`); Bazaar runs the 48h inspection timer + 5-Elder dispute court and issues HMAC-signed `RELEASE_TO_SELLER` / `REFUND_TO_BUYER` verdicts.
+  2. `HOSTED_HANDOFF`: Generates a Bazaar Republic `/scan` deep-link checkout URL (`<= 0.1 Pi` Mainnet pilot cap pre-audit).
+- **Signed SSRF-Guarded Webhooks:** Dispatches `escrow.created`, `escrow.delivered`, `escrow.disputed`, `escrow.released`, and `escrow.refunded` callbacks signed with `x-bazaar-webhook-signature: sha256=<hex>`.

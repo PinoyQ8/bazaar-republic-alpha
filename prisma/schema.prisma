@@ -559,6 +559,14 @@ model EscrowLock {
   restockQty        Int?
   restockCreditedAt DateTime?
 
+  // Phase 5: Multi-Tenant B2B Partner Escrow-as-a-Service metadata (null-safe)
+  partnerAppId        String?
+  partnerOrderId      String?
+  buyerWalletAddress  String?
+  sellerWalletAddress String?
+  partnerWebhookUrl   String?
+  custodyMode         String? // "HOSTED_HANDOFF" | "ARBITRATION_ONLY"
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -571,6 +579,7 @@ model EscrowLock {
   @@index([status, nextRetryAt])
   @@index([txid])
   @@index([paymentId])
+  @@index([partnerAppId, escrowId])
 }
 
 model DisputeRecord {
