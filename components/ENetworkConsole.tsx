@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 
 export default function ENetworkConsole() {
   // Sector 1: Network Balance Metrics States
-  const [networkEquity, setNetworkEquity] = useState<number>(0.00);
+  const [vaultCollateral, setVaultCollateral] = useState<number>(0.00);
   const [activeFuel, setActiveFuel] = useState<number>(0.00);
   const [vestingShield, setVestingShield] = useState<number>(0.00);
   
@@ -40,8 +40,8 @@ export default function ENetworkConsole() {
         </div>
         
         <div className="text-center py-2">
-          <span className="text-[10px] text-neutral-500 block uppercase tracking-wider">Total Network Equity</span>
-          <h2 className="text-xl font-black text-neutral-100">{networkEquity.toFixed(2)} <span className="text-amber-500 text-xs">Test-Pi</span></h2>
+          <span className="text-[10px] text-neutral-500 block uppercase tracking-wider">Total Vault Collateral</span>
+          <h2 className="text-xl font-black text-neutral-100">{vaultCollateral.toFixed(2)} <span className="text-amber-500 text-xs">Test-Pi</span></h2>
         </div>
 
         <div className="grid grid-cols-2 gap-2 mt-2 text-[10px]">

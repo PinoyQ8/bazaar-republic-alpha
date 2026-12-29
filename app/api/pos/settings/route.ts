@@ -8,6 +8,11 @@ import {
   resolveStoreU2UWalletAddress,
   saveStoreU2UWalletAddress,
 } from "@/lib/pos/u2uHorizonVerifier";
+import {
+  evaluateCountryAdaptiveTax,
+  resolveCountryTaxCode,
+  type MerchantTaxStatus,
+} from "@/lib/fiscal/countryAdaptiveTaxEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +31,15 @@ export async function GET(req: NextRequest) {
       where: { storeSlug: "default" },
     });
 
+    const defaultCountryCode = resolveCountryTaxCode(
+      process.env.STORE_COUNTRY_CODE
+    );
     const config = existing || {
       storeName: process.env.STORE_NAME?.trim() || "My Bazaar Store",
       storeSlug: "default",
       fiatCurrency: (process.env.STORE_CURRENCY || "PI").trim().toUpperCase(),
+      storeCountryCode: defaultCountryCode,
+      merchantTaxStatus: "REGISTERED",
       taxRateBps: Math.max(
         0,
         Math.min(Number.parseInt(process.env.POS_TAX_BPS || "0", 10) || 0, 5000)
@@ -92,10 +102,37 @@ export async function PATCH(req: NextRequest) {
       typeof body.fiatCurrency === "string" && body.fiatCurrency.trim()
         ? body.fiatCurrency.trim().toUpperCase().slice(0, 8)
         : "PI";
+    const storeCountryCode = resolveCountryTaxCode(
+      typeof body.storeCountryCode === "string"
+        ? body.storeCountryCode
+        : process.env.STORE_COUNTRY_CODE
+    );
+    const rawTaxStatus =
+      typeof body.merchantTaxStatus === "string"
+        ? body.merchantTaxStatus.trim().toUpperCase()
+        : "REGISTERED";
+    const merchantTaxStatus: MerchantTaxStatus =
+      rawTaxStatus === "SME_EXEMPT" || rawTaxStatus === "CUSTOM_OVERRIDE"
+        ? rawTaxStatus
+        : "REGISTERED";
+
+    const hasExplicitTaxRate =
+      body.taxRateBps !== undefined && body.taxRateBps !== null && body.taxRateBps !== "";
     const taxRateBpsRaw = Number.parseInt(String(body.taxRateBps ?? 0), 10);
-    const taxRateBps = Number.isFinite(taxRateBpsRaw)
+    const parsedManualBps = Number.isFinite(taxRateBpsRaw)
       ? Math.max(0, Math.min(taxRateBpsRaw, 5000))
       : 0;
+    const taxRateBps =
+      storeCountryCode !== "UNSPECIFIED" &&
+      merchantTaxStatus !== "CUSTOM_OVERRIDE" &&
+      !hasExplicitTaxRate
+        ? evaluateCountryAdaptiveTax({
+            amountPi: 10,
+            merchantCountry: storeCountryCode,
+            supplyChannel: "COUNTER_POS",
+            merchantTaxStatus,
+          }).effectiveCountryTaxBps
+        : parsedManualBps;
     const piFiatRateRaw = Number(body.piFiatRate ?? 1.0);
     const piFiatRate =
       Number.isFinite(piFiatRateRaw) && piFiatRateRaw > 0 ? piFiatRateRaw : 1.0;
@@ -163,6 +200,8 @@ export async function PATCH(req: NextRequest) {
       update: {
         storeName,
         fiatCurrency,
+        storeCountryCode,
+        merchantTaxStatus,
         taxRateBps,
         piFiatRate,
         defaultSaleMode,
@@ -175,6 +214,8 @@ export async function PATCH(req: NextRequest) {
         storeSlug: "default",
         storeName,
         fiatCurrency,
+        storeCountryCode,
+        merchantTaxStatus,
         taxRateBps,
         piFiatRate,
         defaultSaleMode,

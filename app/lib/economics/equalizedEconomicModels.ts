@@ -1,6 +1,15 @@
-// ==========================================
-// 1. MODEL A: EQUALIZED FX MODEL (Stronger Currency Boost)
-// ==========================================
+// Location: app/lib/economics/equalizedEconomicModels.ts
+// Reconciled with Whitepaper v2.1 §9 Annex A.1 True PPP Proposal:
+//   Eliminates double-counted FX boosts and regressive high-GDP multipliers.
+//   Uses `M_raw = (W_ref / W_local)^0.6 * (C_ref / C_local)^0.4` clamped to [0.50, 2.50],
+//   scoped strictly to fee rebates / mutual-aid scoring (`neverUnbackedMint: true`).
+
+import {
+  computeClampedTruePppMultiplier,
+  PPP_MAX_CLAMP,
+  PPP_MIN_CLAMP,
+} from "./equalizedIncentiveModel";
+
 export interface ExchangeRateOutput {
   modelName: string;
   adjustedReward: number;
@@ -9,30 +18,45 @@ export interface ExchangeRateOutput {
   scalingMultiplier: number;
 }
 
-export function evaluateExchangeRateModel(baseReward: number, countryCode: string): ExchangeRateOutput {
-  // For strong currencies/pegs, we provide an upward incentive multiplier to match opportunity cost
-  const fxTable: Record<string, { currency: string; boost: number; rate: number }> = {
-    "+965": { currency: "KWD", boost: 3.50, rate: 0.31 },  // Strong currency boost
-    "+1":   { currency: "USD", boost: 3.00, rate: 1.00 },  // USD baseline boost
-    "+63":  { currency: "PHP", boost: 1.00, rate: 61.27 }, // Emerging market reference baseline
-    "DEFAULT": { currency: "USD", boost: 1.50, rate: 1.00 },
-  };
+const REFERENCE_FX_META: Readonly<
+  Record<string, { currency: string; rateToUsd: number }>
+> = {
+  PH: { currency: "PHP", rateToUsd: 58.5 },
+  ID: { currency: "IDR", rateToUsd: 15800 },
+  MY: { currency: "MYR", rateToUsd: 4.45 },
+  SG: { currency: "SGD", rateToUsd: 1.34 },
+  CN: { currency: "CNY", rateToUsd: 7.22 },
+  KW: { currency: "KWD", rateToUsd: 0.31 },
+  AE: { currency: "AED", rateToUsd: 3.67 },
+  SA: { currency: "SAR", rateToUsd: 3.75 },
+  ES: { currency: "EUR", rateToUsd: 0.92 },
+  MX: { currency: "MXN", rateToUsd: 19.8 },
+  US: { currency: "USD", rateToUsd: 1.0 },
+};
 
-  const target = fxTable[countryCode] || fxTable["DEFAULT"];
-  const adjustedReward = baseReward * target.boost;
+export function evaluateExchangeRateModel(
+  baseReward: number,
+  countryCode: string
+): ExchangeRateOutput {
+  const ppp = computeClampedTruePppMultiplier(countryCode);
+  const fx = REFERENCE_FX_META[ppp.normalizedIso2] ?? {
+    currency: "USD",
+    rateToUsd: 1.0,
+  };
+  const costFactor = Math.max(
+    PPP_MIN_CLAMP,
+    Math.min(PPP_MAX_CLAMP, Number(Math.pow(50.0 / ppp.costOfLivingIndex, 0.4).toFixed(4)))
+  );
 
   return {
-    modelName: "MODEL_A_EQUALIZED_FX",
-    adjustedReward: Math.round(adjustedReward * 10000) / 10000,
-    fiatCurrency: target.currency,
-    exchangeRateToUSD: target.rate,
-    scalingMultiplier: target.boost,
+    modelName: "MODEL_A_PPP_COST_INDEX_CLAMPED",
+    adjustedReward: Math.round(baseReward * costFactor * 10000) / 10000,
+    fiatCurrency: fx.currency,
+    exchangeRateToUSD: fx.rateToUsd,
+    scalingMultiplier: Number(costFactor.toFixed(2)),
   };
 }
 
-// ==========================================
-// 2. MODEL B: EQUALIZED WAGE-ANCHORED MODEL (Opportunity Cost Scaling)
-// ==========================================
 export interface WageOutput {
   modelName: string;
   adjustedReward: number;
@@ -40,34 +64,24 @@ export interface WageOutput {
   scalingMultiplier: number;
 }
 
-export function evaluateWageModel(baseReward: number, countryCode: string): WageOutput {
-  // Mapping local daily wages in USD
-  const wageTable: Record<string, number> = {
-    "+63": 15.00,  // Philippines (~$15/day)
-    "+965": 85.00, // Kuwait (~$85/day)
-    "+1": 110.00,  // USA (~$110/day)
-    "DEFAULT": 30.00,
-  };
-
-  const localWage = wageTable[countryCode] || wageTable["DEFAULT"];
-  
-  // 🛡️ INVERTED LOGIC: Higher local wages get a higher multiplier to offset opportunity cost
-  // Baseline reference set against a lower anchor (e.g., $15 baseline)
-  const baselineWage = 15.00;
-  const scalingMultiplier = Math.max(1.0, localWage / baselineWage);
-  const adjustedReward = baseReward * scalingMultiplier;
+export function evaluateWageModel(
+  baseReward: number,
+  countryCode: string
+): WageOutput {
+  const ppp = computeClampedTruePppMultiplier(countryCode);
+  const wageFactor = Math.max(
+    PPP_MIN_CLAMP,
+    Math.min(PPP_MAX_CLAMP, Number(Math.pow(35.0 / ppp.dailyWageUsd, 0.6).toFixed(4)))
+  );
 
   return {
-    modelName: "MODEL_B_EQUALIZED_WAGE",
-    adjustedReward: Math.round(adjustedReward * 10000) / 10000,
-    localDailyWageUSD: localWage,
-    scalingMultiplier: Math.round(scalingMultiplier * 100) / 100,
+    modelName: "MODEL_B_PPP_WAGE_PARITY_CLAMPED",
+    adjustedReward: Math.round(baseReward * wageFactor * 10000) / 10000,
+    localDailyWageUSD: ppp.dailyWageUsd,
+    scalingMultiplier: Number(wageFactor.toFixed(2)),
   };
 }
 
-// ==========================================
-// 3. MODEL C: COMBINED EQUALIZED COMPOSITE MODEL
-// ==========================================
 export interface CombinedOutput {
   modelName: string;
   adjustedReward: number;
@@ -76,19 +90,19 @@ export interface CombinedOutput {
   compositeMultiplier: number;
 }
 
-export function evaluateCombinedModel(baseReward: number, countryCode: string): CombinedOutput {
+export function evaluateCombinedModel(
+  baseReward: number,
+  countryCode: string
+): CombinedOutput {
   const fxResult = evaluateExchangeRateModel(baseReward, countryCode);
   const wageResult = evaluateWageModel(baseReward, countryCode);
-
-  // Harmonized composite weight favoring structural wage opportunity cost (60%) and FX strength (40%)
-  const compositeMultiplier = (fxResult.scalingMultiplier * 0.4) + (wageResult.scalingMultiplier * 0.6);
-  const adjustedReward = baseReward * compositeMultiplier;
+  const ppp = computeClampedTruePppMultiplier(countryCode);
 
   return {
-    modelName: "MODEL_C_EQUALIZED_COMPOSITE",
-    adjustedReward: Math.round(adjustedReward * 10000) / 10000,
+    modelName: "MODEL_C_TRUE_PPP_ANNEX_A1",
+    adjustedReward: Math.round(baseReward * ppp.clampedMultiplier * 10000) / 10000,
     fxMultiplier: fxResult.scalingMultiplier,
     wageMultiplier: wageResult.scalingMultiplier,
-    compositeMultiplier: Math.round(compositeMultiplier * 100) / 100,
+    compositeMultiplier: Number(ppp.clampedMultiplier.toFixed(2)),
   };
 }

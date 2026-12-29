@@ -9,8 +9,11 @@ import {
   canFinalizeAutoRelease,
   DEFAULT_DELIVERY_AUTORELEASE_MS,
   DEFAULT_DISPUTE_SLA_MS,
+  DEFAULT_INSPECTION_REMINDER_THRESHOLD_MS,
   evaluateDisputeSlaAction,
+  evaluateEscrowInspectionReminder,
   evaluateEscrowTimelockAction,
+  isCronPiPortalNotificationsEnabled,
   reconcileEscrowAgainstHorizon,
 } from "../lib/escrow/timelockEngine";
 
@@ -259,4 +262,78 @@ console.log("=== ESCROW 48H TIMELOCK, DISPUTE SLA & LEDGER RECONCILIATION VERIFI
   console.log("  [PASS] 8. Fail-closed Mainnet & Soroban settlement gate verified");
 }
 
-console.log("\nALL 8 ESCROW TIMELOCK & RECONCILIATION TESTS PASSED.");
+// 9. Opt-in Pi Notification Center webhook gate & 48h closing-window inspection reminder
+{
+  assert.equal(isCronPiPortalNotificationsEnabled({}), false);
+  assert.equal(
+    isCronPiPortalNotificationsEnabled({ ENABLE_CRON_PI_NOTIFICATIONS: "false" }),
+    false
+  );
+  assert.equal(
+    isCronPiPortalNotificationsEnabled({ ENABLE_CRON_PI_NOTIFICATIONS: "true" }),
+    true
+  );
+
+  // Outside 12h closing threshold (e.g. 30h remaining) -> no reminder
+  const earlyWait = evaluateEscrowTimelockAction({
+    escrowId: "ESC_EARLY_WAIT",
+    status: "LOCKED",
+    hasActiveDispute: false,
+    timelockExpiresAt: BASE_NOW - 1_000,
+    sellerDeliveredAt: BASE_NOW - (DEFAULT_DELIVERY_AUTORELEASE_MS - 30 * 3_600_000),
+    nowMs: BASE_NOW,
+  });
+  const earlyReminder = evaluateEscrowInspectionReminder({
+    evaluation: earlyWait,
+    alreadyRemindedWithinWindow: false,
+    cronPiNotificationsEnabled: true,
+  });
+  assert.equal(earlyReminder.shouldRemindInApp, false);
+  assert.equal(earlyReminder.shouldDispatchPiPortalWebhook, false);
+  assert.equal(earlyReminder.reason, "SKIP_OUTSIDE_CLOSING_THRESHOLD");
+
+  // Inside 12h closing threshold with flag disabled -> local inbox only, zero Pi Portal webhook
+  const closingWait = evaluateEscrowTimelockAction({
+    escrowId: "ESC_CLOSING_WAIT",
+    status: "LOCKED",
+    hasActiveDispute: false,
+    timelockExpiresAt: BASE_NOW - 1_000,
+    sellerDeliveredAt:
+      BASE_NOW -
+      (DEFAULT_DELIVERY_AUTORELEASE_MS - DEFAULT_INSPECTION_REMINDER_THRESHOLD_MS + 60_000),
+    nowMs: BASE_NOW,
+  });
+  const localOnlyReminder = evaluateEscrowInspectionReminder({
+    evaluation: closingWait,
+    alreadyRemindedWithinWindow: false,
+    cronPiNotificationsEnabled: false,
+  });
+  assert.equal(localOnlyReminder.shouldRemindInApp, true);
+  assert.equal(localOnlyReminder.shouldDispatchPiPortalWebhook, false);
+
+  // Inside 12h closing threshold with opt-in flag enabled -> both local inbox & Pi Portal webhook eligible
+  const liveWebhookReminder = evaluateEscrowInspectionReminder({
+    evaluation: closingWait,
+    alreadyRemindedWithinWindow: false,
+    cronPiNotificationsEnabled: true,
+  });
+  assert.equal(liveWebhookReminder.shouldRemindInApp, true);
+  assert.equal(liveWebhookReminder.shouldDispatchPiPortalWebhook, true);
+  assert.equal(liveWebhookReminder.remainingHours, 12);
+
+  // Deduplicated within 24h audit window -> suppressed
+  const dedupSuppressed = evaluateEscrowInspectionReminder({
+    evaluation: closingWait,
+    alreadyRemindedWithinWindow: true,
+    cronPiNotificationsEnabled: true,
+  });
+  assert.equal(dedupSuppressed.shouldRemindInApp, false);
+  assert.equal(dedupSuppressed.shouldDispatchPiPortalWebhook, false);
+  assert.equal(dedupSuppressed.reason, "SKIP_ALREADY_REMINDED_RECENTLY");
+
+  console.log(
+    "  [PASS] 9. Opt-in Pi Notification Center cron gate & 12h closing inspection reminder verified"
+  );
+}
+
+console.log("\nALL 9 ESCROW TIMELOCK & RECONCILIATION TESTS PASSED.");

@@ -59,38 +59,47 @@ export function LanguageProvider({
   const [locale, setLocaleState] = useState<LocaleCode>(DEFAULT_LOCALE);
   const [autoDetect, setAutoDetectState] = useState<boolean>(false);
   const [detectedLocale, setDetectedLocale] = useState<LocaleCode>(DEFAULT_LOCALE);
+  const [hydrated, setHydrated] = useState<boolean>(false);
 
   useEffect(() => {
-  const phoneLocale = detectBrowserLocale();
-  setDetectedLocale(phoneLocale);
+    const phoneLocale = detectBrowserLocale();
+    setDetectedLocale(phoneLocale);
+    let initialLocale: LocaleCode = DEFAULT_LOCALE;
 
-  try {
-    const savedAuto = window.localStorage.getItem(AUTO_STORAGE_KEY) === "true";
-    if (savedAuto) {
-      setAutoDetectState(true);
-      setLocaleState(phoneLocale);
-      return;
+    try {
+      const savedAuto = window.localStorage.getItem(AUTO_STORAGE_KEY) === "true";
+      if (savedAuto) {
+        setAutoDetectState(true);
+        initialLocale = phoneLocale;
+      } else {
+        const saved =
+          window.localStorage.getItem(STORAGE_KEY) ||
+          window.localStorage.getItem(LEGACY_STORAGE_KEY);
+
+        if (saved && isSupportedLocale(saved)) {
+          initialLocale = saved;
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted WebViews
     }
 
-    const saved =
-      window.localStorage.getItem(STORAGE_KEY) ||
-      window.localStorage.getItem(LEGACY_STORAGE_KEY);
-
-    if (saved && isSupportedLocale(saved)) {
-      setLocaleState(saved);
+    const initialMeta = getLocaleMeta(initialLocale);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = initialMeta.code;
+      document.documentElement.dir = initialMeta.dir;
     }
-  } catch {
-    // Ignore storage access errors in restricted WebViews
-  }
-}, []);
+    setLocaleState(initialLocale);
+    setHydrated(true);
+  }, []);
 
   const meta = useMemo(() => getLocaleMeta(locale), [locale]);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!hydrated || typeof document === "undefined") return;
     document.documentElement.lang = meta.code;
     document.documentElement.dir = meta.dir;
-  }, [meta]);
+  }, [meta, hydrated]);
 
  const setLocale = useCallback((next: LocaleCode) => {
   if (!isSupportedLocale(next)) return;

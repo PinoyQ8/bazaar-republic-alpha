@@ -19,7 +19,15 @@ const LOCALES: Array<{ code: string; dir: "ltr" | "rtl" }> = [
   { code: "zh", dir: "ltr" },
 ];
 
-const ROUTES = ["/", "/marketplace", "/demo/test-lab", "/privacy", "/terms"];
+const ROUTES = [
+  "/",
+  "/marketplace",
+  "/academy/marketplace",
+  "/academy/ecosystem-utility",
+  "/demo/test-lab",
+  "/privacy",
+  "/terms",
+];
 
 test.use({
   viewport: { width: 384, height: 854 },

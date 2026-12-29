@@ -14,6 +14,11 @@ import {
   type MarketplaceCategory,
 } from "@/lib/marketplace/categories";
 import { validateMarketplaceMediaUrl } from "@/lib/marketplace/commerceGuards";
+import {
+  evaluateCountryAdaptiveTax,
+  type BuyerAudienceType,
+  type MerchantTaxStatus,
+} from "@/lib/fiscal/countryAdaptiveTaxEngine";
 
 function safeRevalidatePath(p: string) {
   try {
@@ -176,7 +181,14 @@ export async function toggleListingStatus(listingId: string, providerId: string,
 export async function executeMarketTransaction(
   buyerId: string, 
   merchantId: string, 
-  pricePi: number
+  pricePi: number,
+  fiscalOptions?: {
+    merchantCountry?: string | null;
+    buyerCountry?: string | null;
+    category?: MarketplaceCategory | string | null;
+    merchantTaxStatus?: MerchantTaxStatus;
+    buyerAudience?: BuyerAudienceType;
+  }
 ) {
   try {
     const isConnected = await connectDB();
@@ -232,26 +244,53 @@ export async function executeMarketTransaction(
       };
     }
 
-    // 🛡️ 1. TRUST SHIELD & CONVERSION
+    // 🛡️ 1. TRUST SHIELD & COUNTRY-ADAPTIVE DYNAMIC TAXATION (10^7 BigInt Stroops)
     const buyerTS = buyer.trust_score || buyer.trustScore || 10;
     const MBZR_CONVERSION_RATIO = 1000;
-    const grossTotalMBZR = pricePi * MBZR_CONVERSION_RATIO;
+    const SUBUNITS_PER_MBZR_NUM = 10_000_000;
 
-    // 🛡️ 2. TRIPLE-LEDGER MATH & REPUBLIC SHIELD INJECTION
-    const EVAT_RATE = 0.12; // 12% Global e-VAT
-    const BASE_SERVICE_TAX = 0.08; // 8% DAO Tax
-    const TRUST_SHIELD = (buyerTS / 100) * 0.05; // Up to 5% Tax Reduction
-    const DYNAMIC_SERVICE_TAX = BASE_SERVICE_TAX - TRUST_SHIELD;
+    const resolvedMerchantCountry =
+      fiscalOptions?.merchantCountry ??
+      (merchant as any)?.kycCountryCode ??
+      (merchant as any)?.countryCode ??
+      process.env.STORE_COUNTRY_CODE ??
+      "UNSPECIFIED";
+    const resolvedBuyerCountry =
+      fiscalOptions?.buyerCountry ??
+      (buyer as any)?.kycCountryCode ??
+      (buyer as any)?.countryCode ??
+      resolvedMerchantCountry;
 
-    const eVatAmount = Number((grossTotalMBZR * EVAT_RATE).toFixed(2));
-    const totalServiceTax = Number((grossTotalMBZR * DYNAMIC_SERVICE_TAX).toFixed(2));
-    
-    // 🏥 THE REPUBLIC SHIELD SIPHON (80/20 Split)
-    const daoOperations = Number((totalServiceTax * 0.80).toFixed(2));
-    const republicShieldVault = Number((totalServiceTax * 0.20).toFixed(2));
+    const taxQuote = evaluateCountryAdaptiveTax({
+      amountPi: pricePi,
+      merchantCountry: resolvedMerchantCountry,
+      buyerCountry: resolvedBuyerCountry,
+      category: fiscalOptions?.category ?? "LOCAL_RETAIL",
+      buyerAudience: fiscalOptions?.buyerAudience ?? "BUYER",
+      merchantTaxStatus: fiscalOptions?.merchantTaxStatus ?? "REGISTERED",
+      pricingMode: "TAX_INCLUSIVE",
+      protocolLevySchedule: "QUAD_LEDGER_SERVICE_800",
+      trustScore: buyerTS,
+    });
 
-    const unitPriceYield = Number((grossTotalMBZR - eVatAmount - totalServiceTax).toFixed(2));
-    const subsidyValue = Number((grossTotalMBZR * TRUST_SHIELD).toFixed(2));
+    const toMbzr2 = (subunits: bigint) =>
+      Number((Number(subunits) / SUBUNITS_PER_MBZR_NUM).toFixed(2));
+
+    const grossTotalMBZR = toMbzr2(taxQuote.buyerTotalPayableMbzrSubunits);
+    const eVatAmount = toMbzr2(taxQuote.countryTaxMbzrSubunits);
+    const totalServiceTax = toMbzr2(taxQuote.protocolLevyMbzrSubunits);
+    const daoOperations = toMbzr2(taxQuote.protocolPrimaryPoolPiStroops * 1_000n);
+    const republicShieldVault = toMbzr2(taxQuote.protocolSecondaryPoolPiStroops * 1_000n);
+    const unitPriceYield = toMbzr2(taxQuote.merchantNetRevenueMbzrSubunits);
+    const totalRebateBps =
+      taxQuote.protocolLevy.trustShieldRebateBps +
+      taxQuote.protocolLevy.countryTaxCushionRebateBps;
+    const subsidyValue = Number(
+      ((pricePi * MBZR_CONVERSION_RATIO * totalRebateBps) / 10_000).toFixed(2)
+    );
+    const dynamicServiceRatePct = (
+      taxQuote.protocolLevy.effectiveProtocolLevyBps / 100
+    ).toFixed(2);
 
     // 🛡️ 3. LIQUIDITY VERIFICATION
     if ((buyer.mbzrBalance || 0) < grossTotalMBZR) {
@@ -295,11 +334,11 @@ export async function executeMarketTransaction(
       timestamp: Date.now()
     } as any);
 
-    console.log(`[MESH-ADJUDICATOR] 📊 TRANSPARENCY BREAKDOWN (Gross: ${grossTotalMBZR} mBZR)`);
-    console.log(`[MESH-ADJUDICATOR] 1. Merchant Unit Price : ${unitPriceYield} mBZR`);
+    console.log(`[MESH-ADJUDICATOR] 📊 TRANSPARENCY BREAKDOWN (Gross: ${grossTotalMBZR} mBZR · Jurisdiction: ${taxQuote.taxingJurisdictionCode})`);
+    console.log(`[MESH-ADJUDICATOR] 1. Merchant Net Revenue : ${unitPriceYield} mBZR`);
     console.log(`[MESH-ADJUDICATOR] 2. DAO Operations Vault : ${daoOperations} mBZR`);
     console.log(`[MESH-ADJUDICATOR] 3. Republic Shield Vault: ${republicShieldVault} mBZR`);
-    console.log(`[MESH-ADJUDICATOR] 4. Government e-VAT    : ${eVatAmount} mBZR`);
+    console.log(`[MESH-ADJUDICATOR] 4. Merchant Tax Reserve : ${eVatAmount} mBZR (${taxQuote.profile.taxAuthorityLabel} ${(taxQuote.effectiveCountryTaxBps / 100).toFixed(2)}%)`);
     console.log(`[MESH-MARKET] 🟢 Tx Cleared & Logged: ${txId}`);
 
    // 🛡️ 6. PROTOCOL 28 ESCROW BRIDGE (PRISMA DUAL-WRITE)
@@ -371,7 +410,12 @@ export async function executeMarketTransaction(
         daoOperations: daoOperations,
         republicShield: republicShieldVault,
         eVat: eVatAmount,
-        dynamicTaxRate: `${(DYNAMIC_SERVICE_TAX * 100).toFixed(1)}%`,
+        dynamicTaxRate: `${dynamicServiceRatePct}%`,
+        taxJurisdiction: taxQuote.taxingJurisdictionCode,
+        taxAuthorityLabel: taxQuote.profile.taxAuthorityLabel,
+        countryTaxRate: `${(taxQuote.effectiveCountryTaxBps / 100).toFixed(2)}%`,
+        nexusRule: taxQuote.nexusRule,
+        fiscalSealHash: taxQuote.receipt.fiscalSealHash,
         currency: 'mBZR'
       }
     };

@@ -4,8 +4,10 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 export type NotificationEventType =
   | "ORDER_LOCKED"
   | "SELLER_DELIVERED"
+  | "INSPECTION_WINDOW_CLOSING"
   | "DISPUTE_OPENED"
   | "SELLER_DISPUTE_RESPONSE"
+  | "DISPUTE_QUORUM_READY"
   | "ESCROW_RELEASED"
   | "ESCROW_REFUNDED"
   | "ORDER_MESSAGE"
@@ -32,8 +34,10 @@ const InAppNotificationSchema = new Schema<IInAppNotification>(
       enum: [
         "ORDER_LOCKED",
         "SELLER_DELIVERED",
+        "INSPECTION_WINDOW_CLOSING",
         "DISPUTE_OPENED",
         "SELLER_DISPUTE_RESPONSE",
+        "DISPUTE_QUORUM_READY",
         "ESCROW_RELEASED",
         "ESCROW_REFUNDED",
         "ORDER_MESSAGE",

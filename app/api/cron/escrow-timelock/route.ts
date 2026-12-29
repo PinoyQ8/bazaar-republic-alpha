@@ -20,7 +20,10 @@ import {
 import { isValidSorobanAddress } from "@/lib/protocol30";
 import { recordEscrowAuditLog } from "@/lib/escrow/escrowAuth";
 import { executeEscrowA2USettlement } from "@/lib/pi/escrowA2u";
-import { notifyEscrowLifecycleEvent } from "@/lib/pi/notifications";
+import {
+  notifyEscrowInspectionClosingViaRetentionFlywheel,
+  notifyEscrowLifecycleEvent,
+} from "@/lib/pi/notifications";
 import { resolveMeshNetwork } from "@/lib/pi/paymentEnv";
 import {
   applyEscrowTrustScoreDelta,
@@ -31,7 +34,9 @@ import {
   canFinalizeAutoRelease,
   DEFAULT_SWEEP_LEASE_MS,
   evaluateDisputeSlaAction,
+  evaluateEscrowInspectionReminder,
   evaluateEscrowTimelockAction,
+  isCronPiPortalNotificationsEnabled,
 } from "@/lib/escrow/timelockEngine";
 
 export const dynamic = "force-dynamic";
@@ -103,6 +108,7 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
     String(process.env.ENABLE_ESCROW_A2U_PAYOUT || "")
       .trim()
       .toLowerCase() === "true";
+  const cronPiNotificationsEnabled = isCronPiPortalNotificationsEnabled();
   const activeVaultContractId = resolveVaultContractId();
 
   // 1. Load LOCKED escrows and recent delivery/alert audit logs
@@ -122,6 +128,7 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
             action: {
               in: [
                 "ESCROW_SELLER_DELIVERED",
+                "ESCROW_INSPECTION_CLOSING_ALERT",
                 "ESCROW_UNDELIVERED_EXPIRED_ALERT",
                 "ESCROW_DISPUTE_SLA_ESCALATED",
                 "ESCROW_DISPUTE_QUORUM_READY",
@@ -169,6 +176,8 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
   let releasedCount = 0;
   let deferredCount = 0;
   let undeliveredFlaggedCount = 0;
+  let inspectionRemindersCount = 0;
+  let piPortalDeliveredCount = 0;
 
   for (const escrow of lockedEscrows) {
     const eid = String(escrow.escrowId || "").trim();
@@ -206,7 +215,7 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
           },
         });
 
-        void notifyEscrowLifecycleEvent({
+        const notifyRes = await notifyEscrowLifecycleEvent({
           event: "ORDER_LOCKED",
           escrowId: eid,
           amountPi: Number(escrow.amount || 0),
@@ -214,13 +223,63 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
           note: "48h timelock elapsed without delivery confirmation — review or open dispute.",
           subroute: `/orders/${encodeURIComponent(eid)}`,
           reqHeaders: req.headers,
+          explicitNetwork: network,
+          piPortalEnabled: cronPiNotificationsEnabled,
         });
+        piPortalDeliveredCount += notifyRes.deliveredCount;
       }
       escrowResults.push({
         escrowId: eid,
         decision: evaluation.decision,
         dryRun,
         reason: evaluation.reason,
+      });
+      continue;
+    }
+
+    if (evaluation.decision === "WAIT_TIMELOCK") {
+      const reminderDedupKey = `ESCROW_INSPECTION_CLOSING_ALERT:${eid}`;
+      const reminder = evaluateEscrowInspectionReminder({
+        evaluation,
+        alreadyRemindedWithinWindow: recentAlertByKey.has(reminderDedupKey),
+        cronPiNotificationsEnabled,
+      });
+
+      if (reminder.shouldRemindInApp) {
+        inspectionRemindersCount += 1;
+        if (!dryRun) {
+          recentAlertByKey.add(reminderDedupKey);
+          await recordEscrowAuditLog({
+            action: "ESCROW_INSPECTION_CLOSING_ALERT",
+            nodeId: "CRON_ESCROW_TIMELOCK",
+            payload: {
+              escrowId: eid,
+              remainingHours: reminder.remainingHours,
+              piPortalDispatched: reminder.shouldDispatchPiPortalWebhook,
+            },
+          });
+
+          const reminderNotifyRes =
+            await notifyEscrowInspectionClosingViaRetentionFlywheel({
+              escrowId: eid,
+              amountPi: Number(escrow.amount || 0),
+              buyerCandidate: escrow.consumerUid,
+              remainingHours: reminder.remainingHours,
+              subroute: `/orders/${encodeURIComponent(eid)}`,
+              piPortalEnabled: cronPiNotificationsEnabled,
+              explicitNetwork: network,
+              reqHeaders: req.headers,
+            });
+          piPortalDeliveredCount += reminderNotifyRes.deliveredCount;
+        }
+      }
+
+      escrowResults.push({
+        escrowId: eid,
+        decision: evaluation.decision,
+        remainingMs: evaluation.remainingMs,
+        inspectionReminderQueued: reminder.shouldRemindInApp,
+        piPortalWebhookEligible: reminder.shouldDispatchPiPortalWebhook,
       });
       continue;
     }
@@ -428,7 +487,7 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
       },
     });
 
-    void notifyEscrowLifecycleEvent({
+    const releaseNotifyRes = await notifyEscrowLifecycleEvent({
       event: "ESCROW_RELEASED",
       escrowId: eid,
       amountPi,
@@ -436,7 +495,10 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
       note: "48h post-delivery timelock elapsed with zero disputes — funds auto-released.",
       subroute: `/orders/${encodeURIComponent(eid)}`,
       reqHeaders: req.headers,
+      explicitNetwork: network,
+      piPortalEnabled: cronPiNotificationsEnabled,
     });
+    piPortalDeliveredCount += releaseNotifyRes.deliveredCount;
 
     releasedCount += 1;
     escrowResults.push({
@@ -488,7 +550,7 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
           },
         });
 
-        void notifyEscrowLifecycleEvent({
+        const escalateNotifyRes = await notifyEscrowLifecycleEvent({
           event: "DISPUTE_OPENED",
           escrowId: eid,
           amountPi: Number(dispute.escrowLock?.amount || 0),
@@ -500,7 +562,10 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
           note: "72h 5-Elder dispute SLA elapsed — Steward/Elder vote required.",
           subroute: `/orders/${encodeURIComponent(eid)}`,
           reqHeaders: req.headers,
+          explicitNetwork: network,
+          piPortalEnabled: cronPiNotificationsEnabled,
         });
+        piPortalDeliveredCount += escalateNotifyRes.deliveredCount;
       }
     } else if (sla.decision === "READY_QUORUM_FINALIZE") {
       quorumReadyCount += 1;
@@ -516,6 +581,22 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
             votesForMerchant: dispute.votesForMerchant,
           },
         });
+
+        const quorumNotifyRes = await notifyEscrowLifecycleEvent({
+          event: "DISPUTE_QUORUM_READY",
+          escrowId: eid,
+          amountPi: Number(dispute.escrowLock?.amount || 0),
+          recipientCandidates: [
+            dispute.escrowLock?.consumerUid,
+            dispute.escrowLock?.providerId,
+          ],
+          note: `3-of-5 Elder quorum reached for ${sla.winningSide}.`,
+          subroute: `/orders/${encodeURIComponent(eid)}`,
+          reqHeaders: req.headers,
+          explicitNetwork: network,
+          piPortalEnabled: cronPiNotificationsEnabled,
+        });
+        piPortalDeliveredCount += quorumNotifyRes.deliveredCount;
       }
     }
 
@@ -537,9 +618,12 @@ async function runEscrowTimelockSweep(req: NextRequest, dryRun: boolean) {
       releasedCount,
       deferredCount,
       undeliveredFlaggedCount,
+      inspectionRemindersCount,
       scannedDisputes: openDisputes.length,
       escalatedDisputesCount,
       quorumReadyCount,
+      cronPiNotificationsEnabled,
+      piPortalDeliveredCount,
     },
     escrows: escrowResults,
     disputes: disputeResults,
