@@ -378,6 +378,30 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // 4b. Multi-tenant B2B Partner Escrow Gateway (/api/b2b/v1/*):
+  // Server-to-server external Pi App backends do not carry browser `bzr_passport` cookies;
+  // enforce presence of all 4 cryptographic B2B HMAC headers at the Edge and delegate
+  // constant-time tenant HMAC + body SHA-256 + anti-replay nonce verification to route handlers.
+  if (pathname.startsWith("/api/b2b/v1/")) {
+    const partnerId = (req.headers.get("x-bazaar-partner-id") || "").trim();
+    const ts = (req.headers.get("x-bazaar-timestamp") || "").trim();
+    const nonce = (req.headers.get("x-bazaar-nonce") || "").trim();
+    const sig = (req.headers.get("x-bazaar-signature") || "").trim();
+
+    if (!partnerId || !ts || !nonce || !sig) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "B2B_SIGNATURE_HEADERS_REQUIRED",
+          message:
+            "Required headers: x-bazaar-partner-id, x-bazaar-timestamp, x-bazaar-nonce, x-bazaar-signature.",
+        },
+        { status: 401 }
+      );
+    }
+    return NextResponse.next();
+  }
+
   // 5. Unified cryptographic cookie verification (bzr_passport & mesh_session)
   const [passport, meshSession] = await Promise.all([
     verifyPassportCookie(req.cookies.get(PASSPORT_COOKIE_NAME)?.value),

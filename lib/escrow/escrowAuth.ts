@@ -416,7 +416,12 @@ export async function recordEscrowAuditLog(params: {
     | "ESCROW_TIMELOCK_AUTORELEASED"
     | "ESCROW_DISPUTE_SLA_ESCALATED"
     | "ESCROW_DISPUTE_QUORUM_READY"
-    | "LEDGER_RECONCILIATION_DRIFT_REPORT";
+    | "LEDGER_RECONCILIATION_DRIFT_REPORT"
+    | "B2B_ESCROW_CREATED"
+    | "B2B_ESCROW_DELIVERED"
+    | "B2B_ESCROW_RELEASED"
+    | "B2B_ESCROW_DISPUTED"
+    | "B2B_ESCROW_REFUNDED";
   nodeId: string;
   payload: Record<string, unknown>;
 }): Promise<void> {
