@@ -79,6 +79,10 @@ const SUITES = [
     name: "Pi Ecosystem Utility, Pioneer Retention & RFC-004 Subscription Rail",
     script: "scripts/verify-pi-ecosystem-retention.ts",
   },
+  {
+    name: "Pi Mainnet On-Chain Data Analytics & 100B Supply Audit",
+    script: "scripts/verify-pi-mainnet-analytics.ts",
+  },
 ];
 
 let passed = 0;
