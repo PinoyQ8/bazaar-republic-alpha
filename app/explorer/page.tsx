@@ -332,6 +332,30 @@ export default function PiExplorerPage() {
           </a>
         </section>
 
+        {/* Deep-Link to Interactive Mainnet Data Analysis & 100B Supply Audit */}
+        <Link
+          href="/explorer/analytics"
+          className="block rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-950/35 via-slate-900 to-cyan-950/30 px-3.5 py-3 hover:border-amber-400/60 transition-colors"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-amber-300 font-semibold">
+                Mainnet R&amp;D Lab · Protocol P{p?.currentProtocolVersion ?? 28}
+              </div>
+              <div className="text-xs sm:text-sm font-bold text-slate-100 truncate mt-0.5">
+                Pi Mainnet Data Analysis &amp; 100B Genesis Supply Audit
+              </div>
+              <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                Live 65B/20B/10B/5B vault reconciliation, migration buffers &amp; macro simulator
+              </div>
+            </div>
+            <span className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-mono font-semibold text-amber-200">
+              <span>Analyze</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0 rtl:rotate-180" />
+            </span>
+          </div>
+        </Link>
+
         {/* On-Chain Verify / Lookup Form */}
         <section
           aria-label="Verify Transaction, Account, or Ledger"
