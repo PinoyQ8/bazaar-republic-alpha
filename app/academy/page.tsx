@@ -1323,6 +1323,28 @@ export default function AcademyPage() {
           </span>
           <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
         </Link>
+        <Link
+          href="/academy/ecosystem-utility"
+          className="w-full min-h-11 px-3 py-2 rounded-xl border border-amber-800/70 bg-slate-950 hover:border-amber-600 text-amber-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Sparkles className="w-4 h-4 shrink-0 text-amber-400" />
+            <span className="truncate">
+              {locale === 'ar'
+                ? 'مركز منفعة نظام Pi واستبقاء الرواد'
+                : locale === 'tl'
+                ? 'Pi Ecosystem Utility & Retention Hub'
+                : locale === 'es'
+                ? 'Centro de Utilidad y Retención Pi'
+                : locale === 'id'
+                ? 'Pusat Utilitas & Retensi Ekosistem Pi'
+                : locale === 'zh'
+                ? 'Pi 生态实用性与先锋留存中心'
+                : 'Pi Ecosystem Utility & Pioneer Retention Hub'}
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
+        </Link>
       </section>
 
       {/* 5. Community Support Note */}

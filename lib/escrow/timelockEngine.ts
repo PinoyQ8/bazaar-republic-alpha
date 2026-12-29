@@ -5,6 +5,7 @@
 //  3. DB <-> Pi Horizon ledger reconciliation & drift classification
 
 export const DEFAULT_DELIVERY_AUTORELEASE_MS = 48 * 60 * 60 * 1000; // 48 hours
+export const DEFAULT_INSPECTION_REMINDER_THRESHOLD_MS = 12 * 60 * 60 * 1000; // Final 12h of 48h buyer inspection window
 export const DEFAULT_DISPUTE_SLA_MS = 72 * 60 * 60 * 1000; // 72 hours
 export const DEFAULT_SWEEP_LEASE_MS = 10 * 60 * 1000; // 10 minutes
 export const ELDER_QUORUM_THRESHOLD = 3; // 3 of 5 Elders
@@ -394,5 +395,88 @@ export function canFinalizeAutoRelease(params: {
   return {
     allowed: true,
     reason: "SETTLEMENT_VERIFIED",
+  };
+}
+
+export interface EscrowInspectionReminderEvaluation {
+  shouldRemindInApp: boolean;
+  shouldDispatchPiPortalWebhook: boolean;
+  remainingHours: number;
+  reason:
+    | "ELIGIBLE_CLOSING_INSPECTION_REMINDER"
+    | "SKIP_NOT_IN_INSPECTION_WINDOW"
+    | "SKIP_OUTSIDE_CLOSING_THRESHOLD"
+    | "SKIP_ALREADY_REMINDED_RECENTLY";
+}
+
+/**
+ * Opt-in server feature flag controlling whether scheduled cron workers dispatch
+ * outbound `POST https://api.minepi.com/v2/in_app_notifications/notify` webhooks.
+ * Defaults to `false` (local inbox & audit seal only) unless `ENABLE_CRON_PI_NOTIFICATIONS="true"`.
+ */
+export function isCronPiPortalNotificationsEnabled(
+  env?: Record<string, string | undefined>
+): boolean {
+  const source = env ?? process.env;
+  return (
+    String(source.ENABLE_CRON_PI_NOTIFICATIONS || "")
+      .trim()
+      .toLowerCase() === "true"
+  );
+}
+
+/**
+ * Evaluates whether a Buyer currently inside the 48h post-delivery `WAIT_TIMELOCK` window
+ * should receive a proactive closing-window inspection reminder (default: final 12 hours),
+ * deduplicated across a 24h audit window and gated by `ENABLE_CRON_PI_NOTIFICATIONS`.
+ */
+export function evaluateEscrowInspectionReminder(params: {
+  evaluation: EscrowTimelockEvaluation;
+  alreadyRemindedWithinWindow: boolean;
+  cronPiNotificationsEnabled: boolean;
+  reminderThresholdMs?: number;
+}): EscrowInspectionReminderEvaluation {
+  const thresholdMs =
+    typeof params.reminderThresholdMs === "number" && params.reminderThresholdMs > 0
+      ? params.reminderThresholdMs
+      : DEFAULT_INSPECTION_REMINDER_THRESHOLD_MS;
+
+  if (params.evaluation.decision !== "WAIT_TIMELOCK" || params.evaluation.remainingMs <= 0) {
+    return {
+      shouldRemindInApp: false,
+      shouldDispatchPiPortalWebhook: false,
+      remainingHours: 0,
+      reason: "SKIP_NOT_IN_INSPECTION_WINDOW",
+    };
+  }
+
+  const remainingHours = Math.max(
+    1,
+    Math.ceil(params.evaluation.remainingMs / 3_600_000)
+  );
+
+  if (params.evaluation.remainingMs > thresholdMs) {
+    return {
+      shouldRemindInApp: false,
+      shouldDispatchPiPortalWebhook: false,
+      remainingHours,
+      reason: "SKIP_OUTSIDE_CLOSING_THRESHOLD",
+    };
+  }
+
+  if (params.alreadyRemindedWithinWindow) {
+    return {
+      shouldRemindInApp: false,
+      shouldDispatchPiPortalWebhook: false,
+      remainingHours,
+      reason: "SKIP_ALREADY_REMINDED_RECENTLY",
+    };
+  }
+
+  return {
+    shouldRemindInApp: true,
+    shouldDispatchPiPortalWebhook: Boolean(params.cronPiNotificationsEnabled),
+    remainingHours,
+    reason: "ELIGIBLE_CLOSING_INSPECTION_REMINDER",
   };
 }

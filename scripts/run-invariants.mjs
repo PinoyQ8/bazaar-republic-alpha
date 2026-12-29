@@ -71,6 +71,14 @@ const SUITES = [
     name: "Academy Virtual Marketplace Lab (48h Escrow, Chat, 5-Elder & Review)",
     script: "scripts/verify-virtual-marketplace-lab.ts",
   },
+  {
+    name: "Country-Adaptive Dynamic Taxation & Fiscal Cushion Engine",
+    script: "scripts/verify-country-adaptive-tax.ts",
+  },
+  {
+    name: "Pi Ecosystem Utility, Pioneer Retention & RFC-004 Subscription Rail",
+    script: "scripts/verify-pi-ecosystem-retention.ts",
+  },
 ];
 
 let passed = 0;
