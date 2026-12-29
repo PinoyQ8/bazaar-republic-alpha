@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext'; 
 
 interface HUDState {
-  totalEquity: number;
+  totalCollateral: number;
   activeFuel: number;
   vestingShield: number;
   healthFactor: number;
@@ -13,7 +13,7 @@ interface HUDState {
 export default function PioneerHUD() {
   const { pioneer } = useAuth(); 
   const [hudData, setHudData] = useState<HUDState>({
-    totalEquity: 0,
+    totalCollateral: 0,
     activeFuel: 0,
     vestingShield: 0,
     healthFactor: 150,
@@ -47,7 +47,8 @@ export default function PioneerHUD() {
         const payload = await res.json();
 
         setHudData({
-          totalEquity: payload.data?.totalEquity || 0,
+          totalCollateral:
+            payload.data?.totalCollateral ?? payload.data?.totalEquity ?? 0,
           activeFuel: payload.data?.activeFuel || 0,
           vestingShield: payload.data?.vestingShield || 0,
           healthFactor: payload.data?.healthFactor || 0,
@@ -84,11 +85,11 @@ export default function PioneerHUD() {
 
   return (
     <div className="flex flex-col items-center w-full max-w-[384px] p-6 bg-zinc-950 text-white font-mono border border-zinc-800 rounded-lg shadow-2xl">
-      {/* MACRO VIEW: Total Equity */}
+      {/* MACRO VIEW: Total Vault Collateral */}
       <div className="text-center mb-6">
-        <h2 className="text-zinc-400 text-sm tracking-widest uppercase mb-1">Total Network Equity</h2>
+        <h2 className="text-zinc-400 text-sm tracking-widest uppercase mb-1">Total Vault Collateral</h2>
         <div className="text-4xl font-bold text-emerald-400">
-          {hudData.totalEquity.toFixed(2)} <span className="text-lg text-emerald-600">Test-Pi</span>
+          {hudData.totalCollateral.toFixed(2)} <span className="text-lg text-emerald-600">Test-Pi</span>
         </div>
         
         {/* Dynamic Health Shield Indicator */}

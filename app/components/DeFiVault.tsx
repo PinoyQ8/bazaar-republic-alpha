@@ -67,7 +67,7 @@ export default function DeFiVault() {
 
     if (amount > availableSpace) {
       setMessage({ 
-        text: `EQUITY-FRACTURE: Cap breached. You can only lock an additional ${availableSpace.toLocaleString()} mBZR.`, 
+        text: `QUOTA-GUARD: Stake cap breached. You can only lock an additional ${availableSpace.toLocaleString()} mBZR.`, 
         type: "error" 
       });
       return;
@@ -131,7 +131,7 @@ export default function DeFiVault() {
             onChange={(e) => setStakeInput(e.target.value)}
             disabled={availableSpace === 0 || isProcessing}
             className="w-full bg-zinc-900 border border-zinc-700 p-3 rounded text-emerald-300 focus:outline-none focus:border-emerald-500 disabled:opacity-50 transition-colors"
-            placeholder={availableSpace === 0 ? "EQUITY CAP REACHED" : "0.00"}
+            placeholder={availableSpace === 0 ? "STAKE CAP REACHED" : "0.00"}
           />
         </div>
       </div>

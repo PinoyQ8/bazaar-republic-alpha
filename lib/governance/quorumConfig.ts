@@ -72,7 +72,12 @@ export function evaluateChamberQuorumAndApproval(
   const votesFor = Math.max(0, input.votesFor);
 
   const percentageBallots = Math.ceil(activePoolCount * quorumPctRequired);
-  const requiredBallots = Math.max(minQuorumCountRequired, percentageBallots);
+  const rawRequiredBallots = Math.max(minQuorumCountRequired, percentageBallots);
+  // Clamp to activePoolCount when positive so a 1-member chamber (e.g. FOUNDER) never deadlocks at 2.
+  const requiredBallots =
+    activePoolCount > 0
+      ? Math.min(activePoolCount, rawRequiredBallots)
+      : rawRequiredBallots;
 
   const participationPct =
     activePoolCount > 0

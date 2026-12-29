@@ -70,9 +70,12 @@ const TIER_BASE_WEIGHT: Record<string, number> = {
   PIONEER: 1.1,
   NOVICE: 1.2,
   ECO_DEVELOPER: 1.45,
+  DEFI_ARBITRAGEUR: 1.45,
+  MERCHANT: 1.45,
   ACADEMY_CORE: 1.45,
   MESH_VALIDATOR: 1.7,
   MESH_GUARDIAN: 1.7,
+  SERVICE_PROVIDER: 1.7,
   GENESIS: 2.0,
   GENESIS_100: 2.0,
   GENESIS_ELDER: 2.0,
@@ -80,6 +83,12 @@ const TIER_BASE_WEIGHT: Record<string, number> = {
   FOUNDER: 2.0,
   FOUNDER_DESCENDANT: 1.5,
 };
+
+const NODE_OPERATOR_TIERS = new Set<string>([
+  "MESH_VALIDATOR",
+  "MESH_GUARDIAN",
+  "SERVICE_PROVIDER",
+]);
 
 export function computeEquitableVoteWeight(
   node: Pick<
@@ -98,8 +107,12 @@ export function computeEquitableVoteWeight(
     return 0;
   }
 
-  const uptime = Number(node.uptimeShield ?? 0);
-  if (!Number.isFinite(uptime) || uptime < 85) {
+  const rawUptime = Number(node.uptimeShield ?? 0);
+  const uptime = Number.isFinite(rawUptime) ? rawUptime : 0;
+
+  // Enforce the 85% node-uptime hard gate ONLY on dedicated SoloHost/Validator tiers
+  // so mobile-only Citizens & Merchants are never silently zeroed out.
+  if (NODE_OPERATOR_TIERS.has(normalizedTier) && uptime < 85) {
     return 0;
   }
 
@@ -226,14 +239,16 @@ export function verifyVoterEligibility(
             "ACADEMY_CORE_QUALIFICATION_FAILED: Requires GENESIS_100-certified Modules 01–02 and TrustScore >= 75.",
         };
       }
-      if (chamber === "MERCHANT" && (node.stakedPi ?? 0) < 15) {
+      const hasMerchantStakeOrHighMerit =
+        (node.stakedPi ?? 0) >= 15 || (hasModule03 && node.trustScore >= 85);
+      if (chamber === "MERCHANT" && !hasMerchantStakeOrHighMerit) {
         return {
           eligible: false,
           chamber,
           weightMultiplier: 0,
           effectiveWeight: 0,
           reason:
-            "ACADEMY_CORE_MERCHANT_STAKE_FAILED: Merchant chamber voters require Stake >= 15 Pi.",
+            "ACADEMY_CORE_MERCHANT_STAKE_FAILED: Merchant chamber voters require Stake >= 15 Pi (or Module 03 + TrustScore >= 85).",
         };
       }
       if (chamber === "SERVICE_PROVIDER" && (node.uptimeShield ?? 0) < 90) {
@@ -256,12 +271,14 @@ export function verifyVoterEligibility(
 
     case "ECO_DEVELOPER":
     case "DEFI_ARBITRAGEUR":
-    case "MERCHANT":
+    case "MERCHANT": {
+      const hasMerchantQualification =
+        (node.stakedPi ?? 0) >= 15 || (hasModule03 && node.trustScore >= 85);
       if (
         !hasModule01 ||
         !hasModule02 ||
         node.trustScore < 75 ||
-        (node.stakedPi ?? 0) < 15
+        !hasMerchantQualification
       ) {
         return {
           eligible: false,
@@ -269,7 +286,7 @@ export function verifyVoterEligibility(
           weightMultiplier: 0,
           effectiveWeight: 0,
           reason:
-            "MERCHANT_QUALIFICATION_FAILED: Requires Modules 01–02, TrustScore >= 75, and Stake >= 15 Pi.",
+            "MERCHANT_QUALIFICATION_FAILED: Requires Modules 01–02, TrustScore >= 75, and Stake >= 15 Pi (or Module 03 + TrustScore >= 85).",
         };
       }
       return {
@@ -278,6 +295,7 @@ export function verifyVoterEligibility(
         weightMultiplier: 2.0,
         effectiveWeight,
       };
+    }
 
     case "MESH_GUARDIAN":
     case "MESH_VALIDATOR":

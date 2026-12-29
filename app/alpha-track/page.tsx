@@ -432,7 +432,7 @@ export default function AlphaTrackModule() {
               <span className="text-xs text-red-400 font-bold tabular-nums shrink-0 whitespace-nowrap">Yield Penalty: {(activePenalty * 100).toFixed(1)}%</span>
             </div>
             <p className="text-xs text-zinc-500 leading-relaxed">
-              *Note: Principal {piText} collateral is <span className="text-zinc-300 font-bold">100% protected</span>. Penalties apply exclusively to early accumulated dividend yields and decay over elapsed simulation time.
+              *Note: Principal {piText} collateral is <span className="text-zinc-300 font-bold">100% protected</span>. Penalties apply exclusively to early accumulated protocol fee rewards and decay over elapsed simulation time.
             </p>
             <form onSubmit={executeRedeem} className="space-y-3">
               <input
