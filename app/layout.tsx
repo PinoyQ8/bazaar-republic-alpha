@@ -52,8 +52,19 @@ export default async function RootLayout({
   const reqHeaders = await headers();
   const initialIsMainnet = resolveInitialMainnetFromHeaders(reqHeaders);
 
+  const localeBootstrapScript = `try{var l=localStorage.getItem("bzr_locale")||localStorage.getItem("bazaar_locale");if(l==="en"||l==="tl"||l==="ar"||l==="es"||l==="id"||l==="zh"){document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr";}else{document.documentElement.dir="ltr";}}catch(e){}`;
+
   return (
-    <html lang="en" className="dark" data-scroll-behavior="smooth">
+    <html
+      lang="en"
+      dir="ltr"
+      suppressHydrationWarning
+      className="dark"
+      data-scroll-behavior="smooth"
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: localeBootstrapScript }} />
+      </head>
       <body className="bg-slate-950 text-slate-100 font-sans antialiased min-h-dvh w-full overflow-x-hidden flex flex-col items-center justify-start">
         <RealmProvider initialIsMainnet={initialIsMainnet}>
           <LanguageProvider>

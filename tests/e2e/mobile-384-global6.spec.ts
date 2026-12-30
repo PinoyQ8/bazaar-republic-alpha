@@ -24,6 +24,7 @@ const ROUTES = [
   "/marketplace",
   "/academy/marketplace",
   "/academy/ecosystem-utility",
+  "/academy/resource-services",
   "/explorer/analytics",
   "/demo/test-lab",
   "/privacy",
