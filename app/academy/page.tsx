@@ -1345,6 +1345,28 @@ export default function AcademyPage() {
           </span>
           <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
         </Link>
+        <Link
+          href="/academy/resource-services"
+          className="w-full min-h-11 px-3 py-2 rounded-xl border border-violet-800/70 bg-slate-950 hover:border-violet-600 text-violet-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Wrench className="w-4 h-4 shrink-0 text-violet-400" />
+            <span className="truncate">
+              {locale === 'ar'
+                ? 'مركز خدمات موارد Pi (العقد + التجار + وقت الرواد)'
+                : locale === 'tl'
+                ? 'Pi Resource Services (Nodes + Merchants + Oras)'
+                : locale === 'es'
+                ? 'Servicios de Recursos Pi (Nodos + Comercios + Tiempo)'
+                : locale === 'id'
+                ? 'Layanan Sumber Daya Pi (Node + Merchant + Waktu)'
+                : locale === 'zh'
+                ? 'Pi 三元资源服务中心（节点 + 商家 + 先锋时间）'
+                : 'Pi Resource-Powered Services (Nodes + Merchants + Time)'}
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
+        </Link>
       </section>
 
       {/* 5. Community Support Note */}

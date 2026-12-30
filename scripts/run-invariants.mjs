@@ -87,6 +87,10 @@ const SUITES = [
     name: "Multi-Tenant B2B Partner Escrow-as-a-Service Gateway",
     script: "scripts/verify-b2b-partner-escrow-gateway.ts",
   },
+  {
+    name: "Pi Tri-Resource Service Network (Nodes + Merchants + Pioneer Time)",
+    script: "scripts/verify-tri-resource-services.ts",
+  },
 ];
 
 let passed = 0;
