@@ -91,6 +91,18 @@ const SUITES = [
     name: "Pi Tri-Resource Service Network (Nodes + Merchants + Pioneer Time)",
     script: "scripts/verify-tri-resource-services.ts",
   },
+  {
+    name: "Phase 1 Contactless Palm-Handshake (ISO 24745 BioHash + RM(1,4) ECC)",
+    script: "scripts/verify-palm-handshake-phase1.ts",
+  },
+  {
+    name: "Phase 2 Soroban POS Palm Allowance (1:1 Lookup + PBKDF2 PIN + FootprintGuard)",
+    script: "scripts/verify-soroban-pos-palm-allowance.ts",
+  },
+  {
+    name: "Phase 3 Dual-Modal NIR+RGB USB Puck & PiVerify Zero-PII Oracle",
+    script: "scripts/verify-palm-phase3-nir-piverify.ts",
+  },
 ];
 
 let passed = 0;
