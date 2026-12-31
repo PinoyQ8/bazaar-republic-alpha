@@ -103,6 +103,10 @@ const SUITES = [
     name: "Phase 3 Dual-Modal NIR+RGB USB Puck & PiVerify Zero-PII Oracle",
     script: "scripts/verify-palm-phase3-nir-piverify.ts",
   },
+  {
+    name: "Pioneer 4-Mode Theme Engine & WCAG AA Auto-Contrast Studio",
+    script: "scripts/verify-pioneer-custom-theme.ts",
+  },
 ];
 
 let passed = 0;

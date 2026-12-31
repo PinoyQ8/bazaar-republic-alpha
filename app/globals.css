@@ -1,16 +1,155 @@
 @import "tailwindcss";
 
 :root {
-  /* Bazaar Dark-Core Palette */
+  /* 1. Default Mode: Bazaar Sovereign Signature (Slate-950 + Emerald) */
   --background: #020617; /* Slate 950 */
   --surface: #0f172a; /* Slate 900 */
   --border-subtle: #1e293b; /* Slate 800 */
   --foreground: #f8fafc; /* Slate 50 */
 
-  /* Semantic Accents */
+  /* Semantic Accents & Button Ink Guard */
   --mesh-blue: #2563eb;
   --mesh-green: #22c55e;
   --mesh-amber: #f59e0b;
+  --bzr-accent-fill: #10b981;
+  --bzr-accent-btn-ink: #020617;
+  --bzr-scrollbar-track: #020617;
+  --bzr-scrollbar-thumb: #334155;
+}
+
+/* 2. Dark Mode: OLED Deep Midnight (Battery-Saving True Black Canvas) */
+html[data-bzr-theme="dark"] {
+  --background: #000000;
+  --surface: #080c14;
+  --border-subtle: #1a2332;
+  --foreground: #ffffff;
+  --bzr-scrollbar-track: #000000;
+  --bzr-scrollbar-thumb: #475870;
+
+  --color-slate-950: #000000;
+  --color-slate-900: #080c14;
+  --color-slate-800: #1c2638;
+  --color-slate-700: #33445e;
+  --color-slate-400: #a3b3c9;
+  --color-slate-300: #d6e0ee;
+  --color-slate-100: #f8fafc;
+  --color-slate-50: #ffffff;
+}
+
+/* 3. Light Mode: Outdoor PiFest Daylight (WCAG AAA High-Contrast Sunlight Surfaces) */
+html[data-bzr-theme="light"] {
+  --background: #f1f5f9;
+  --surface: #ffffff;
+  --border-subtle: #cbd5e1;
+  --foreground: #020617;
+  --bzr-scrollbar-track: #e2e8f0;
+  --bzr-scrollbar-thumb: #64748b;
+
+  --color-slate-950: #f1f5f9;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #cbd5e1;
+  --color-slate-700: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-500: #475569;
+  --color-slate-400: #334155;
+  --color-slate-300: #1e293b;
+  --color-slate-200: #0f172a;
+  --color-slate-100: #090d16;
+  --color-slate-50: #020617;
+}
+
+/* Shared Light-Polarity Jewel-Tone Status Remaps (applies to `light` AND light `custom` surfaces) */
+html[data-bzr-polarity="light"] {
+  --bzr-scrollbar-track: var(--background);
+  --bzr-scrollbar-thumb: #64748b;
+
+  /* Cyan Status Scale (pastel tint backgrounds + deep readable ink) */
+  --color-cyan-950: #cffafe;
+  --color-cyan-900: #a5f3fc;
+  --color-cyan-800: #67e8f9;
+  --color-cyan-700: #0891b2;
+  --color-cyan-400: #0e7490;
+  --color-cyan-300: #155e75;
+  --color-cyan-200: #164e63;
+  --color-cyan-100: #083344;
+
+  /* Amber Status Scale */
+  --color-amber-950: #fef3c7;
+  --color-amber-900: #fde68a;
+  --color-amber-800: #fcd34d;
+  --color-amber-700: #d97706;
+  --color-amber-400: #b45309;
+  --color-amber-300: #92400e;
+  --color-amber-200: #78350f;
+  --color-amber-100: #451a03;
+
+  /* Rose / Alert Status Scale */
+  --color-rose-950: #ffe4e6;
+  --color-rose-900: #fecdd3;
+  --color-rose-800: #fda4af;
+  --color-rose-700: #e11d48;
+  --color-rose-400: #be123c;
+  --color-rose-300: #9f1239;
+  --color-rose-200: #881337;
+  --color-rose-100: #4c0519;
+
+  /* Violet & Teal Status Scales */
+  --color-violet-950: #ede9fe;
+  --color-violet-800: #c4b5fd;
+  --color-violet-700: #7c3aed;
+  --color-violet-400: #6d28d9;
+  --color-violet-300: #5b21b6;
+  --color-violet-200: #4c1d95;
+
+  --color-teal-950: #ccfbf1;
+  --color-teal-800: #5eead4;
+  --color-teal-700: #0d9488;
+  --color-teal-300: #0f766e;
+  --color-teal-200: #115e59;
+}
+
+/* Emerald Status Scale in Built-In Light Mode (Custom mode sets its own WCAG-verified emerald vars) */
+html[data-bzr-theme="light"] {
+  --color-emerald-950: #d1fae5;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-800: #6ee7b7;
+  --color-emerald-700: #059669;
+  --color-emerald-400: #059669;
+  --color-emerald-300: #065f46;
+  --color-emerald-200: #064e3b;
+  --color-emerald-100: #022c22;
+}
+
+/* Keep headings authored with `.text-white` dark & legible on light-polarity surfaces,
+   while preserving white text on dark filled buttons/badges */
+html[data-bzr-polarity="light"] .text-white:not(
+  .bg-emerald-600,
+  .bg-emerald-700,
+  .bg-rose-600,
+  .bg-rose-700,
+  .bg-blue-600,
+  .bg-violet-600,
+  .bg-indigo-600,
+  .bg-amber-600
+) {
+  color: var(--color-slate-50);
+}
+
+/* Keep solid primary CTA buttons (`bg-emerald-500 text-slate-950`, `bg-cyan-500 text-slate-950`, etc.)
+   at WCAG AA/AAA button-ink contrast across Light and Customised modes */
+html[data-bzr-polarity="light"] :is(
+  .bg-cyan-500,
+  .bg-cyan-400,
+  .bg-amber-500,
+  .bg-amber-400,
+  .bg-teal-400,
+  .bg-teal-300
+).text-slate-950 {
+  color: #020617;
+}
+
+html :is(.bg-emerald-500, .bg-emerald-400).text-slate-950 {
+  color: var(--bzr-accent-btn-ink, #020617);
 }
 
 @theme {
@@ -26,13 +165,20 @@
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Shell-level overflow containment & dark surface baseline */
+/* Root color-scheme & native browser UI theming (synced with <meta name="color-scheme">) */
 html {
   width: 100%;
   min-height: 100dvh;
   overflow-x: hidden;
   background-color: var(--background);
   color-scheme: dark;
+  accent-color: var(--bzr-accent-fill, #10b981);
+  scrollbar-color: var(--bzr-scrollbar-thumb) var(--bzr-scrollbar-track);
+}
+
+html[data-bzr-polarity="light"],
+html:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -63,20 +209,33 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* Minimal dark scrollbar */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+/* Legacy WebKit scrollbar fallback only when standard `scrollbar-color` is unsupported */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bzr-scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--bzr-scrollbar-thumb);
+    border-radius: 9999px;
+  }
 }
-::-webkit-scrollbar-track {
-  background: var(--background);
-}
-::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+
+/* Windows / OS Forced Colors (High Contrast) Mode Safeguards */
+@media (forced-colors: active) {
+  :root {
+    --border-subtle: CanvasText;
+  }
+  button,
+  input,
+  select,
+  textarea,
+  dialog {
+    border-color: ButtonText;
+  }
 }
 
 /* Respect user motion preferences globally */
