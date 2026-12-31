@@ -47,6 +47,7 @@ import {
   CheckSquare,
   Clock,
   FlaskConical,
+  Hand,
   ShoppingBag,
 } from 'lucide-react';
 import AdvancedProtectionDrawer from '@/components/academy/AdvancedProtectionDrawer';
@@ -1363,6 +1364,28 @@ export default function AcademyPage() {
                 : locale === 'zh'
                 ? 'Pi 三元资源服务中心（节点 + 商家 + 先锋时间）'
                 : 'Pi Resource-Powered Services (Nodes + Merchants + Time)'}
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />
+        </Link>
+        <Link
+          href="/academy/palm-handshake"
+          className="w-full min-h-11 px-3 py-2 rounded-xl border border-teal-800/70 bg-slate-950 hover:border-teal-500 text-teal-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors duration-150"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Hand className="w-4 h-4 shrink-0 text-teal-400" />
+            <span className="truncate">
+              {locale === 'ar'
+                ? 'مختبر مصافحة بصمة الكف اللاتلامسية (المراحل 1–3 · NIR + PiVerify)'
+                : locale === 'tl'
+                ? 'Contactless Palm-Handshake Lab (Phases 1–3 · NIR + PiVerify)'
+                : locale === 'es'
+                ? 'Laboratorio Palm-Handshake Sin Contacto (Fases 1–3 · NIR + PiVerify)'
+                : locale === 'id'
+                ? 'Lab Palm-Handshake Nirsentuh (Fase 1–3 · NIR + PiVerify)'
+                : locale === 'zh'
+                ? '无接触掌纹握手实验室（第 1–3 阶段 · 近红外静脉 + PiVerify）'
+                : 'Contactless Palm-Handshake Lab (Phases 1–3 · NIR + PiVerify)'}
             </span>
           </span>
           <ArrowRight className="w-4 h-4 shrink-0 rtl:rotate-180" />

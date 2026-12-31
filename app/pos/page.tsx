@@ -9,6 +9,7 @@ import {
   Barcode,
   CheckCircle2,
   Clock,
+  Hand,
   Minus,
   Plus,
   Printer,
@@ -31,6 +32,7 @@ import {
   type DirectU2UOrderTarget,
   type DirectU2UVerifiedResult,
 } from "@/components/pos/DirectU2UQrModal";
+import { PalmWavePosModal } from "@/components/pos/PalmWavePosModal";
 import {
   formatFiatMinor,
   formatStroopsToPi,
@@ -124,6 +126,7 @@ export default function PosRegisterPage() {
   // Active Direct U2U Horizon Watcher modal state
   const [activeU2UOrder, setActiveU2UOrder] =
     useState<DirectU2UOrderTarget | null>(null);
+  const [palmModalOpen, setPalmModalOpen] = useState<boolean>(false);
 
   const scanInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1072,6 +1075,16 @@ export default function PosRegisterPage() {
               <span>Direct U2U Pi QR (Instant · Horizon)</span>
             </button>
 
+            <button
+              type="button"
+              disabled={cart.length === 0 || submitting}
+              onClick={() => setPalmModalOpen(true)}
+              className="w-full min-h-[44px] rounded-xl border border-teal-700/80 bg-teal-950/50 hover:border-teal-500 disabled:opacity-40 text-teal-200 font-mono text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Hand className="h-4 w-4 shrink-0 text-teal-400" />
+              <span>Palm Wave + 4-Digit PIN (≤15 π · Phase 2 Lab)</span>
+            </button>
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1112,6 +1125,14 @@ export default function PosRegisterPage() {
         order={activeU2UOrder}
         onClose={() => setActiveU2UOrder(null)}
         onVerified={handleDirectU2UVerified}
+      />
+
+      <PalmWavePosModal
+        open={palmModalOpen}
+        cartSubtotalStroops={totals.subtotalPi - totals.discountPi}
+        terminalId={terminalId}
+        onClose={() => setPalmModalOpen(false)}
+        onSwitchToDirectU2U={() => void handleDirectU2UCheckout()}
       />
 
       <SoloHostQrModal
