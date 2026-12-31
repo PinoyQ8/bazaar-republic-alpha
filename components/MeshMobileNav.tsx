@@ -8,6 +8,7 @@ import { Menu, X, Home, ShoppingBag, Store, Activity, ArrowRight, Shield, Coins 
 import { useIsMainnet } from '@/context/RealmContext';
 import { useLanguage } from '@/context/LanguageContext';
 import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
+import PioneerThemeSwitcher from '@/components/theme/PioneerThemeSwitcher';
 import type { TranslationKey } from '@/lib/i18n/translations';
 
 const DRAWER_LINKS: ReadonlyArray<{
@@ -116,7 +117,8 @@ export default function MeshMobileNav({
             </button>
           </div>
 
-          <LanguageSwitcher variant="grid" className="mb-3" />
+          <LanguageSwitcher variant="grid" className="mb-2.5" />
+          <PioneerThemeSwitcher variant="drawer" className="mb-3" />
 
           <div
             className={`mb-3 rounded-xl border px-3 py-2 font-mono text-[11px] leading-snug ${

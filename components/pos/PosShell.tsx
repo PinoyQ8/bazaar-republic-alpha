@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { usePos } from "@/components/pos/PosContext";
 import { useMarketplaceMode } from "@/hooks/useMarketplaceMode";
+import PioneerThemeSwitcher from "@/components/theme/PioneerThemeSwitcher";
 
 const KEYPAD_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"];
 
@@ -466,6 +467,7 @@ export default function PosShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PioneerThemeSwitcher variant="compact" />
             <Link
               href="/store"
               target="_blank"

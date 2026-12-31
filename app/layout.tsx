@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import { AuthProvider } from '@/context/AuthContext';
 import { RealmProvider } from '@/context/RealmContext';
 import { LanguageProvider } from '@/context/LanguageContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { PiSdkScript } from '@/app/components/PiSdkScript';
 import ClientHydrationGuard from '@/components/ClientHydrationGuard';
 import RootAppShell from '@/components/RootAppShell';
@@ -52,35 +53,40 @@ export default async function RootLayout({
   const reqHeaders = await headers();
   const initialIsMainnet = resolveInitialMainnetFromHeaders(reqHeaders);
 
-  const localeBootstrapScript = `try{var l=localStorage.getItem("bzr_locale")||localStorage.getItem("bazaar_locale");if(l==="en"||l==="tl"||l==="ar"||l==="es"||l==="id"||l==="zh"){document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr";}else{document.documentElement.dir="ltr";}}catch(e){}`;
+  const prePaintBootstrapScript = `try{var d=document.documentElement;var l=localStorage.getItem("bzr_locale")||localStorage.getItem("bazaar_locale");if(l==="en"||l==="tl"||l==="ar"||l==="es"||l==="id"||l==="zh"){d.lang=l;d.dir=l==="ar"?"rtl":"ltr";}else{d.dir="ltr";}var rt=localStorage.getItem("bzr_theme_v1");if(rt){var st=JSON.parse(rt);var m=st&&st.mode;if(m==="dark"||m==="light"||m==="custom"){var pol=m==="light"?"light":(m==="custom"&&st.resolvedPolarity==="light"?"light":"dark");d.dataset.bzrTheme=m;d.dataset.bzrPolarity=pol;d.classList.toggle("dark",pol==="dark");d.classList.toggle("light",pol==="light");var cm=document.querySelector('meta[name="color-scheme"]');if(cm)cm.content=pol;if(m==="custom"&&st.resolvedCssVars&&typeof st.resolvedCssVars==="object"){for(var k in st.resolvedCssVars){if(Object.prototype.hasOwnProperty.call(st.resolvedCssVars,k)&&k.indexOf("--")===0){d.style.setProperty(k,String(st.resolvedCssVars[k]));}}}}}else{d.dataset.bzrTheme="default";d.dataset.bzrPolarity="dark";}}catch(e){}`;
 
   return (
     <html
       lang="en"
       dir="ltr"
+      data-bzr-theme="default"
+      data-bzr-polarity="dark"
       suppressHydrationWarning
       className="dark"
       data-scroll-behavior="smooth"
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: localeBootstrapScript }} />
+        <meta name="color-scheme" content="dark light" />
+        <script dangerouslySetInnerHTML={{ __html: prePaintBootstrapScript }} />
       </head>
       <body className="bg-slate-950 text-slate-100 font-sans antialiased min-h-dvh w-full overflow-x-hidden flex flex-col items-center justify-start">
         <RealmProvider initialIsMainnet={initialIsMainnet}>
-          <LanguageProvider>
-            <AuthProvider>
-              <PiSdkScript />
-              <ClientHydrationGuard>
-                <RootAppShell
-                  releaseVersion={APP_RELEASE_VERSION}
-                  protocolHorizon={PROTOCOL_HORIZON}
-                  initialIsMainnet={initialIsMainnet}
-                >
-                  {children}
-                </RootAppShell>
-              </ClientHydrationGuard>
-            </AuthProvider>
-          </LanguageProvider>
+          <ThemeProvider>
+            <LanguageProvider>
+              <AuthProvider>
+                <PiSdkScript />
+                <ClientHydrationGuard>
+                  <RootAppShell
+                    releaseVersion={APP_RELEASE_VERSION}
+                    protocolHorizon={PROTOCOL_HORIZON}
+                    initialIsMainnet={initialIsMainnet}
+                  >
+                    {children}
+                  </RootAppShell>
+                </ClientHydrationGuard>
+              </AuthProvider>
+            </LanguageProvider>
+          </ThemeProvider>
         </RealmProvider>
       </body>
     </html>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PasskeyEnrollmentCard from "@/components/PasskeyEnrollmentCard";
 import LanguageSwitcher from "@/components/i18n/LanguageSwitcher";
+import PioneerThemeSwitcher from "@/components/theme/PioneerThemeSwitcher";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -185,6 +186,9 @@ export default function MenuConsole({
         </div>
         <LanguageSwitcher variant="grid" />
       </div>
+
+      {/* Pioneer 4-Mode Appearance & Custom Theme Studio */}
+      <PioneerThemeSwitcher variant="studio" />
 
       {/* Primary Services & Web3 DAO Hub */}
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5 text-xs">

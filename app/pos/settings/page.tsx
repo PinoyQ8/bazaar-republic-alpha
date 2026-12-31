@@ -10,6 +10,7 @@ import {
   evaluateCountryAdaptiveTax,
   listSupportedCountryTaxProfiles,
 } from "@/lib/fiscal/countryAdaptiveTaxEngine";
+import PioneerThemeSwitcher from "@/components/theme/PioneerThemeSwitcher";
 
 const CURRENCIES = ["PI", "USD", "PHP", "KWD", "EUR"] as const;
 
@@ -523,6 +524,8 @@ export default function PosSettingsPage() {
             <span>{guestMenuUrl}</span>
           </div>
         </section>
+
+        <PioneerThemeSwitcher variant="studio" />
       </aside>
     </div>
   );
